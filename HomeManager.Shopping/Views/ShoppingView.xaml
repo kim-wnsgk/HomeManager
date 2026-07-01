@@ -1,0 +1,102 @@
+<UserControl x:Class="HomeManager.Shopping.Views.ShoppingView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             mc:Ignorable="d">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+            <TextBlock Text="🛒 쇼핑 리스트" Style="{StaticResource SectionTitle}"/>
+            <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+                <StackPanel>
+                    <TextBlock Text="항목 추가" FontSize="13" FontWeight="SemiBold"
+                               Foreground="{StaticResource SubTextBrush}" Margin="0,0,0,10"/>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/><ColumnDefinition Width="140"/>
+                            <ColumnDefinition Width="110"/><ColumnDefinition Width="80"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBox Grid.Column="0" Style="{StaticResource InputBox}"
+                                 Text="{Binding ItemName, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0"/>
+                        <TextBox Grid.Column="1" Style="{StaticResource InputBox}"
+                                 Text="{Binding ItemMemo, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0"/>
+                        <ComboBox Grid.Column="2" ItemsSource="{Binding ShopCategories}"
+                                  SelectedItem="{Binding SelectedShopCategory}" Margin="0,0,8,0"/>
+                        <Button Grid.Column="3" Content="추가" Command="{Binding AddItemCommand}"
+                                Style="{StaticResource PrimaryButton}"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,10">
+                        <TextBlock Text="🔲 구매 예정" FontSize="14" FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextBrush}"/>
+                        <Button DockPanel.Dock="Right" Content="완료 항목 삭제"
+                                Command="{Binding ClearDoneCommand}"
+                                Background="Transparent" Foreground="{StaticResource SubTextBrush}"
+                                BorderThickness="0" FontSize="12" Cursor="Hand"/>
+                    </DockPanel>
+                    <ItemsControl ItemsSource="{Binding PendingItems}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Padding="8,10" Margin="0,2" Background="#F9FAFB" CornerRadius="6">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <CheckBox Grid.Column="0" IsChecked="{Binding IsDone}"
+                                                  VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold"
+                                                       Foreground="{StaticResource TextBrush}"/>
+                                            <TextBlock Text="{Binding Memo}" FontSize="11"
+                                                       Foreground="{StaticResource SubTextBrush}"
+                                                       Visibility="{Binding MemoVisible}"/>
+                                        </StackPanel>
+                                        <Border Grid.Column="2" Background="#EEF2FF" CornerRadius="10"
+                                                Padding="8,3" Margin="8,0">
+                                            <TextBlock Text="{Binding Category}" FontSize="11"
+                                                       Foreground="{StaticResource PrimaryBrush}"/>
+                                        </Border>
+                                        <TextBlock Grid.Column="3" Text="{Binding AddedDateText}"
+                                                   FontSize="11" Foreground="{StaticResource SubTextBrush}"
+                                                   VerticalAlignment="Center"/>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="✅ 구매 완료" FontSize="14" FontWeight="SemiBold"
+                               Foreground="{StaticResource SubTextBrush}" Margin="0,0,0,10"/>
+                    <ItemsControl ItemsSource="{Binding DoneItems}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Padding="8,8" Margin="0,2">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <CheckBox Grid.Column="0" IsChecked="{Binding IsDone}"
+                                                  VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="13"
+                                                   Foreground="{StaticResource SubTextBrush}"
+                                                   TextDecorations="Strikethrough"/>
+                                        <TextBlock Grid.Column="2" Text="{Binding Category}" FontSize="11"
+                                                   Foreground="{StaticResource SubTextBrush}"/>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

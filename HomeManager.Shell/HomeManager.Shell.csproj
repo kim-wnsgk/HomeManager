@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>HomeManager</AssemblyName>
+    <RootNamespace>HomeManager.Shell</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.2.2" />
+    <ProjectReference Include="..\HomeManager.Core\HomeManager.Core.csproj" />
+    <ProjectReference Include="..\HomeManager.Transaction\HomeManager.Transaction.csproj" />
+    <ProjectReference Include="..\HomeManager.Memo\HomeManager.Memo.csproj" />
+    <ProjectReference Include="..\HomeManager.Diary\HomeManager.Diary.csproj" />
+    <ProjectReference Include="..\HomeManager.Shopping\HomeManager.Shopping.csproj" />
+    <ProjectReference Include="..\HomeManager.Schedule\HomeManager.Schedule.csproj" />
+  </ItemGroup>
+</Project>
