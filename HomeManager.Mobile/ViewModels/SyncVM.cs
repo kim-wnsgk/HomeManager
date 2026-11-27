@@ -164,5 +164,28 @@ public partial class MoreVM : ObservableObject
 		if (await Shell.Current.DisplayAlert("새 버전", $"새 버전 {info.VersionText}을 설치할까요?", "설치", "취소"))
 			await MobileUpdater.InstallAsync(info);
 	}
-	[RelayCommand] private Task Soon(string name) => Shell.Current.DisplayAlert(name, $"{name}은(는) 다음 업데이트에서 폰에도 들어와요. 지금은 PC에서 쓰면 동기화로 폰에도 반영돼요.", "확인");
+	public record Tile(string Icon, string Title, string Key, string Bg);
+	public List<Tile> LifeTiles { get; } = new()
+	{
+		new("📝", "메모", "memo", "#FFF8DB"), new("📔", "일기", "diary", "#FCE8EF"),
+		new("🛒", "쇼핑", "shopping", "#E3F6EC"), new("🗓", "일정", "schedule", "#E7EFFE"),
+	};
+	public List<Tile> MoneyTiles { get; } = new()
+	{
+		new("🚗", "차계부", "car", "#E7EFFE"), new("📊", "통계", "stats", "#EFE9FB"),
+		new("📅", "고정·예정", "upcoming", "#FFF1E0"), new("🎯", "예산", "budget", "#E3F6EC"),
+	};
+	public List<Tile> SetupTiles { get; } = new()
+	{
+		new("🏦", "계좌", "accounts", "#F1F3F6"), new("💳", "카드", "cards", "#F1F3F6"),
+		new("📈", "주식", "stocks", "#F1F3F6"), new("🏷", "분류", "categories", "#F1F3F6"),
+	};
+	[RelayCommand]
+	private Task Open(string key) => Shell.Current.Navigation.PushAsync(key switch
+	{
+		"memo" => MemoListPage.Create(), "diary" => DiaryPageBuilder.Create(), "shopping" => ShoppingPage.Create(), "schedule" => SchedulePage.Create(),
+		"car" => CarPage.Create(), "stats" => StatsPage.Create(), "budget" => BudgetsPage.Create(),
+		"accounts" => AccountsPage.Create(), "cards" => CardsPage.Create(), "stocks" => StocksPage.Create(), "categories" => CategoriesPage.Create(),
+		_ => new UpcomingPage()
+	});
 }

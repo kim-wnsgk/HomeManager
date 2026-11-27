@@ -145,6 +145,8 @@ public partial class UpcomingVM : PageVM
 
 	[RelayCommand] private Task Record(UpItem? u) => u == null ? Task.CompletedTask : UpcomingActions.RecordAsync(u.U);
 	[RelayCommand] private void Skip(UpItem? u) { if (u != null) UpcomingActions.Skip(u.U); }
+	[RelayCommand] private Task AddRecurring() => Shell.Current.Navigation.PushAsync(RecurringEditPage.Create(null));
+	[RelayCommand] private Task OpenRecurring(RecurringLine? r) => r == null ? Task.CompletedTask : Shell.Current.Navigation.PushAsync(RecurringEditPage.Create(r.R));
 
 	public override void Refresh()
 	{

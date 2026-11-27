@@ -69,6 +69,7 @@
                 <Setter Property="VerticalOptions" Value="Center" />
             </Style>
             <Style x:Key="Chip" TargetType="Button">
+                <Setter Property="FlexLayout.Shrink" Value="0" />
                 <Setter Property="BackgroundColor" Value="White" />
                 <Setter Property="TextColor" Value="{StaticResource Text}" />
                 <Setter Property="BorderColor" Value="{StaticResource Line}" />

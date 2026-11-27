@@ -1,0 +1,790 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using HomeManager.Core.Helpers;
+using HomeManager.Core.Services;
+using HomeManager.Core.Sync;
+using HomeManager.Diary.ViewModels;
+using HomeManager.Memo.ViewModels;
+using HomeManager.Mobile.Services;
+using HomeManager.Mobile.ViewModels;
+using HomeManager.Schedule.ViewModels;
+using HomeManager.Shopping.ViewModels;
+using HomeManager.Transaction.Models;
+using HomeManager.Transaction.Services;
+using static HomeManager.Mobile.Services.UI;
+using MemoData = HomeManager.Memo.ViewModels.MemoData;
+using DiaryData = HomeManager.Diary.ViewModels.DiaryData;
+using ShoppingData = HomeManager.Shopping.ViewModels.ShoppingData;
+using ScheduleData = HomeManager.Schedule.ViewModels.ScheduleData;
+
+namespace HomeManager.Mobile.Pages;
+
+// ═══════════════════════════════ 메모 ═══════════════════════════════
+public partial class MemoListVM : ObservableObject
+{
+	public static readonly (string Name, string Bg, string Accent)[] Palette =
+	{
+		("노랑", "#FFF8DB", "#F0B429"), ("파랑", "#E7EFFE", "#3D63DD"), ("초록", "#E3F6EC", "#12A26B"),
+		("분홍", "#FCE8EF", "#DB5C8A"), ("보라", "#EFE9FB", "#7C5CD6"), ("회색", "#F1F3F6", "#6B7280"),
+	};
+	public static string Bg(string c) => Palette.FirstOrDefault(p => p.Name == c).Bg ?? "#FFF8DB";
+
+	public readonly LifeStore<MemoData> Store = new("memos.json");
+	[ObservableProperty] private string _search = "";
+	[ObservableProperty] private string _author = "전체";
+	[ObservableProperty] private List<RowItem> _rows = new();
+	[ObservableProperty] private List<Chip> _authorChips = new();
+	partial void OnSearchChanged(string value) => Refresh();
+	partial void OnAuthorChanged(string value) => Refresh();
+
+	public void Refresh()
+	{
+		Store.ReloadIfChanged();
+		AuthorChips = new[] { "전체", Owners.Husband, Owners.Wife, Owners.Joint }.Select(o => new Chip(o, o == Author, AppState.OwnerColor(o))).ToList();
+		var q = Search.Trim();
+		Rows = Store.Data.Items
+			.Where(m => Author == "전체" || m.Author == Author)
+			.Where(m => q == "" || m.Title.Contains(q, StringComparison.OrdinalIgnoreCase) || m.Content.Contains(q, StringComparison.OrdinalIgnoreCase))
+			.OrderByDescending(m => m.Pinned).ThenByDescending(m => m.UpdatedAt)
+			.Select(m => new RowItem
+			{
+				Icon = m.Pinned ? "📌" : "",
+				Title = string.IsNullOrWhiteSpace(m.Title) ? FirstLine(m.Content) : m.Title,
+				Sub = string.IsNullOrWhiteSpace(m.Title) ? Preview(m.Content, skipFirst: true) : Preview(m.Content),
+				Badge = m.Author, BadgeColor = AppState.OwnerColor(m.Author),
+				RightSub = m.UpdatedAt.Date == DateTime.Today ? m.UpdatedAt.ToString("HH:mm") : m.UpdatedAt.ToString("M.d"),
+				Bg = Color.FromArgb(Bg(m.Color)), Tag = m
+			}).ToList();
+	}
+	private static string FirstLine(string s) => (s.Split('\n').FirstOrDefault() ?? "").Trim() is { Length: > 0 } l ? (l.Length > 30 ? l[..30] + "…" : l) : "(빈 메모)";
+	private static string Preview(string s, bool skipFirst = false)
+	{
+		var lines = s.Split('\n').Select(x => x.Trim()).Where(x => x != "").Skip(skipFirst ? 1 : 0);
+		var t = string.Join(" ", lines);
+		return t.Length > 60 ? t[..60] + "…" : t;
+	}
+
+	[RelayCommand] private void SetAuthor(string a) => Author = a;
+	[RelayCommand] private Task Add() => VmPage.Push(MemoEditPage.Create(this, null));
+	[RelayCommand] private Task Open(RowItem r) => VmPage.Push(MemoEditPage.Create(this, (MemoItem)r.Tag!));
+}
+
+public partial class MemoEditVM : ObservableObject
+{
+	private readonly MemoListVM _list;
+	private MemoItem? _item;
+	[ObservableProperty] private string _title = "";
+	[ObservableProperty] private string _content = "";
+	[ObservableProperty] private string _author = AppState.Me;
+	[ObservableProperty] private string _color = "노랑";
+	[ObservableProperty] private bool _pinned;
+	public bool IsEdit => _item != null;
+	public List<Chip> AuthorChips => new[] { Owners.Husband, Owners.Wife, Owners.Joint }.Select(o => new Chip(o, o == Author, AppState.OwnerColor(o))).ToList();
+	public List<Chip> ColorChips => MemoListVM.Palette.Select(p => new Chip(p.Name, p.Name == Color, Microsoft.Maui.Graphics.Color.FromArgb(p.Accent))).ToList();
+	public Color PageBg => Microsoft.Maui.Graphics.Color.FromArgb(MemoListVM.Bg(Color));
+	partial void OnAuthorChanged(string value) => OnPropertyChanged(nameof(AuthorChips));
+	partial void OnColorChanged(string value) { OnPropertyChanged(nameof(ColorChips)); OnPropertyChanged(nameof(PageBg)); }
+
+	public MemoEditVM(MemoListVM list, MemoItem? item)
+	{
+		_list = list; _item = item;
+		if (item != null) { _title = item.Title; _content = item.Content; _author = item.Author; _color = item.Color; _pinned = item.Pinned; }
+	}
+	[RelayCommand] private void SetAuthor(string a) => Author = a;
+	[RelayCommand] private void SetColor(string c) => Color = c;
+
+	/// <summary>화면을 나갈 때 자동 저장 (내용이 비었으면 새 메모는 만들지 않음)</summary>
+	public void SaveIfChanged()
+	{
+		var store = _list.Store;
+		if (_item == null)
+		{
+			if (string.IsNullOrWhiteSpace(Title) && string.IsNullOrWhiteSpace(Content)) return;
+			_item = new MemoItem { Id = Guid.NewGuid().ToString("N"), CreatedAt = DateTime.Now };
+			store.Data.Items.Add(_item);
+		}
+		else if (_item.Title == Title && _item.Content == Content && _item.Author == Author && _item.Color == Color && _item.Pinned == Pinned) return;
+		bool isNew = _item.UpdatedAt == default || _item.CreatedAt == _item.UpdatedAt && _item.Title == "" && _item.Content == "";
+		_item.Title = Title; _item.Content = Content; _item.Author = Author; _item.Color = Color; _item.Pinned = Pinned; _item.UpdatedAt = DateTime.Now;
+		store.Save($"메모 {(isNew ? "추가" : "수정")}: {(Title == "" ? Content.Split('\n')[0] : Title)}");
+		Toast.Show("✔ 메모를 저장했어요");
+	}
+
+	[RelayCommand]
+	private async Task Delete()
+	{
+		if (_item == null) { _title = ""; _content = ""; await VmPage.Pop(); return; }
+		if (!await Shell.Current.DisplayAlert("삭제", "이 메모를 지울까요?", "지우기", "취소")) return;
+		var store = _list.Store; var it = _item; var idx = store.Data.Items.IndexOf(it);
+		store.Data.Items.Remove(it);
+		store.Save($"메모 삭제: {it.Title}");
+		_item = null; Title = ""; Content = "";
+		Toast.Show("메모를 지웠어요", "되돌리기", () => { store.Data.Items.Insert(Math.Min(idx, store.Data.Items.Count), it); store.Save("메모 복구"); AppState.RaiseChanged(); });
+		await VmPage.Pop();
+	}
+}
+
+public static class MemoListPage
+{
+	public static Page Create()
+	{
+		var vm = new MemoListVM();
+		var page = new VmPage("메모", vm, vm.Refresh);
+		page.Content = new Grid
+		{
+			Children =
+			{
+				new ScrollView { Content = Stack(
+					Pad(Box(Entry(nameof(MemoListVM.Search), "메모 검색")), 12, 4, 4),
+					Pad(Chips(vm, nameof(MemoListVM.AuthorChips), nameof(MemoListVM.SetAuthorCommand)), 12, 2, 2),
+					Pad(Hint("메모가 없어요. + 를 눌러 새로 써보세요.").Visible($"{nameof(MemoListVM.Rows)}.Count", invert: true), 16),
+					Card(Rows(nameof(MemoListVM.Rows), vm.OpenCommand)).Visible($"{nameof(MemoListVM.Rows)}.Count")) },
+				Fab(vm.AddCommand)
+			}
+		};
+		return page;
+	}
+}
+
+public static class MemoEditPage
+{
+	public static Page Create(MemoListVM list, MemoItem? item)
+	{
+		var vm = new MemoEditVM(list, item);
+		var page = new MemoEditHost(vm) { Title = item == null ? "새 메모" : "메모" };
+		var title = Entry(nameof(MemoEditVM.Title), "제목 (선택)");
+		title.FontSize = 18; title.FontAttributes = FontAttributes.Bold;
+		var body = Editor(nameof(MemoEditVM.Content), "내용을 적어주세요", 260);
+		page.Content = new ScrollView
+		{
+			Content = new VerticalStackLayout
+			{
+				Padding = new Thickness(16, 8, 16, 40), Spacing = 6,
+				Children =
+				{
+					Box(title), Box(body),
+					SwitchRow("맨 위에 고정 📌", nameof(MemoEditVM.Pinned)),
+					new Label { Text = "누구 메모", Style = Sty("Field") },
+					Chips(vm, nameof(MemoEditVM.AuthorChips), nameof(MemoEditVM.SetAuthorCommand)),
+					new Label { Text = "색", Style = Sty("Field") },
+					Chips(vm, nameof(MemoEditVM.ColorChips), nameof(MemoEditVM.SetColorCommand)),
+					Hint("뒤로 가면 자동으로 저장돼요."),
+					new Button { Text = "이 메모 지우기", Style = Sty("Small"), BackgroundColor = Color.FromArgb("#FDECEC"), TextColor = Color.FromArgb("#E5484D"), HorizontalOptions = LayoutOptions.Start, Margin = new Thickness(0, 16, 0, 0), Command = vm.DeleteCommand }
+				}
+			}
+		};
+		page.SetBinding(VisualElement.BackgroundColorProperty, nameof(MemoEditVM.PageBg));
+		return page;
+	}
+}
+
+public class MemoEditHost : ContentPage
+{
+	private readonly MemoEditVM _vm;
+	public MemoEditHost(MemoEditVM vm) { _vm = vm; BindingContext = vm; Shell.SetTabBarIsVisible(this, false); }
+	protected override void OnAppearing() { base.OnAppearing(); SyncCenter.BeforeSync += Flush; }
+	protected override void OnDisappearing() { SyncCenter.BeforeSync -= Flush; _vm.SaveIfChanged(); base.OnDisappearing(); }
+	private void Flush() => MainThread.BeginInvokeOnMainThread(_vm.SaveIfChanged);
+}
+
+// ═══════════════════════════════ 일기 ═══════════════════════════════
+public partial class DiaryVM : ObservableObject
+{
+	public readonly LifeStore<DiaryData> Store = new("diary.json");
+	private DiaryItem? _item;
+	private bool _loading;
+	[ObservableProperty] private DateTime _date = DateTime.Today;
+	[ObservableProperty] private string _author = AppState.Me;
+	[ObservableProperty] private string _title = "";
+	[ObservableProperty] private string _body = "";
+	[ObservableProperty] private string _mood = "좋음";
+	[ObservableProperty] private string _weather = "";
+	[ObservableProperty] private string _savedText = "";
+	[ObservableProperty] private List<RowItem> _recent = new();
+	[ObservableProperty] private string _other = "";
+
+	public string DateLabel => Date.ToString("yyyy년 M월 d일 dddd") + (KoreanHolidays.Name(Date) is { } h ? $" · {h}" : "");
+	public List<Chip> AuthorChips => new[] { Owners.Husband, Owners.Wife }.Select(o => new Chip($"{o}의 일기", o == Author, AppState.OwnerColor(o), o)).ToList();
+	public List<Chip> MoodChips => Moods.List.Select(m => new Chip(m.Name, m.Name == Mood, Color.FromArgb(m.Color))).ToList();
+	public List<Chip> WeatherChips => Moods.Weathers.Select(w => new Chip(w, w == Weather)).ToList();
+
+	partial void OnDateChanged(DateTime value) { SaveIfChanged(); OnPropertyChanged(nameof(DateLabel)); Load(); }
+	partial void OnAuthorChanged(string value) { OnPropertyChanged(nameof(AuthorChips)); Load(); }
+	partial void OnMoodChanged(string value) => OnPropertyChanged(nameof(MoodChips));
+	partial void OnWeatherChanged(string value) => OnPropertyChanged(nameof(WeatherChips));
+
+	[RelayCommand] private void Prev() => Date = Date.AddDays(-1);
+	[RelayCommand] private void Next() => Date = Date.AddDays(1);
+	[RelayCommand] private void Today() => Date = DateTime.Today;
+	[RelayCommand] private void SetAuthor(string a) { SaveIfChanged(); Author = a; }
+	[RelayCommand] private void SetMood(string m) => Mood = m;
+	[RelayCommand] private void SetWeather(string w) => Weather = Weather == w ? "" : w;
+	[RelayCommand] private void Save() { SaveIfChanged(); Toast.Show("✔ 일기를 저장했어요"); }
+	[RelayCommand] private void Open(RowItem r) { if (r.Tag is DiaryItem d) { SaveIfChanged(); _author = d.Author; OnPropertyChanged(nameof(Author)); OnPropertyChanged(nameof(AuthorChips)); Date = d.Date.Date; } }
+
+	public void Refresh() { if (Store.ReloadIfChanged()) Load(); else { Load(); } }
+
+	public void Load()
+	{
+		_loading = true;
+		foreach (var d in Store.Data.Items) d.Mood = Moods.Normalize(d.Mood);
+		_item = Store.Data.Items.FirstOrDefault(d => d.Date.Date == Date.Date && d.Author == Author);
+		Title = _item?.Title ?? ""; Body = _item?.Body ?? ""; Mood = _item?.Mood ?? "좋음"; Weather = _item?.Weather ?? "";
+		SavedText = _item == null ? "아직 안 쓴 날이에요" : $"{_item.UpdatedAt:M.d HH:mm} 저장됨";
+		var other = Store.Data.Items.FirstOrDefault(d => d.Date.Date == Date.Date && d.Author != Author);
+		Other = other == null ? "" : $"{other.Author}의 일기도 있어요 · {other.Mood}" + (string.IsNullOrWhiteSpace(other.Title) ? "" : $" · {other.Title}");
+		Recent = Store.Data.Items.OrderByDescending(d => d.Date).Take(40).Select(d => new RowItem
+		{
+			Title = string.IsNullOrWhiteSpace(d.Title) ? (d.Body.Length > 24 ? d.Body[..24] + "…" : d.Body) : d.Title,
+			Sub = $"{d.Date:yyyy.M.d (ddd)} · {d.Mood}" + (d.Weather == "" ? "" : $" · {d.Weather}"),
+			Badge = d.Author, BadgeColor = AppState.OwnerColor(d.Author),
+			Icon = "●", Tag = d
+		}).ToList();
+		_loading = false;
+	}
+
+	public void SaveIfChanged()
+	{
+		if (_loading) return;
+		if (_item == null)
+		{
+			if (string.IsNullOrWhiteSpace(Title) && string.IsNullOrWhiteSpace(Body)) return;
+			_item = new DiaryItem { Id = Guid.NewGuid().ToString("N"), Date = Date.Date, Author = Author, CreatedAt = DateTime.Now };
+			Store.Data.Items.Add(_item);
+		}
+		else if (_item.Title == Title && _item.Body == Body && _item.Mood == Mood && _item.Weather == Weather) return;
+		_item.Title = Title; _item.Body = Body; _item.Mood = Mood; _item.Weather = Weather; _item.UpdatedAt = DateTime.Now;
+		Store.Save($"일기 저장: {Author} {_item.Date:yyyy.M.d}");
+		SavedText = $"{_item.UpdatedAt:HH:mm} 저장됨";
+	}
+
+	[RelayCommand]
+	private async Task Delete()
+	{
+		if (_item == null) return;
+		if (!await Shell.Current.DisplayAlert("삭제", $"{Author}의 {Date:M월 d일} 일기를 지울까요?", "지우기", "취소")) return;
+		var it = _item;
+		Store.Data.Items.Remove(it);
+		Store.Save($"일기 삭제: {it.Author} {it.Date:yyyy.M.d}");
+		Load();
+		Toast.Show("일기를 지웠어요", "되돌리기", () => { Store.Data.Items.Add(it); Store.Save("일기 복구"); Load(); });
+	}
+}
+
+public static class DiaryPageBuilder
+{
+	public static Page Create()
+	{
+		var vm = new DiaryVM();
+		var page = new DiaryHost(vm) { Title = "일기" };
+		var title = Entry(nameof(DiaryVM.Title), "오늘의 제목");
+		title.FontSize = 17; title.FontAttributes = FontAttributes.Bold;
+		page.Content = WithBottomBar(Stack(
+			Nav(nameof(DiaryVM.DateLabel), vm.PrevCommand, vm.NextCommand, vm.TodayCommand),
+			Pad(Chips(vm, nameof(DiaryVM.AuthorChips), nameof(DiaryVM.SetAuthorCommand)), 12, 0, 0),
+			Card(
+				new Label { Text = "기분", Style = Sty("Field") },
+				Chips(vm, nameof(DiaryVM.MoodChips), nameof(DiaryVM.SetMoodCommand)),
+				new Label { Text = "날씨", Style = Sty("Field") },
+				Chips(vm, nameof(DiaryVM.WeatherChips), nameof(DiaryVM.SetWeatherCommand)),
+				Box(title),
+				Box(Editor(nameof(DiaryVM.Body), "오늘 있었던 일을 적어보세요", 220)),
+				BoundHint(nameof(DiaryVM.SavedText)),
+				BoundHint(nameof(DiaryVM.Other))),
+			Card(CardTitle("지난 일기"), Rows(nameof(DiaryVM.Recent), vm.OpenCommand)),
+			Pad(new Button { Text = "이 날 일기 지우기", Style = Sty("Small"), BackgroundColor = Color.FromArgb("#FDECEC"), TextColor = Color.FromArgb("#E5484D"), HorizontalOptions = LayoutOptions.Start, Command = vm.DeleteCommand })),
+			Button("저장", "Primary", vm.SaveCommand));
+		return page;
+	}
+}
+
+public class DiaryHost : ContentPage
+{
+	private readonly DiaryVM _vm;
+	public DiaryHost(DiaryVM vm) { _vm = vm; BindingContext = vm; Shell.SetTabBarIsVisible(this, false); }
+	protected override void OnAppearing() { base.OnAppearing(); SyncCenter.BeforeSync += Flush; AppState.Changed += _vm.Refresh; _vm.Load(); }
+	protected override void OnDisappearing() { SyncCenter.BeforeSync -= Flush; AppState.Changed -= _vm.Refresh; _vm.SaveIfChanged(); base.OnDisappearing(); }
+	private void Flush() => MainThread.BeginInvokeOnMainThread(_vm.SaveIfChanged);
+}
+
+// ═══════════════════════════════ 쇼핑 ═══════════════════════════════
+public partial class ShoppingVM : ObservableObject
+{
+	public static readonly string[] Categories = { "식품", "간식/음료", "생활용품", "주방", "욕실/세제", "의류", "아이/육아", "반려동물", "약/건강", "기타" };
+	private readonly LifeStore<ShoppingData> _store = new("shopping.json");
+	[ObservableProperty] private string _inName = "";
+	[ObservableProperty] private string _inQty = "";
+	[ObservableProperty] private string _inPrice = "";
+	[ObservableProperty] private string _inCategory = "식품";
+	[ObservableProperty] private bool _inUrgent;
+	[ObservableProperty] private bool _showMore;
+	[ObservableProperty] private List<Section> _groups = new();
+	[ObservableProperty] private List<RowItem> _done = new();
+	[ObservableProperty] private List<Chip> _frequent = new();
+	[ObservableProperty] private string _summary = "";
+	[ObservableProperty] private string _unrecordedText = "";
+	public List<Chip> CategoryChips => Categories.Select(c => new Chip(c, c == InCategory)).ToList();
+	partial void OnInCategoryChanged(string value) => OnPropertyChanged(nameof(CategoryChips));
+	partial void OnInNameChanged(string value)
+	{
+		// 예전에 산 적 있으면 분류·가격 채우기 (PC와 같음)
+		var h = _store.Data.History.FirstOrDefault(x => x.Name == value.Trim());
+		if (h != null) { InCategory = h.Category; if (string.IsNullOrEmpty(InPrice) && h.Price > 0) InPrice = h.Price.ToString("N0"); }
+	}
+
+	public void Refresh()
+	{
+		_store.ReloadIfChanged();
+		_store.Data.History ??= new();
+		var todo = _store.Data.Items.Where(i => !i.IsDone).ToList();
+		Groups = todo.GroupBy(i => i.Category)
+			.OrderBy(g => Array.IndexOf(Categories, g.Key) is var x && x < 0 ? 99 : x)
+			.Select(g => new Section(g.Key, g.OrderByDescending(i => i.Urgent).ThenBy(i => i.AddedDate).Select(Row), $"{g.Count()}개")).ToList();
+		Done = _store.Data.Items.Where(i => i.IsDone).OrderByDescending(i => i.DoneAt).Select(Row).ToList();
+		Summary = todo.Count == 0 ? "살 것이 없어요 🎉" : $"살 것 {todo.Count}개" + (todo.Count(i => i.Urgent) is var u && u > 0 ? $" (급한 것 {u}개)" : "") + (todo.Sum(i => i.Price) is var t && t > 0 ? $" · 예상 {t:N0}원" : "");
+		var unrec = _store.Data.Items.Where(i => i.IsDone && string.IsNullOrEmpty(i.LedgerEntryId)).ToList();
+		UnrecordedText = unrec.Count == 0 ? "" : $"가계부에 안 적은 산 것 {unrec.Count}개 · {unrec.Sum(i => i.Price):N0}원";
+		var inList = todo.Select(i => i.Name).ToHashSet();
+		Frequent = _store.Data.History.Where(h => !inList.Contains(h.Name)).OrderByDescending(h => h.Count).ThenByDescending(h => h.Last).Take(12)
+			.Select(h => new Chip("+ " + h.Name, false, null, h.Name)).ToList();
+	}
+
+	private static RowItem Row(ShopItem i) => new()
+	{
+		Icon = i.IsDone ? "☑" : "☐",
+		Title = i.Name + (string.IsNullOrWhiteSpace(i.Qty) ? "" : $"  ×{i.Qty}") + (i.Urgent && !i.IsDone ? "  🔥" : ""),
+		Sub = string.Join(" · ", new[] { i.Memo, i.IsDone && i.DoneAt is { } d ? (d.Date == DateTime.Today ? d.ToString("오늘 HH:mm") : d.ToString("M월 d일")) : "",
+			i.IsDone && !string.IsNullOrEmpty(i.LedgerEntryId) ? "가계부 기록됨" : "" }.Where(s => !string.IsNullOrWhiteSpace(s))),
+		Right = i.Price > 0 ? $"{i.Price:N0}원" : "",
+		Badge = i.AddedBy, BadgeColor = AppState.OwnerColor(i.AddedBy),
+		Done = i.IsDone, Tag = i
+	};
+
+	private void Remember(ShopItem it)
+	{
+		var h = _store.Data.History.FirstOrDefault(x => x.Name == it.Name);
+		if (h == null) { h = new ShopHistory { Name = it.Name }; _store.Data.History.Add(h); }
+		h.Category = it.Category; if (it.Price > 0) h.Price = it.Price; h.Count++; h.Last = DateTime.Now;
+	}
+
+	[RelayCommand] private void SetCategory(string c) => InCategory = c;
+	[RelayCommand] private void ToggleMore() => ShowMore = !ShowMore;
+
+	[RelayCommand]
+	private void Add()
+	{
+		var name = InName.Trim();
+		if (name == "") { Toast.Show("살 물건 이름을 적어주세요"); return; }
+		var it = new ShopItem
+		{
+			Id = Guid.NewGuid().ToString("N"), AddedDate = DateTime.Now, Name = name, Qty = InQty.Trim(), Category = InCategory,
+			Price = MoneyText.Parse(InPrice) ?? 0, AddedBy = AppState.Me, Urgent = InUrgent
+		};
+		_store.Data.Items.Add(it); Remember(it);
+		_store.Save($"쇼핑 추가: {name}");
+		InName = ""; InQty = ""; InPrice = ""; InUrgent = false;
+		Refresh();
+	}
+
+	[RelayCommand]
+	private void QuickAdd(string name)
+	{
+		var h = _store.Data.History.FirstOrDefault(x => x.Name == name);
+		if (h == null) return;
+		var it = new ShopItem { Id = Guid.NewGuid().ToString("N"), Name = h.Name, Category = h.Category, Price = h.Price, AddedBy = AppState.Me };
+		_store.Data.Items.Add(it); Remember(it);
+		_store.Save($"쇼핑 추가: {h.Name}");
+		Refresh();
+	}
+
+	[RelayCommand]
+	private async Task Tap(RowItem r)
+	{
+		if (r.Tag is not ShopItem it) return;
+		if (!it.IsDone)
+		{
+			it.IsDone = true; it.DoneAt = DateTime.Now;
+			_store.Save($"쇼핑 샀음: {it.Name}");
+			Refresh();
+			Toast.Show($"'{it.Name}' 샀어요 ✔", "되돌리기", () => { it.IsDone = false; it.DoneAt = null; _store.Save($"쇼핑 되돌림: {it.Name}"); MainThread.BeginInvokeOnMainThread(Refresh); });
+			return;
+		}
+		var a = await Shell.Current.DisplayActionSheet(it.Name, "닫기", "지우기", "다시 살 것으로");
+		if (a == "다시 살 것으로") { it.IsDone = false; it.DoneAt = null; _store.Save($"쇼핑 다시 살 것: {it.Name}"); Refresh(); }
+		else if (a == "지우기") Delete(it);
+	}
+
+	[RelayCommand]
+	private async Task More(RowItem r)
+	{
+		if (r.Tag is not ShopItem it) return;
+		var a = await Shell.Current.DisplayActionSheet(it.Name, "닫기", "지우기", it.Urgent ? "급함 해제" : "급함 표시 🔥", "가격 입력");
+		if (a == "지우기") Delete(it);
+		else if (a?.StartsWith("급함") == true) { it.Urgent = !it.Urgent; _store.Save($"쇼핑 수정: {it.Name}"); Refresh(); }
+		else if (a == "가격 입력")
+		{
+			var p = await Shell.Current.DisplayPromptAsync(it.Name, "가격 (원)", "저장", "취소", keyboard: Keyboard.Numeric, initialValue: it.Price > 0 ? it.Price.ToString("0") : "");
+			if (p != null) { it.Price = MoneyText.Parse(p) ?? 0; Remember(it); _store.Save($"쇼핑 수정: {it.Name}"); Refresh(); }
+		}
+	}
+
+	private void Delete(ShopItem it)
+	{
+		var idx = _store.Data.Items.IndexOf(it);
+		_store.Data.Items.Remove(it);
+		_store.Save($"쇼핑 삭제: {it.Name}");
+		Refresh();
+		Toast.Show($"'{it.Name}' 지웠어요", "되돌리기", () => { _store.Data.Items.Insert(Math.Min(idx, _store.Data.Items.Count), it); _store.Save($"쇼핑 복구: {it.Name}"); MainThread.BeginInvokeOnMainThread(Refresh); });
+	}
+
+	[RelayCommand]
+	private void ClearDone()
+	{
+		var done = _store.Data.Items.Where(i => i.IsDone).ToList();
+		if (done.Count == 0) return;
+		_store.Data.Items.RemoveAll(i => i.IsDone);
+		_store.Save($"산 것 정리 {done.Count}개");
+		Refresh();
+		Toast.Show($"산 것 {done.Count}개를 정리했어요", "되돌리기", () => { _store.Data.Items.AddRange(done); _store.Save("산 것 정리 취소"); MainThread.BeginInvokeOnMainThread(Refresh); });
+	}
+
+	/// <summary>산 것(가계부에 아직 안 적은 것)을 한 번에 가계부 지출로 (PC와 같은 규칙)</summary>
+	[RelayCommand]
+	private async Task RecordToLedger()
+	{
+		var items = _store.Data.Items.Where(i => i.IsDone && string.IsNullOrEmpty(i.LedgerEntryId)).ToList();
+		if (items.Count == 0) { Toast.Show("가계부에 적을 산 것이 없어요"); return; }
+		var food = items.Count(i => i.Category is "식품" or "간식/음료");
+		var names = string.Join(", ", items.Select(i => i.Name).Take(6)) + (items.Count > 6 ? $" 외 {items.Count - 6}개" : "");
+		var entry = new LedgerEntry
+		{
+			Type = EntryTypes.Expense, Date = DateTime.Today, Amount = items.Sum(i => i.Price),
+			Category = food * 2 >= items.Count ? "식비" : "생활용품",
+			Description = "장보기", Memo = names, Owner = items.GroupBy(i => i.AddedBy).OrderByDescending(g => g.Count()).First().Key
+		};
+		var vm = new EntryEditorVM(entry, null, entry.Owner, isCopy: true)
+		{
+			TitleOverride = "장본 것 가계부에 기록",
+			BeforeSave = e =>
+			{
+				foreach (var i in items) i.LedgerEntryId = e.Id;
+				_store.Save($"쇼핑 → 가계부 기록 {items.Count}개");
+			}
+		};
+		await EntryPage.OpenAsync(vm);
+	}
+}
+
+public static class ShoppingPage
+{
+	public static Page Create()
+	{
+		var vm = new ShoppingVM();
+		var page = new VmPage("쇼핑 리스트", vm, vm.Refresh);
+		var name = Entry(nameof(ShoppingVM.InName), "살 물건 (예: 우유)");
+		name.ReturnCommand = vm.AddCommand;
+		var addRow = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, ColumnSpacing = 8 };
+		addRow.Add(Box(name)); addRow.Add(new Button { Text = "추가", Style = Sty("Primary"), WidthRequest = 80, Command = vm.AddCommand }, 1);
+		var more = new VerticalStackLayout
+		{
+			Children =
+			{
+				Chips(vm, nameof(ShoppingVM.CategoryChips), nameof(ShoppingVM.SetCategoryCommand)),
+				Field("수량", Entry(nameof(ShoppingVM.InQty), "예: 2, 1팩")),
+				Field("예상 가격", Money(nameof(ShoppingVM.InPrice))),
+				SwitchRow("급해요 🔥", nameof(ShoppingVM.InUrgent))
+			}
+		}.Visible(nameof(ShoppingVM.ShowMore));
+		var moreBtn = new Button { Text = "분류·수량·가격 ▾", Style = Sty("Small"), BackgroundColor = Colors.Transparent, HorizontalOptions = LayoutOptions.Start, Command = vm.ToggleMoreCommand };
+
+		var groups = Sections(nameof(ShoppingVM.Groups), vm.TapCommand);
+		var done = Rows(nameof(ShoppingVM.Done), vm.TapCommand);
+		page.Content = new ScrollView
+		{
+			Content = Stack(
+				Card(addRow, moreBtn, more, BoundHint(nameof(ShoppingVM.Summary))),
+				Card(CardTitle("자주 사는 것 (누르면 바로 추가)"), Chips(vm, nameof(ShoppingVM.Frequent), nameof(ShoppingVM.QuickAddCommand))).Visible($"{nameof(ShoppingVM.Frequent)}.Count"),
+				Pad(Hint("물건을 누르면 '샀음'으로 체크돼요."), 16),
+				groups,
+				Card(
+					CardTitle("산 것 (누르면 되돌리기·지우기)"),
+					done,
+					BoundHint(nameof(ShoppingVM.UnrecordedText)),
+					new HorizontalStackLayout
+					{
+						Spacing = 8, Margin = new Thickness(0, 8, 0, 0),
+						Children =
+						{
+							new Button { Text = "가계부에 기록", Style = Sty("Small"), Command = vm.RecordToLedgerCommand },
+							new Button { Text = "산 것 정리", Style = Sty("Small"), BackgroundColor = Color.FromArgb("#F1F3F6"), TextColor = Col("Sub"), Command = vm.ClearDoneCommand }
+						}
+					}).Visible($"{nameof(ShoppingVM.Done)}.Count"))
+		};
+		return page;
+	}
+}
+
+// ═══════════════════════════════ 일정 ═══════════════════════════════
+public class SchedCell
+{
+	public DateTime Date { get; init; }
+	public bool InMonth { get; init; }
+	public bool IsSelected { get; init; }
+	public string Holiday { get; init; } = "";
+	public List<Color> Dots { get; init; } = new();
+	public int Day => Date.Day;
+	public bool IsToday => Date == DateTime.Today;
+	public Color DayColor => Color.FromArgb(Date.DayOfWeek == DayOfWeek.Sunday || Holiday != "" ? "#E5484D" : Date.DayOfWeek == DayOfWeek.Saturday ? "#3D63DD" : "#1F2A44");
+	public Color Bg => IsSelected ? Color.FromArgb("#E7EFFE") : Colors.Transparent;
+	public Color Ring => IsToday ? Color.FromArgb("#3D63DD") : Colors.Transparent;
+	public double Opacity => InMonth ? 1 : 0.4;
+	public string HolidayShort => Holiday.Length > 4 ? Holiday[..4] : Holiday;
+}
+
+public partial class ScheduleVM : ObservableObject
+{
+	public readonly LifeStore<ScheduleData> Store = new("schedule.json");
+	[ObservableProperty] private DateTime _month = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+	[ObservableProperty] private DateTime _selected = DateTime.Today;
+	[ObservableProperty] private List<SchedCell> _cells = new();
+	[ObservableProperty] private List<RowItem> _dayRows = new();
+	[ObservableProperty] private List<RowItem> _upcoming = new();
+	public string MonthLabel => Month.ToString("yyyy년 M월");
+	public string SelectedLabel => Selected.ToString("M월 d일 dddd") + (KoreanHolidays.Name(Selected) is { } h ? $" · {h}" : "");
+	partial void OnMonthChanged(DateTime value) { OnPropertyChanged(nameof(MonthLabel)); Refresh(); }
+	partial void OnSelectedChanged(DateTime value)
+	{
+		OnPropertyChanged(nameof(SelectedLabel));
+		if (value.Year != Month.Year || value.Month != Month.Month) Month = new(value.Year, value.Month, 1); else Refresh();
+	}
+	[RelayCommand] private void PrevMonth() => Month = Month.AddMonths(-1);
+	[RelayCommand] private void NextMonth() => Month = Month.AddMonths(1);
+	[RelayCommand] private void Today() => Selected = DateTime.Today;
+	[RelayCommand] private void Pick(SchedCell c) => Selected = c.Date;
+	[RelayCommand] private Task Add() => VmPage.Push(ScheduleEditPage.Create(this, null, Selected));
+	[RelayCommand]
+	private async Task Open(RowItem r)
+	{
+		if (r.Tag is not Occurrence o) return;
+		var acts = new List<string> { "수정" };
+		if (o.Item.Repeat == "없음") acts.Add(o.Item.IsDone ? "완료 취소" : "완료 ✔");
+		var a = await Shell.Current.DisplayActionSheet(o.Title, "닫기", "지우기", acts.ToArray());
+		if (a == "수정") await VmPage.Push(ScheduleEditPage.Create(this, o.Item, o.Start));
+		else if (a?.StartsWith("완료") == true)
+		{
+			o.Item.IsDone = !o.Item.IsDone;
+			Store.Save($"일정 {(o.Item.IsDone ? "완료" : "완료 취소")}: {o.Item.Title}");
+			Refresh();
+		}
+		else if (a == "지우기") await DeleteAsync(o.Item);
+	}
+
+	public async Task DeleteAsync(ScheduleItem it)
+	{
+		if (!await Shell.Current.DisplayAlert("삭제", $"'{it.Title}' 일정을 지울까요?" + (it.Repeat == "없음" ? "" : "\n(반복 일정 전체가 지워져요)"), "지우기", "취소")) return;
+		Store.Data.Items.Remove(it);
+		Store.Save($"일정 삭제: {it.Title}");
+		Refresh();
+		Toast.Show("일정을 지웠어요", "되돌리기", () => { Store.Data.Items.Add(it); Store.Save($"일정 복구: {it.Title}"); MainThread.BeginInvokeOnMainThread(Refresh); });
+	}
+
+	public void Refresh()
+	{
+		Store.ReloadIfChanged();
+		if (ScheduleLogic.FixUp(Store.Data)) Store.Save("일정 형식 정리");
+		var start = Month.AddDays(-(int)Month.DayOfWeek);
+		var end = start.AddDays(41);
+		var occ = ScheduleLogic.Expand(Store.Data.Items, start, end).ToList();
+		Cells = Enumerable.Range(0, 42).Select(i =>
+		{
+			var d = start.AddDays(i);
+			return new SchedCell
+			{
+				Date = d, InMonth = d.Month == Month.Month, IsSelected = d == Selected.Date, Holiday = KoreanHolidays.Name(d) ?? "",
+				Dots = occ.Where(o => o.Start <= d && o.End >= d).Take(3).Select(o => Color.FromArgb(o.Color)).ToList()
+			};
+		}).ToList();
+		DayRows = ScheduleLogic.Expand(Store.Data.Items, Selected.Date, Selected.Date).OrderBy(o => o.Item.IsAllDay ? 0 : 1).ThenBy(o => o.Item.StartTime).Select(Row).ToList();
+		Upcoming = ScheduleLogic.Expand(Store.Data.Items, DateTime.Today, DateTime.Today.AddDays(60)).Where(o => !o.IsDone).OrderBy(o => o.Start).Take(15).Select(Row).ToList();
+	}
+
+	private static RowItem Row(Occurrence o) => new()
+	{
+		Title = o.Title, Sub = $"{o.DateText} · {o.Sub}", Badge = o.Owner, BadgeColor = Color.FromArgb(o.Color),
+		Right = o.DDay, RightColor = Color.FromArgb(o.DDay == "오늘" ? "#E5484D" : "#6B7280"), Done = o.IsDone, Tag = o
+	};
+}
+
+public partial class ScheduleEditVM : ObservableObject
+{
+	private readonly ScheduleVM _list;
+	private readonly ScheduleItem? _item;
+	[ObservableProperty] private string _title = "";
+	[ObservableProperty] private string _place = "";
+	[ObservableProperty] private string _memo = "";
+	[ObservableProperty] private string _owner = Owners.Joint;
+	[ObservableProperty] private string _category = "일반";
+	[ObservableProperty] private DateTime _start = DateTime.Today;
+	[ObservableProperty] private DateTime _end = DateTime.Today;
+	[ObservableProperty] private bool _allDay = true;
+	[ObservableProperty] private TimeSpan _startTime = new(10, 0, 0);
+	[ObservableProperty] private TimeSpan _endTime = new(11, 0, 0);
+	[ObservableProperty] private string _repeat = "없음";
+	[ObservableProperty] private string _remind = "하루 전";
+	[ObservableProperty] private string _error = "";
+	public bool IsEdit => _item != null;
+	public bool ShowTime => !AllDay;
+	public List<Chip> OwnerChips => Owners.List.Select(o => new Chip(o, o == Owner, AppState.OwnerColor(o))).ToList();
+	public List<Chip> CategoryChips => ScheduleLogic.Categories.Select(c => new Chip(c, c == Category)).ToList();
+	public List<Chip> RepeatChips => ScheduleLogic.Repeats.Select(c => new Chip(c, c == Repeat)).ToList();
+	public List<Chip> RemindChips => ScheduleLogic.Reminds.Select(r => new Chip(r.Text, r.Text == Remind)).ToList();
+	partial void OnOwnerChanged(string value) => OnPropertyChanged(nameof(OwnerChips));
+	partial void OnCategoryChanged(string value)
+	{
+		OnPropertyChanged(nameof(CategoryChips));
+		if (value is "기념일" or "생일" && Repeat == "없음" && !IsEdit) Repeat = "매년";
+	}
+	partial void OnRepeatChanged(string value) => OnPropertyChanged(nameof(RepeatChips));
+	partial void OnRemindChanged(string value) => OnPropertyChanged(nameof(RemindChips));
+	partial void OnAllDayChanged(bool value) => OnPropertyChanged(nameof(ShowTime));
+	partial void OnStartChanged(DateTime value) { if (End < value) End = value; }
+
+	public ScheduleEditVM(ScheduleVM list, ScheduleItem? item, DateTime date)
+	{
+		_list = list; _item = item;
+		_start = _end = date.Date;
+		_owner = AppState.Me;
+		if (item == null) return;
+		_title = item.Title; _place = item.Place; _memo = item.Memo; _owner = string.IsNullOrEmpty(item.Owner) ? Owners.Joint : item.Owner;
+		_category = item.Category; _start = item.StartDate; _end = item.EndDate; _allDay = item.IsAllDay;
+		if (TimeSpan.TryParse(item.StartTime, out var st)) _startTime = st;
+		if (TimeSpan.TryParse(item.EndTime, out var et)) _endTime = et;
+		_repeat = item.Repeat; _remind = ScheduleLogic.Reminds.FirstOrDefault(r => r.Days == item.RemindDays).Text ?? "하루 전";
+	}
+	[RelayCommand] private void SetOwner(string o) => Owner = o;
+	[RelayCommand] private void SetCategory(string c) => Category = c;
+	[RelayCommand] private void SetRepeat(string r) => Repeat = r;
+	[RelayCommand] private void SetRemind(string r) => Remind = r;
+
+	[RelayCommand]
+	private async Task Save()
+	{
+		if (string.IsNullOrWhiteSpace(Title)) { Error = "일정 이름을 적어주세요."; return; }
+		var store = _list.Store;
+		var it = _item ?? new ScheduleItem { Id = Guid.NewGuid().ToString("N") };
+		it.Title = Title.Trim(); it.Place = Place.Trim(); it.Memo = Memo.Trim(); it.Owner = Owner; it.Category = Category;
+		it.StartDate = Start.Date; it.EndDate = End < Start ? Start.Date : End.Date; it.IsAllDay = AllDay;
+		it.StartTime = AllDay ? "" : $"{StartTime.Hours:00}:{StartTime.Minutes:00}";
+		it.EndTime = AllDay ? "" : $"{EndTime.Hours:00}:{EndTime.Minutes:00}";
+		it.Repeat = Repeat; it.RemindDays = ScheduleLogic.Reminds.FirstOrDefault(r => r.Text == Remind).Days;
+		if (_item == null) store.Data.Items.Add(it);
+		store.Save($"일정 {(_item == null ? "추가" : "수정")}: {it.Title}");
+		Toast.Show($"✔ 일정 저장: {it.Title}");
+		_list.Refresh();
+		await VmPage.Pop();
+	}
+	[RelayCommand]
+	private async Task Delete()
+	{
+		if (_item == null) return;
+		await _list.DeleteAsync(_item);
+		await VmPage.Pop();
+	}
+}
+
+public static class SchedulePage
+{
+	public static Page Create()
+	{
+		var vm = new ScheduleVM();
+		var page = new VmPage("일정", vm, vm.Refresh);
+		var grid = new MonthGrid();
+		grid.SetBinding(MonthGrid.ItemsProperty, nameof(ScheduleVM.Cells));
+		grid.Template = new DataTemplate(() =>
+		{
+			var day = Bound(nameof(SchedCell.Day), 13, true); day.HorizontalOptions = LayoutOptions.Center;
+			day.SetBinding(Label.TextColorProperty, nameof(SchedCell.DayColor));
+			var hol = Bound(nameof(SchedCell.HolidayShort), 8.5, color: "Up"); hol.HorizontalOptions = LayoutOptions.Center;
+			var dots = new HorizontalStackLayout { Spacing = 2, HorizontalOptions = LayoutOptions.Center };
+			dots.SetBinding(BindableLayout.ItemsSourceProperty, nameof(SchedCell.Dots));
+			BindableLayout.SetItemTemplate(dots, new DataTemplate(() =>
+			{
+				var b = new BoxView { WidthRequest = 6, HeightRequest = 6, CornerRadius = 3 };
+				b.SetBinding(BoxView.ColorProperty, ".");
+				return b;
+			}));
+			var cell = new Border
+			{
+				HeightRequest = 54, StrokeThickness = 1.5, StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 10 }, Padding = new Thickness(0, 3),
+				Content = new VerticalStackLayout { Spacing = 1, Children = { day, dots, hol } }
+			};
+			cell.SetBinding(Border.StrokeProperty, nameof(SchedCell.Ring));
+			cell.SetBinding(VisualElement.BackgroundColorProperty, nameof(SchedCell.Bg));
+			cell.SetBinding(VisualElement.OpacityProperty, nameof(SchedCell.Opacity));
+			var t = new TapGestureRecognizer { Command = vm.PickCommand };
+			t.SetBinding(TapGestureRecognizer.CommandParameterProperty, ".");
+			cell.GestureRecognizers.Add(t);
+			return cell;
+		});
+		var week = new Grid();
+		var names = new[] { "일", "월", "화", "수", "목", "금", "토" };
+		for (int i = 0; i < 7; i++)
+		{
+			week.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+			week.Add(new Label { Text = names[i], FontSize = 12, HorizontalOptions = LayoutOptions.Center, TextColor = Color.FromArgb(i == 0 ? "#E5484D" : i == 6 ? "#3D63DD" : "#6B7280") }, i);
+		}
+		var today = new Button { Text = "오늘", Style = Sty("Small"), Command = vm.TodayCommand, HorizontalOptions = LayoutOptions.End, Margin = new Thickness(0, 0, 16, 0) };
+		page.Content = new Grid
+		{
+			Children =
+			{
+				new ScrollView { Content = Stack(
+					Nav(nameof(ScheduleVM.MonthLabel), vm.PrevMonthCommand, vm.NextMonthCommand),
+					today,
+					new Border { Style = Sty("Card"), Padding = new Thickness(6, 8), Content = new VerticalStackLayout { Children = { week, grid } } },
+					Card(Bound(nameof(ScheduleVM.SelectedLabel), 15, true), Hint("일정이 없어요. + 로 추가하세요.").Visible($"{nameof(ScheduleVM.DayRows)}.Count", invert: true), Rows(nameof(ScheduleVM.DayRows), vm.OpenCommand)),
+					Card(CardTitle("다가오는 일정 (60일)"), Rows(nameof(ScheduleVM.Upcoming), vm.OpenCommand))) },
+				Fab(vm.AddCommand)
+			}
+		};
+		return page;
+	}
+}
+
+public static class ScheduleEditPage
+{
+	public static Page Create(ScheduleVM list, ScheduleItem? item, DateTime date)
+	{
+		var vm = new ScheduleEditVM(list, item, date);
+		var page = new VmPage(item == null ? "새 일정" : "일정 수정", vm, null);
+		var st = new TimePicker { FontSize = 15 }; st.SetBinding(TimePicker.TimeProperty, nameof(ScheduleEditVM.StartTime));
+		var et = new TimePicker { FontSize = 15 }; et.SetBinding(TimePicker.TimeProperty, nameof(ScheduleEditVM.EndTime));
+		var times = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Star) }, ColumnSpacing = 8 };
+		times.Add(Field("시작 시간", st)); times.Add(Field("끝 시간", et), 1);
+		times.Visible(nameof(ScheduleEditVM.ShowTime));
+		var dates = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Star) }, ColumnSpacing = 8 };
+		dates.Add(Field("시작", Date(nameof(ScheduleEditVM.Start)))); dates.Add(Field("끝", Date(nameof(ScheduleEditVM.End))), 1);
+		var err = Bound(nameof(ScheduleEditVM.Error), 13, color: "Up").Visible(nameof(ScheduleEditVM.Error));
+		var del = new Button { Text = "이 일정 지우기", Style = Sty("Small"), BackgroundColor = Color.FromArgb("#FDECEC"), TextColor = Color.FromArgb("#E5484D"), HorizontalOptions = LayoutOptions.Start, Margin = new Thickness(0, 12, 0, 0), Command = vm.DeleteCommand };
+		del.SetBinding(VisualElement.IsVisibleProperty, nameof(ScheduleEditVM.IsEdit));
+		page.Content = WithBottomBar(new VerticalStackLayout
+		{
+			Padding = new Thickness(16, 8, 16, 20),
+			Children =
+			{
+				Field("일정", Entry(nameof(ScheduleEditVM.Title), "예: 엄마 생신, 치과")),
+				new Label { Text = "분류", Style = Sty("Field") }, Chips(vm, nameof(ScheduleEditVM.CategoryChips), nameof(ScheduleEditVM.SetCategoryCommand)),
+				new Label { Text = "누구", Style = Sty("Field") }, Chips(vm, nameof(ScheduleEditVM.OwnerChips), nameof(ScheduleEditVM.SetOwnerCommand)),
+				dates,
+				SwitchRow("하루 종일", nameof(ScheduleEditVM.AllDay)),
+				times,
+				new Label { Text = "반복", Style = Sty("Field") }, Chips(vm, nameof(ScheduleEditVM.RepeatChips), nameof(ScheduleEditVM.SetRepeatCommand)),
+				new Label { Text = "알림 (앱을 켤 때 알려줘요)", Style = Sty("Field") }, Chips(vm, nameof(ScheduleEditVM.RemindChips), nameof(ScheduleEditVM.SetRemindCommand)),
+				Field("장소 (선택)", Entry(nameof(ScheduleEditVM.Place))),
+				Field("메모 (선택)", Editor(nameof(ScheduleEditVM.Memo), "", 60)),
+				err, del
+			}
+		}, Button("저장", "Primary", vm.SaveCommand));
+		return page;
+	}
+}

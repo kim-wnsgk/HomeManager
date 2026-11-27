@@ -37,6 +37,7 @@
                                     <BindableLayout.ItemTemplate>
                                         <DataTemplate>
                                             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Padding="0,7">
+                                                <Grid.GestureRecognizers><TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:AssetsVM}}, Path=EditAccountCommand}" CommandParameter="{Binding .}" /></Grid.GestureRecognizers>
                                                 <Border Style="{StaticResource Badge}" BackgroundColor="{Binding OwnerColor}">
                                                     <Label Text="{Binding Owner}" FontSize="11" TextColor="White" />
                                                 </Border>
@@ -63,6 +64,7 @@
                         <BindableLayout.ItemTemplate>
                             <DataTemplate>
                                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Padding="0,7">
+                                    <Grid.GestureRecognizers><TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:AssetsVM}}, Path=EditCardCommand}" CommandParameter="{Binding .}" /></Grid.GestureRecognizers>
                                     <Border Style="{StaticResource Badge}" BackgroundColor="{Binding OwnerColor}">
                                         <Label Text="{Binding Owner}" FontSize="11" TextColor="White" />
                                     </Border>
@@ -130,7 +132,11 @@
                     </VerticalStackLayout>
                 </VerticalStackLayout>
             </Border>
-            <Label Text="계좌·카드·주식 등록과 수정은 지금은 PC에서 해주세요. 동기화하면 폰에 바로 반영돼요." Style="{StaticResource SubText}" Margin="16,4" />
+            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8" Margin="12,4">
+                <Button Text="🏦 계좌 관리" Style="{StaticResource Secondary}" Command="{Binding ManageCommand}" CommandParameter="accounts" />
+                <Button Grid.Column="1" Text="💳 카드 관리" Style="{StaticResource Secondary}" Command="{Binding ManageCommand}" CommandParameter="cards" />
+                <Button Grid.Column="2" Text="📈 주식 관리" Style="{StaticResource Secondary}" Command="{Binding ManageCommand}" CommandParameter="stocks" />
+            </Grid>
         </VerticalStackLayout>
     </ScrollView>
 </ContentPage>

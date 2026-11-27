@@ -569,16 +569,9 @@ namespace HomeManager.Transaction.ViewModels
             r.ToAccountId = IsTransfer ? ToAccountId : "";
             r.Cycle = Cycle; r.Interval = Interval; r.StartDate = StartDate.Date; r.EndDate = EndDate?.Date;
             r.AutoRecord = AutoRecord; r.IsActive = IsActive; r.Memo = Memo.Trim();
-            if (_original == null)
-            {
-                // 지난 회차는 기록하지 않음 (원하면 체크)
-                if (!Backfill && r.StartDate < DateTime.Today) r.LastRecorded = DateTime.Today.AddDays(-1);
-                Data.Recurrings.Add(r);
-            }
-            else if (scheduleChanged && (r.LastRecorded == null || r.LastRecorded < DateTime.Today.AddDays(-1)))
-            {
-                r.LastRecorded = DateTime.Today.AddDays(-1);
-            }
+            // 처리 상태 규칙은 폰 앱과 같은 RecurringRules (HomeManager.Shared)
+            RecurringRules.BeforeSave(r, _original == null, scheduleChanged, Backfill);
+            if (_original == null) Data.Recurrings.Add(r);
             Store.Save($"고정 항목 {(IsEdit ? "수정" : "추가")}: {r.Name}");
             Store.ProcessRecurrings();
             Close(true);

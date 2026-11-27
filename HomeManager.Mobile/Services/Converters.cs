@@ -10,6 +10,7 @@ public class IsZeroConverter : IValueConverter
 		null => true,
 		int i => i == 0,
 		string s => string.IsNullOrWhiteSpace(s),
+		bool b => !b,
 		_ => false
 	};
 	public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();

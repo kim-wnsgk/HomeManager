@@ -46,11 +46,18 @@
             </Border>
             <Border Style="{StaticResource Card}">
                 <VerticalStackLayout>
-                    <Label Text="고정 수입·지출 목록" Style="{StaticResource CardTitle}" />
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Label Text="고정 수입·지출 목록" Style="{StaticResource CardTitle}" />
+                        <Button Grid.Column="1" Text="＋ 추가" Style="{StaticResource Small}" Command="{Binding AddRecurringCommand}" VerticalOptions="Start" />
+                    </Grid>
+                    <Label Text="누르면 수정할 수 있어요." Style="{StaticResource SubText}" />
                     <VerticalStackLayout BindableLayout.ItemsSource="{Binding Recurrings}">
                         <BindableLayout.ItemTemplate>
                             <DataTemplate>
                                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Padding="0,7">
+                                    <Grid.GestureRecognizers>
+                                        <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:UpcomingVM}}, Path=OpenRecurringCommand}" CommandParameter="{Binding .}" />
+                                    </Grid.GestureRecognizers>
                                     <Border Style="{StaticResource Badge}" BackgroundColor="{Binding OwnerColor}">
                                         <Label Text="{Binding Owner}" FontSize="11" TextColor="White" />
                                     </Border>

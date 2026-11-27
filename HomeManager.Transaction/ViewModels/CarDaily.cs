@@ -148,60 +148,18 @@ namespace HomeManager.Transaction.ViewModels
             var fuel = Money.Parse(QFuelAmount) ?? 0;
             var unit = Money.Parse(QUnitPrice) ?? 0;
             var liters = Money.Parse(QLiters) ?? 0;
-            if (dist <= 0 && toll <= 0 && parking <= 0 && fuel <= 0) { QMessage = "이동거리, 하이패스, 주차비, 주유 금액 중 하나는 넣어주세요."; return; }
-
-            var parts = new List<string>();
-
-            if (dist > 0 || toll > 0 || parking > 0)
+            // 저장 규칙은 폰 앱과 같은 CarWriter (HomeManager.Shared)
+            var (saved, error) = CarWriter.QuickSave(Store, new CarQuickInput
             {
-                var t = new TripLog
-                {
-                    VehicleId = veh.Id, Date = QDate.Date, Owner = QOwner, Purpose = string.IsNullOrWhiteSpace(QPurpose) ? "기타" : QPurpose.Trim(),
-                    Distance = dist, Toll = toll, Parking = parking
-                };
-                if (!Data.TripPurposes.Contains(t.Purpose)) Data.TripPurposes.Add(t.Purpose);
-                Data.Trips.Add(t);
-                if (toll + parking > 0)
-                    t.EntryId = AddCarEntry(toll + parking, "주차/통행료", $"{veh.Name} {(toll > 0 ? "하이패스" : "주차")}" + (toll > 0 && parking > 0 ? "/주차" : ""));
-                if (dist > 0) parts.Add($"{dist:0.#}km" + (CarCalc.EstimateFuel(Data, veh.Id, dist, QDate) is decimal e2 && e2 > 0 ? $"(기름값 약 {e2:N0}원)" : ""));
-                if (toll > 0) parts.Add($"하이패스 {toll:N0}원");
-                if (parking > 0) parts.Add($"주차 {parking:N0}원");
-            }
-
-            if (fuel > 0)
-            {
-                if (liters <= 0 && unit > 0) liters = Math.Round(fuel / unit, 2);
-                if (unit <= 0 && liters > 0) unit = Math.Round(fuel / liters, 0);
-                var f = new FuelLog
-                {
-                    VehicleId = veh.Id, Date = QDate.Date, Owner = QOwner, Amount = fuel, Liters = liters, UnitPrice = unit,
-                    IsFull = QFull, FuelType = veh.FuelType
-                };
-                Data.FuelLogs.Add(f);
-                f.EntryId = AddCarEntry(fuel, "주유비", $"{veh.Name} 주유" + (liters > 0 ? $" ({liters:0.#}L)" : ""));
-                parts.Add($"주유 {fuel:N0}원");
-            }
+                VehicleId = veh.Id, Date = QDate, Owner = QOwner, Purpose = QPurpose, Distance = dist, Toll = toll, Parking = parking,
+                FuelAmount = fuel, UnitPrice = unit, Liters = liters, Full = QFull, PayId = QPayId
+            });
+            if (saved == null) { QMessage = error ?? ""; return; }
 
             EntryEditorViewModel.LastOwner = QOwner;
-            Store.Save($"차계부 {QDate:M.d}: {string.Join(", ", parts)}");
+            Store.Save($"차계부 {QDate:M.d}: {saved}");
             QDistance = ""; QToll = ""; QParking = ""; QFuelAmount = ""; QLiters = "";
-            QMessage = $"✔ {QDate:M월 d일} 저장: {string.Join(", ", parts)}";
-        }
-
-        /// <summary>비용을 가계부 지출로 등록 (결제수단 선택값 기준)</summary>
-        private string AddCarEntry(decimal amount, string category, string desc)
-        {
-            if (QPayId == "none" || amount <= 0) return "";
-            var e = new LedgerEntry { Type = EntryTypes.Expense, Date = QDate.Date, Owner = QOwner, Amount = amount, Category = category, Description = desc };
-            var card = Store.FindCard(QPayId);
-            if (card != null)
-            {
-                e.Method = card.Kind; e.CardId = card.Id;
-                e.AccountId = card.Kind == PayMethods.Check ? card.LinkedAccountId : "";
-            }
-            else e.Method = QPayId == "bank" ? PayMethods.Bank : PayMethods.Cash;
-            Data.Entries.Add(e);
-            return e.Id;
+            QMessage = $"✔ {QDate:M월 d일} 저장: {saved}";
         }
     }
 

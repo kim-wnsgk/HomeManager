@@ -2,6 +2,7 @@
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:HomeManager.Mobile.ViewModels"
+             xmlns:s="clr-namespace:HomeManager.Mobile.Services"
              x:Class="HomeManager.Mobile.Pages.CalendarPage">
     <Grid>
         <ScrollView>
@@ -35,10 +36,10 @@
                             <Label Grid.Column="5" Text="금" HorizontalOptions="Center" FontSize="12" TextColor="{StaticResource Sub}" />
                             <Label Grid.Column="6" Text="토" HorizontalOptions="Center" FontSize="12" TextColor="#3D63DD" />
                         </Grid>
-                        <FlexLayout Wrap="Wrap" BindableLayout.ItemsSource="{Binding Cells}">
-                            <BindableLayout.ItemTemplate>
+                        <s:MonthGrid Items="{Binding Cells}">
+                            <s:MonthGrid.Template>
                                 <DataTemplate>
-                                    <Border FlexLayout.Basis="14.28%" HeightRequest="58" StrokeShape="RoundRectangle 10" StrokeThickness="1.5" Stroke="{Binding TodayRing}"
+                                    <Border HeightRequest="58" StrokeShape="RoundRectangle 10" StrokeThickness="1.5" Stroke="{Binding TodayRing}"
                                             BackgroundColor="{Binding Bg}" Opacity="{Binding Opacity}" Padding="0,3">
                                         <Border.GestureRecognizers>
                                             <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:CalendarVM}}, Path=PickCommand}" CommandParameter="{Binding .}" />
@@ -50,8 +51,8 @@
                                         </VerticalStackLayout>
                                     </Border>
                                 </DataTemplate>
-                            </BindableLayout.ItemTemplate>
-                        </FlexLayout>
+                            </s:MonthGrid.Template>
+                        </s:MonthGrid>
                     </VerticalStackLayout>
                 </Border>
 

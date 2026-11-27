@@ -23,6 +23,13 @@ public partial class AssetsVM : PageVM
 	public bool HasStocks => StockGroups.Count > 0;
 
 	[RelayCommand] private Task RefreshQuotes() => QuotesAsync(true);
+	[RelayCommand]
+	private Task Manage(string key) => Shell.Current.Navigation.PushAsync(key switch
+	{
+		"cards" => CardsPage.Create(), "stocks" => StocksPage.Create(), _ => AccountsPage.Create()
+	});
+	[RelayCommand] private Task EditAccount(AccountLine? a) => a == null ? Task.CompletedTask : Shell.Current.Navigation.PushAsync(AccountEditPage.Create(a.A));
+	[RelayCommand] private Task EditCard(CardLine? c) => c == null ? Task.CompletedTask : Shell.Current.Navigation.PushAsync(CardEditPage.Create(c.Card));
 
 	[RelayCommand]
 	private async Task PayBill(CardLine? c)
