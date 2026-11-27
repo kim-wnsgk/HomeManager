@@ -69,7 +69,7 @@ namespace HomeManager.Transaction.ViewModels
             if (clientId == "")
             {
                 ShowAdvanced = true;
-                SyncStatus = "아래 '고급'에 OAuth App Client ID를 먼저 넣어주세요."; SyncStatusOk = false; return;
+                SyncStatus = "지금은 토큰으로 연결해요. 아래 '고급 설정'의 안내대로 토큰을 만들어 붙여넣고 [저장]을 눌러주세요."; SyncStatusOk = false; return;
             }
             _loginCts?.Cancel();
             _loginCts = new CancellationTokenSource();

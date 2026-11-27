@@ -335,7 +335,24 @@
                             <TextBlock Text="OAuth App Client ID (로그인용, 공개값)" Style="{StaticResource FieldLabel}"/>
                             <TextBox Style="{StaticResource InputBox}" Text="{Binding ClientIdInput, UpdateSourceTrigger=PropertyChanged}"/>
                         </StackPanel>
-                        <TextBlock Text="또는 직접 만든 토큰 붙여넣기 (Fine-grained personal access token)" Style="{StaticResource FieldLabel}"/>
+                        <Border Background="{StaticResource PrimaryLightBrush}" CornerRadius="10" Padding="14,10" Margin="0,12,0,0">
+                            <StackPanel>
+                                <TextBlock Text="토큰으로 연결하는 방법 (PC마다 한 번)" FontWeight="Bold" FontSize="13"/>
+                                <TextBlock TextWrapping="Wrap" FontSize="12" LineHeight="20" Margin="0,4,0,0">
+                                    <Run FontWeight="SemiBold" Text="· 저장소 주인 계정:"/>
+                                    <Run Text=" 비공개 저장소 HomeManager-data를 먼저 만들고(Private 필수) → Fine-grained token → Only select repositories에서 그 저장소 선택 → Permissions의 Contents를 Read and write로."/><LineBreak/>
+                                    <Run FontWeight="SemiBold" Text="· 다른 계정(아내):"/>
+                                    <Run Text=" 주인이 저장소 Settings → Collaborators에서 초대 → 아내가 메일/알림에서 수락 → 아내 계정에서 Tokens (classic) → repo 체크. (Fine-grained 토큰은 남의 저장소에 못 들어가요)"/><LineBreak/>
+                                    <Run Text="· 만료일은 1년 정도로. 만료되면 새로 만들어 다시 붙여넣으면 돼요."/>
+                                </TextBlock>
+                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                    <Button Style="{StaticResource SmallButton}" Content="저장소 만들기" Command="{Binding OpenUrlCommand}" CommandParameter="https://github.com/new?name=HomeManager-data&amp;visibility=private" Margin="0,0,6,0"/>
+                                    <Button Style="{StaticResource SmallButton}" Content="Fine-grained 토큰 (주인)" Command="{Binding OpenUrlCommand}" CommandParameter="https://github.com/settings/personal-access-tokens/new" Margin="0,0,6,0"/>
+                                    <Button Style="{StaticResource SmallButton}" Content="Classic 토큰 (아내)" Command="{Binding OpenUrlCommand}" CommandParameter="https://github.com/settings/tokens/new?scopes=repo&amp;description=HomeManager"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <TextBlock Text="토큰 붙여넣기" Style="{StaticResource FieldLabel}"/>
                         <DockPanel>
                             <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="저장" Command="{Binding SaveAndTestSyncCommand}" Margin="8,0,0,0"/>
                             <Border Background="White" BorderBrush="#D7DCE4" BorderThickness="1" CornerRadius="8" MinHeight="34">
