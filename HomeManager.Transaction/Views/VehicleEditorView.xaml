@@ -1,0 +1,87 @@
+<UserControl x:Class="HomeManager.Transaction.Views.VehicleEditorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel>
+        <TextBlock Text="{Binding Title}" Style="{StaticResource SectionTitle}" Margin="0,0,0,10"/>
+
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock Text="차 이름 (예: 아반떼)" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
+                <TextBox Style="{StaticResource InputBox}" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"/>
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+                <TextBlock Text="차량번호 (선택)" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
+                <TextBox Style="{StaticResource InputBox}" Text="{Binding Plate, UpdateSourceTrigger=PropertyChanged}"/>
+            </StackPanel>
+        </Grid>
+
+        <TextBlock Text="주로 타는 사람" Style="{StaticResource FieldLabel}"/>
+        <StackPanel Orientation="Horizontal">
+            <RadioButton Style="{StaticResource OwnerRadio}" Content="남편" IsChecked="{Binding Owner, Converter={StaticResource Eq}, ConverterParameter=남편}"/>
+            <RadioButton Style="{StaticResource OwnerRadio}" Content="아내" IsChecked="{Binding Owner, Converter={StaticResource Eq}, ConverterParameter=아내}"/>
+            <RadioButton Style="{StaticResource OwnerRadio}" Content="공동" IsChecked="{Binding Owner, Converter={StaticResource Eq}, ConverterParameter=공동}"/>
+        </StackPanel>
+
+        <TextBlock Text="연료" Style="{StaticResource FieldLabel}"/>
+        <ComboBox ItemsSource="{Binding FuelTypeList}" SelectedItem="{Binding FuelType}"/>
+
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock Text="내 차 연비 (km/L)" Style="{StaticResource FieldLabel}"/>
+                <TextBox Style="{StaticResource InputBox}" Text="{Binding OfficialText, UpdateSourceTrigger=PropertyChanged}" HorizontalContentAlignment="Right"/>
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+                <TextBlock Text="기준 기름값 (원/L, 선택)" Style="{StaticResource FieldLabel}"/>
+                <TextBox Style="{StaticResource InputBox}" Text="{Binding DefaultPriceText, UpdateSourceTrigger=PropertyChanged}" HorizontalContentAlignment="Right"/>
+            </StackPanel>
+        </Grid>
+        <TextBlock Style="{StaticResource SubText}" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap"
+                   Text="운행거리 ÷ 내 차 연비 × 그때 마지막으로 넣은 리터당 기름값으로 기름값을 계산해요. 주유 기록이 없을 때만 기준 기름값을 씁니다."/>
+
+        <!-- 출퇴근 자동 기록 -->
+        <Border Background="{StaticResource PrimaryLightBrush}" CornerRadius="10" Padding="14,10,14,12" Margin="0,14,0,0">
+            <StackPanel>
+                <CheckBox IsChecked="{Binding CommuteEnabled}" FontWeight="SemiBold">
+                    <TextBlock Text="평일 출퇴근 자동 기록" FontWeight="SemiBold"/>
+                </CheckBox>
+                <StackPanel Visibility="{Binding CommuteEnabled, Converter={StaticResource BoolVis}}">
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="회사까지 거리 (편도 km)" Style="{StaticResource FieldLabel}"/>
+                            <TextBox Style="{StaticResource InputBox}" Text="{Binding CommuteKmText, UpdateSourceTrigger=PropertyChanged}" HorizontalContentAlignment="Right"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="자동 기록 시작일" Style="{StaticResource FieldLabel}"/>
+                            <DatePicker SelectedDate="{Binding CommuteStart}"/>
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Text="출퇴근하는 사람" Style="{StaticResource FieldLabel}"/>
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton Style="{StaticResource OwnerRadio}" Content="남편" IsChecked="{Binding CommuteOwner, Converter={StaticResource Eq}, ConverterParameter=남편}"/>
+                        <RadioButton Style="{StaticResource OwnerRadio}" Content="아내" IsChecked="{Binding CommuteOwner, Converter={StaticResource Eq}, ConverterParameter=아내}"/>
+                        <RadioButton Style="{StaticResource OwnerRadio}" Content="공동" IsChecked="{Binding CommuteOwner, Converter={StaticResource Eq}, ConverterParameter=공동}"/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding CommutePreview}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource PrimaryBrush}" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                    <TextBlock Style="{StaticResource SubText}" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap"
+                               Text="토·일·공휴일은 건너뛰어요. 연차·재택 등으로 안 간 날은 차계부에서 그날 출퇴근 기록을 지우면 다시 생기지 않아요."/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+
+        <TextBlock Text="메모 (보험사, 구입일 등)" Style="{StaticResource FieldLabel}"/>
+        <TextBox Style="{StaticResource InputBox}" Text="{Binding Memo}"/>
+        <CheckBox Content="처분함 (팔았거나 폐차)" IsChecked="{Binding IsSold}" Margin="0,12,0,0"/>
+
+        <TextBlock Text="{Binding Error}" Margin="0,12,0,0" Foreground="{StaticResource ErrorBrush}" Visibility="{Binding Error, Converter={StaticResource Vis}}"/>
+        <DockPanel Margin="0,18,0,0" LastChildFill="False">
+            <Button DockPanel.Dock="Left" Style="{StaticResource DangerButton}" Content="삭제" Command="{Binding DeleteCommand}"
+                    Visibility="{Binding IsEdit, Converter={StaticResource BoolVis}}"/>
+            <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="저장" Command="{Binding SaveCommand}" IsDefault="True" Margin="8,0,0,0" Padding="22,9"/>
+            <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="취소" Command="{Binding CancelCommand}"/>
+        </DockPanel>
+    </StackPanel>
+</UserControl>

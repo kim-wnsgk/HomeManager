@@ -1,0 +1,96 @@
+<UserControl x:Class="HomeManager.Transaction.Views.StockEditorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel>
+        <TextBlock Text="{Binding Title}" Style="{StaticResource SectionTitle}" Margin="0,0,0,10"/>
+
+        <!-- 종목 검색 -->
+        <TextBlock Text="종목 검색 (이름 또는 코드: 삼성전자, 005930, 애플, AAPL)" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
+        <DockPanel>
+            <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="검색" Command="{Binding DoSearchCommand}" Margin="8,0,0,0"/>
+            <TextBox x:Name="SearchBox" Style="{StaticResource InputBox}" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}">
+                <TextBox.InputBindings><KeyBinding Key="Enter" Command="{Binding DoSearchCommand}"/></TextBox.InputBindings>
+            </TextBox>
+        </DockPanel>
+        <TextBlock Text="{Binding SearchMessage}" Style="{StaticResource SubText}" Margin="2,4,0,0" TextWrapping="Wrap"
+                   Visibility="{Binding SearchMessage, Converter={StaticResource Vis}}"/>
+        <Border Background="White" BorderBrush="#E3E7EE" BorderThickness="1" CornerRadius="10" Margin="0,6,0,0" Padding="4"
+                Visibility="{Binding Results, Converter={StaticResource Vis}}">
+            <ListBox ItemsSource="{Binding Results}" SelectedItem="{Binding Picked}" BorderThickness="0" MaxHeight="220"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="Cursor" Value="Hand"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <Border x:Name="bd" Background="Transparent" CornerRadius="6" Padding="10,7"><ContentPresenter/></Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="#F1F4FA"/></Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Right" FontSize="11" Foreground="{StaticResource SubTextBrush}" VerticalAlignment="Center">
+                                <Run Text="{Binding Code, Mode=OneWay}"/> · <Run Text="{Binding Market, Mode=OneWay}"/>
+                            </TextBlock>
+                            <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Border>
+
+        <!-- 선택한 종목 -->
+        <Border Background="{StaticResource PrimaryLightBrush}" CornerRadius="10" Padding="14,10" Margin="0,12,0,0"
+                Visibility="{Binding HasStock, Converter={StaticResource BoolVis}}">
+            <StackPanel>
+                <TextBlock FontSize="16" FontWeight="Bold" Foreground="{StaticResource TextBrush}">
+                    <Run Text="{Binding Name, Mode=OneWay}"/> <Run Text="{Binding Code, Mode=OneWay}" FontSize="12" FontWeight="Normal" Foreground="{StaticResource SubTextBrush}"/>
+                    <Run Text="{Binding Market, Mode=OneWay}" FontSize="12" FontWeight="Normal" Foreground="{StaticResource SubTextBrush}"/>
+                </TextBlock>
+                <TextBlock Text="{Binding PriceInfo}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+            </StackPanel>
+        </Border>
+
+        <TextBlock Text="누구 주식?" Style="{StaticResource FieldLabel}"/>
+        <StackPanel Orientation="Horizontal">
+            <RadioButton Style="{StaticResource OwnerRadio}" Content="남편" IsChecked="{Binding Owner, Converter={StaticResource Eq}, ConverterParameter=남편}"/>
+            <RadioButton Style="{StaticResource OwnerRadio}" Content="아내" IsChecked="{Binding Owner, Converter={StaticResource Eq}, ConverterParameter=아내}"/>
+            <RadioButton Style="{StaticResource OwnerRadio}" Content="공동" IsChecked="{Binding Owner, Converter={StaticResource Eq}, ConverterParameter=공동}"/>
+        </StackPanel>
+
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock Text="보유 수량 (주)" Style="{StaticResource FieldLabel}"/>
+                <TextBox Style="{StaticResource InputBox}" FontWeight="SemiBold" Text="{Binding QuantityText, UpdateSourceTrigger=PropertyChanged}" HorizontalContentAlignment="Right"/>
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+                <TextBlock Style="{StaticResource FieldLabel}"><Run Text="평균 매수가 ("/><Run Text="{Binding CurrencyUnit, Mode=OneWay}"/><Run Text=", 선택)"/></TextBlock>
+                <TextBox Style="{StaticResource InputBox}" Text="{Binding AvgPriceText, UpdateSourceTrigger=PropertyChanged}" HorizontalContentAlignment="Right"/>
+            </StackPanel>
+        </Grid>
+        <TextBlock Text="{Binding Preview}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" Margin="0,8,0,0" TextWrapping="Wrap"
+                   Visibility="{Binding Preview, Converter={StaticResource Vis}}"/>
+
+        <TextBlock Text="증권 계좌 (선택)" Style="{StaticResource FieldLabel}"/>
+        <ComboBox ItemsSource="{Binding Accounts}" ItemTemplate="{StaticResource OptionTemplate}" SelectedValuePath="Id" SelectedValue="{Binding AccountId}"/>
+
+        <TextBlock Text="메모" Style="{StaticResource FieldLabel}"/>
+        <TextBox Style="{StaticResource InputBox}" Text="{Binding Memo}"/>
+
+        <TextBlock Text="{Binding Error}" Margin="0,12,0,0" Foreground="{StaticResource ErrorBrush}" Visibility="{Binding Error, Converter={StaticResource Vis}}"/>
+        <DockPanel Margin="0,18,0,0" LastChildFill="False">
+            <Button DockPanel.Dock="Left" Style="{StaticResource DangerButton}" Content="삭제" Command="{Binding DeleteCommand}"
+                    Visibility="{Binding IsEdit, Converter={StaticResource BoolVis}}"/>
+            <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="저장" Command="{Binding SaveCommand}" Margin="8,0,0,0" Padding="22,9"/>
+            <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="취소" Command="{Binding CancelCommand}"/>
+        </DockPanel>
+    </StackPanel>
+</UserControl>

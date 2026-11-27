@@ -1,0 +1,333 @@
+namespace HomeManager.Transaction.Models
+{
+    /// <summary>가계부 전체 저장 단위 (ledger.json)</summary>
+    public class LedgerData
+    {
+        public int Version { get; set; } = 1;
+        public List<AccountInfo>   Accounts   { get; set; } = new();
+        public List<CardInfo>      Cards      { get; set; } = new();
+        public List<LedgerEntry>   Entries    { get; set; } = new();
+        public List<RecurringItem> Recurrings { get; set; } = new();
+        public List<BudgetItem>    Budgets    { get; set; } = new();
+        public List<string> ExpenseCategories { get; set; } = new(Defaults.ExpenseCategories);
+        public List<string> IncomeCategories  { get; set; } = new(Defaults.IncomeCategories);
+        public bool MigratedOld { get; set; }
+
+        // 자동차
+        public List<VehicleInfo>    Vehicles     { get; set; } = new();
+        public List<FuelLog>        FuelLogs     { get; set; } = new();
+        public List<TripLog>        Trips        { get; set; } = new();
+        public List<MaintenanceLog> Maintenances { get; set; } = new();
+        public List<string> TripPurposes { get; set; } = new(Defaults.TripPurposes);
+
+        // 주식 (변동자산)
+        public List<StockHolding> Stocks { get; set; } = new();
+        public decimal UsdKrw { get; set; }          // 마지막으로 받은 원/달러 환율
+    }
+
+    public static class Owners
+    {
+        public const string Husband = "남편";
+        public const string Wife    = "아내";
+        public const string Joint   = "공동";
+        public const string All     = "전체";
+        public static readonly string[] List = { Husband, Wife, Joint };
+    }
+
+    public static class EntryTypes
+    {
+        public const string Expense  = "지출";
+        public const string Income   = "수입";
+        public const string Transfer = "이체";
+        public const string CardPayment = "카드대금";   // 신용카드 대금 납부 (지출 아님, 통장 → 카드)
+        public static readonly string[] List = { Expense, Income, Transfer, CardPayment };
+    }
+
+    public static class PayMethods
+    {
+        public const string Credit   = "신용카드";
+        public const string Check    = "체크카드";
+        public const string Bank     = "계좌이체";
+        public const string Auto     = "자동이체";
+        public const string Cash     = "현금";
+        public const string EasyPay  = "간편결제";
+        public const string Etc      = "기타";
+        public static readonly string[] List = { Credit, Check, Bank, Auto, Cash, EasyPay, Etc };
+        public static bool IsCard(string m) => m == Credit || m == Check;
+    }
+
+    public static class AccountKinds
+    {
+        public const string Checking = "입출금";
+        public const string Deposit  = "예금";
+        public const string Savings  = "적금";
+        public const string Invest   = "투자/증권";
+        public const string Cash     = "현금";
+        public const string Pension  = "연금/보험";
+        public const string Etc      = "기타";
+        public static readonly string[] List = { Checking, Deposit, Savings, Invest, Cash, Pension, Etc };
+        public static bool HasMaturity(string k) => k == Deposit || k == Savings;
+    }
+
+    public static class Defaults
+    {
+        public static readonly string[] ExpenseCategories =
+        {
+            "식비", "외식/배달", "카페/간식", "생활용품", "주거/관리비", "공과금", "통신비",
+            "교통", "주유비", "차량정비", "주차/통행료", "자동차보험/세금", "쇼핑/의류", "미용", "의료/건강", "보험", "교육", "문화/여가",
+            "여행", "경조사/선물", "용돈", "반려동물", "구독", "대출이자", "세금", "기타"
+        };
+        public static readonly string[] IncomeCategories =
+        {
+            "급여", "상여", "부수입", "이자/배당", "용돈", "환급", "중고판매", "기타"
+        };
+        public static readonly string[] TripPurposes =
+        {
+            "출퇴근", "업무", "장보기", "병원", "아이 등하원", "가족/친척 방문", "여행/나들이", "외식/약속", "기타"
+        };
+        public static readonly string[] MaintenanceItems =
+        {
+            "엔진오일", "타이어", "브레이크", "에어컨필터", "에어필터", "와이퍼", "배터리", "냉각수/부동액", "미션오일",
+            "세차", "정기검사", "자동차보험", "자동차세", "사고수리", "기타"
+        };
+        public static readonly string[] FuelTypes = { "휘발유", "경유", "LPG", "전기", "고급휘발유" };
+        public static readonly string[] Banks =
+        {
+            "KB국민", "신한", "우리", "하나", "NH농협", "IBK기업", "카카오뱅크", "토스뱅크", "케이뱅크",
+            "SC제일", "씨티", "새마을금고", "신협", "우체국", "수협", "부산", "대구", "광주", "전북", "경남", "제주",
+            "미래에셋", "삼성증권", "키움", "한국투자", "기타"
+        };
+        public static readonly string[] CardIssuers =
+        {
+            "신한카드", "삼성카드", "현대카드", "KB국민카드", "롯데카드", "하나카드", "우리카드",
+            "BC카드", "NH농협카드", "IBK기업", "카카오뱅크", "토스뱅크", "케이뱅크", "기타"
+        };
+    }
+
+    public class AccountInfo
+    {
+        public string   Id             { get; set; } = Guid.NewGuid().ToString("N");
+        public string   Owner          { get; set; } = Owners.Joint;
+        public string   Bank           { get; set; } = "";
+        public string   Name           { get; set; } = "";   // 별칭 (예: 월급통장)
+        public string   Number         { get; set; } = "";   // 계좌번호
+        public string   Kind           { get; set; } = AccountKinds.Checking;
+        public decimal  OpeningBalance { get; set; }          // 기준일 잔액
+        public DateTime OpeningDate    { get; set; } = DateTime.Today;
+        public decimal  InterestRate   { get; set; }          // 연이율 %
+        public DateTime? StartDate     { get; set; }          // 가입일
+        public DateTime? MaturityDate  { get; set; }          // 만기일
+        public decimal  MonthlyDeposit { get; set; }          // 적금 월 납입액
+        public string   Memo           { get; set; } = "";
+        public bool     IsClosed       { get; set; }
+        public bool     ExcludeFromTotal { get; set; }
+
+        public string Display => string.IsNullOrWhiteSpace(Name) ? $"{Bank} {Kind}" : $"{Bank} {Name}";
+    }
+
+    public class CardInfo
+    {
+        public string Id              { get; set; } = Guid.NewGuid().ToString("N");
+        public string Owner           { get; set; } = Owners.Joint;
+        public string Issuer          { get; set; } = "";     // 카드사
+        public string Name            { get; set; } = "";     // 카드 이름 (예: 딥드림)
+        public string Kind            { get; set; } = PayMethods.Credit; // 신용카드/체크카드
+        public string Last4           { get; set; } = "";
+        public string LinkedAccountId { get; set; } = "";     // 결제/출금 계좌
+        public int    PaymentDay      { get; set; } = 14;     // 결제일
+        public int    CycleStartDay   { get; set; } = 1;      // 이용기간 시작일 (1 = 전월 1일~말일)
+        public decimal MonthlyTarget  { get; set; }           // 실적 목표(선택)
+        public string Memo            { get; set; } = "";
+        public bool   IsClosed        { get; set; }
+
+        public string Display => $"{Issuer} {Name}".Trim();
+    }
+
+    public class LedgerEntry
+    {
+        public string   Id          { get; set; } = Guid.NewGuid().ToString("N");
+        public DateTime Date        { get; set; } = DateTime.Today;
+        public string   Owner       { get; set; } = Owners.Joint;
+        public string   Type        { get; set; } = EntryTypes.Expense;
+        public decimal  Amount      { get; set; }
+        public string   Category    { get; set; } = "";
+        public string   Description { get; set; } = "";
+        public string   Method      { get; set; } = PayMethods.Credit;
+        public string   CardId      { get; set; } = "";
+        public string   AccountId   { get; set; } = "";   // 출금(지출/이체) 또는 입금(수입) 계좌
+        public string   ToAccountId { get; set; } = "";   // 이체 받는 계좌
+        public string   ToCardId    { get; set; } = "";   // 카드대금 납부
+        public int      Installment { get; set; }          // 0/1=일시불
+        public string   Memo        { get; set; } = "";
+        public string   RecurringId { get; set; } = "";
+        public string   PaidForEntryId { get; set; } = "";  // 카드대금: 즉시결제한 카드 사용 내역
+        public string   ForBill     { get; set; } = "";   // 카드대금: 어느 결제월 청구서에 대한 납부인지 (yyyy-MM)
+        public DateTime CreatedAt   { get; set; } = DateTime.Now;
+    }
+
+    public static class Cycles
+    {
+        public const string Monthly = "매월";
+        public const string Weekly  = "매주";
+        public const string Yearly  = "매년";
+        public static readonly string[] List = { Monthly, Weekly, Yearly };
+    }
+
+    public class RecurringItem
+    {
+        public string   Id          { get; set; } = Guid.NewGuid().ToString("N");
+        public string   Name        { get; set; } = "";
+        public string   Owner       { get; set; } = Owners.Joint;
+        public string   Type        { get; set; } = EntryTypes.Expense;
+        public decimal  Amount      { get; set; }
+        public string   Category    { get; set; } = "";
+        public string   Method      { get; set; } = PayMethods.Auto;
+        public string   CardId      { get; set; } = "";
+        public string   AccountId   { get; set; } = "";
+        public string   ToAccountId { get; set; } = "";
+        public string   Cycle       { get; set; } = Cycles.Monthly;
+        public int      Interval    { get; set; } = 1;
+        public DateTime StartDate   { get; set; } = DateTime.Today;
+        public DateTime? EndDate    { get; set; }
+        public bool     AutoRecord  { get; set; } = true;   // 날짜가 되면 자동 기록
+        public bool     IsActive    { get; set; } = true;
+        public DateTime? LastRecorded { get; set; }        // 이 날짜까지의 회차는 처리 완료
+        public List<DateTime> SkippedDates { get; set; } = new();   // 건너뛴(또는 날짜를 바꿔 기록한) 회차
+        public string   Memo        { get; set; } = "";
+
+        public IEnumerable<DateTime> Occurrences(DateTime from, DateTime to)
+        {
+            var interval = Math.Max(1, Interval);
+            for (int k = 0; k < 2000; k++)
+            {
+                DateTime d = Cycle switch
+                {
+                    Cycles.Weekly => StartDate.Date.AddDays(7 * interval * k),
+                    Cycles.Yearly => StartDate.Date.AddYears(interval * k),
+                    _             => StartDate.Date.AddMonths(interval * k),
+                };
+                if (EndDate.HasValue && d > EndDate.Value.Date) yield break;
+                if (d > to) yield break;
+                if (d >= from) yield return d;
+            }
+        }
+
+        public string CycleText
+        {
+            get
+            {
+                var n = Math.Max(1, Interval);
+                return Cycle switch
+                {
+                    Cycles.Weekly => (n == 1 ? "매주 " : $"{n}주마다 ") + StartDate.ToString("dddd"),
+                    Cycles.Yearly => (n == 1 ? "매년 " : $"{n}년마다 ") + StartDate.ToString("M월 d일"),
+                    _             => (n == 1 ? "매월 " : $"{n}개월마다 ") + $"{StartDate.Day}일",
+                };
+            }
+        }
+    }
+
+    public class BudgetItem
+    {
+        public string  Owner    { get; set; } = Owners.All;  // 전체/남편/아내/공동
+        public string  Category { get; set; } = "전체";      // 전체 또는 분류명
+        public decimal Amount   { get; set; }
+    }
+
+    // ── 자동차 ─────────────────────────────────────────────────────────
+    public class VehicleInfo
+    {
+        public string  Id              { get; set; } = Guid.NewGuid().ToString("N");
+        public string  Name            { get; set; } = "";      // 예: 우리 아반떼
+        public string  Owner           { get; set; } = Owners.Joint;
+        public string  Plate           { get; set; } = "";      // 차량번호
+        public string  FuelType        { get; set; } = "휘발유";
+        public int     InitialOdometer { get; set; }            // 등록 시 계기판 km
+        public decimal OfficialEfficiency { get; set; }         // 공인연비 km/L
+        public decimal DefaultFuelPrice { get; set; }           // 주유 기록이 없을 때 쓸 리터당 가격
+        // 평일 출퇴근 자동 기록
+        public bool     CommuteEnabled   { get; set; }
+        public decimal  CommuteOneWayKm  { get; set; }         // 집 → 회사 편도 km
+        public string   CommuteOwner     { get; set; } = "";  // 출퇴근하는 사람 (비우면 차량 주인)
+        public DateTime? CommuteLastDate { get; set; }         // 이 날짜까지 자동 기록 처리됨 (지운 날은 다시 안 생김)
+        public string  Memo            { get; set; } = "";
+        public bool    IsSold          { get; set; }
+    }
+
+    public class FuelLog
+    {
+        public string   Id        { get; set; } = Guid.NewGuid().ToString("N");
+        public string   VehicleId { get; set; } = "";
+        public DateTime Date      { get; set; } = DateTime.Today;
+        public string   Owner     { get; set; } = Owners.Joint;
+        public int      Odometer  { get; set; }       // 주유 시 계기판 km
+        public decimal  Liters    { get; set; }       // 주유량 (전기는 kWh)
+        public decimal  UnitPrice { get; set; }       // 리터당 가격
+        public decimal  Amount    { get; set; }       // 결제 금액
+        public bool     IsFull    { get; set; } = true;  // 가득 주유 (연비 계산용)
+        public string   FuelType  { get; set; } = "휘발유";
+        public string   Station   { get; set; } = "";
+        public string   Memo      { get; set; } = "";
+        public string   EntryId   { get; set; } = "";  // 연결된 가계부 지출
+    }
+
+    public class TripLog
+    {
+        public string   Id        { get; set; } = Guid.NewGuid().ToString("N");
+        public string   VehicleId { get; set; } = "";
+        public DateTime Date      { get; set; } = DateTime.Today;
+        public string   Owner     { get; set; } = Owners.Joint;   // 운전자
+        public string   Purpose   { get; set; } = "기타";
+        public string   From      { get; set; } = "";
+        public string   To        { get; set; } = "";
+        public int      StartOdometer { get; set; }
+        public int      EndOdometer   { get; set; }
+        public decimal  Distance  { get; set; }       // km
+        public decimal  Toll      { get; set; }       // 통행료
+        public decimal  Parking   { get; set; }       // 주차비
+        public string   Memo      { get; set; } = "";
+        public bool     IsAuto    { get; set; }       // 출퇴근 자동 기록
+        public string   EntryId   { get; set; } = "";
+    }
+
+    public class MaintenanceLog
+    {
+        public string   Id        { get; set; } = Guid.NewGuid().ToString("N");
+        public string   VehicleId { get; set; } = "";
+        public DateTime Date      { get; set; } = DateTime.Today;
+        public string   Owner     { get; set; } = Owners.Joint;
+        public int      Odometer  { get; set; }
+        public string   Item      { get; set; } = "엔진오일";
+        public string   Shop      { get; set; } = "";
+        public decimal  Amount    { get; set; }
+        public int      NextOdometer { get; set; }    // 다음 교체 km
+        public DateTime? NextDate { get; set; }       // 다음 교체 날짜
+        public string   Memo      { get; set; } = "";
+        public string   EntryId   { get; set; } = "";
+    }
+}
+
+namespace HomeManager.Transaction.Models
+{
+    /// <summary>보유 주식 (수량 × 실시간 시세 = 평가금액)</summary>
+    public class StockHolding
+    {
+        public string  Id          { get; set; } = Guid.NewGuid().ToString("N");
+        public string  Owner       { get; set; } = Owners.Joint;
+        public string  Name        { get; set; } = "";       // 종목명 (예: 삼성전자, 애플)
+        public string  Code        { get; set; } = "";       // 종목코드 (005930, AAPL)
+        public string  ReutersCode { get; set; } = "";       // 시세 조회용 (005930, AAPL.O)
+        public string  Nation      { get; set; } = "KOR";    // KOR / USA ...
+        public string  Market      { get; set; } = "";       // 코스피, 나스닥 ...
+        public string  Currency    { get; set; } = "KRW";
+        public decimal Quantity    { get; set; }
+        public decimal AvgPrice    { get; set; }             // 평균 매수가 (해당 통화)
+        public string  AccountId   { get; set; } = "";       // 증권 계좌 (선택)
+        public string  Memo        { get; set; } = "";
+        // 마지막 시세 (앱 켜면 다시 받아옴)
+        public decimal LastPrice   { get; set; }
+        public decimal ChangePct   { get; set; }
+        public DateTime? PriceTime { get; set; }
+        public string  MarketStatus { get; set; } = "";
+    }
+}

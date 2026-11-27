@@ -1,0 +1,428 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using HomeManager.Core.Infrastructure.Alarm;
+using HomeManager.Core.Infrastructure.Logging;
+using HomeManager.Transaction.Models;
+using HomeManager.Transaction.Services;
+using HomeManager.Transaction.Views;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Threading;
+
+namespace HomeManager.Transaction.ViewModels
+{
+    /// <summary>가계부 메인 화면 (상단 사용자 선택 + 탭)</summary>
+    public partial class LedgerViewModel : ObservableObject
+    {
+        public LedgerStore Store => LedgerStore.Instance;
+        private readonly AlarmManager? _alarm;
+        private readonly AppLogger? _logger;
+        private readonly DispatcherTimer _syncTimer;
+        private readonly HashSet<string> _alarmKeys = new();
+
+        public DashboardViewModel Home      { get; }
+        public CalendarViewModel  Calendar  { get; }
+        public HistoryViewModel   History   { get; }
+        public AssetsViewModel    Assets    { get; }
+        public RecurringViewModel Recurring { get; }
+        public StatsViewModel     Stats     { get; }
+        public CarViewModel       Car       { get; }
+        public CardsViewModel     Cards     { get; }
+        public SettingsViewModel  Settings  { get; }
+
+        public string[] OwnerFilters { get; } = { Owners.All, Owners.Husband, Owners.Wife, Owners.Joint };
+
+        [ObservableProperty] private string _owner = Owners.All;
+        [ObservableProperty] private string _tab = "Home";
+        [ObservableProperty] private LedgerPageBase? _currentPage;
+        [ObservableProperty] private string _notice = "";
+
+        // ── 되돌리기 / 알림 토스트 ──
+        [ObservableProperty] private string _toast = "";
+        [ObservableProperty] private bool _toastCanUndo;
+        private readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(8) };
+        public bool CanUndo => Store.CanUndo;
+        public bool CanRedo => Store.CanRedo;
+        public string UndoTip => Store.UndoLabel is { } u ? $"되돌리기: {u}  (Ctrl+Z)" : "되돌릴 작업이 없어요";
+        public string RedoTip => Store.RedoLabel is { } r ? $"다시 하기: {r}  (Ctrl+Y)" : "다시 할 작업이 없어요";
+
+        public LedgerViewModel(AlarmManager? alarm = null, AppLogger? logger = null)
+        {
+            _alarm = alarm; _logger = logger;
+            Home = new(this); Calendar = new(this); History = new(this); Assets = new(this);
+            Recurring = new(this); Stats = new(this); Settings = new(this); Car = new(this); Cards = new(this);
+
+            Store.Changed += (_, _) => Application.Current?.Dispatcher.BeginInvoke(() => { CurrentPage?.Refresh(); CheckAlarms(); });
+            Store.HistoryChanged += (_, _) => Application.Current?.Dispatcher.BeginInvoke(() => OnHistoryChanged());
+            _toastTimer.Tick += (_, _) => { _toastTimer.Stop(); Toast = ""; };
+
+            _syncTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
+            var lastDay = DateTime.Today;
+            _syncTimer.Tick += (_, _) =>
+            {
+                Store.ReloadIfChanged();
+                if (DateTime.Today != lastDay)
+                {
+                    // 켜둔 채 날짜가 바뀌면 고정지출 자동 기록 + 화면 갱신
+                    lastDay = DateTime.Today;
+                    if (Store.ProcessRecurrings() + Store.ProcessCommutes() == 0) CurrentPage?.Refresh();
+                }
+            };
+            _syncTimer.Start();
+
+            // 주식 시세: 시작할 때 + 1분마다
+            _quoteTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
+            _quoteTimer.Tick += async (_, _) => await RefreshQuotesAsync(false);
+            _quoteTimer.Start();
+            _ = RefreshQuotesAsync(false);
+
+            if (Store.LastError != null) Notice = Store.LastError;
+            OnTabChanged(Tab);
+            CheckAlarms();
+        }
+
+        partial void OnOwnerChanged(string value) { AppLog.Info($"보기 전환: {value}"); CurrentPage?.Refresh(); }
+
+        partial void OnTabChanged(string value)
+        {
+            if (IsCarMode) return;
+            AppLog.Info($"화면: {value}");
+            Store.ReloadIfChanged();
+            CurrentPage = value switch
+            {
+                "Calendar"  => Calendar,
+                "History"   => History,
+                "Assets"    => Assets,
+                "Recurring" => Recurring,
+                "Stats"     => Stats,
+                "Cards"     => Cards,
+                "Settings"  => Settings,
+                _           => Home,
+            };
+            CurrentPage.Refresh();
+        }
+
+        // ── 가계부 / 차계부 전환 (사이드바 하위 메뉴) ──
+        [ObservableProperty] [NotifyPropertyChangedFor(nameof(PageTitle)), NotifyPropertyChangedFor(nameof(PageIcon)), NotifyPropertyChangedFor(nameof(AddButtonText))]
+        private bool _isCarMode;
+        public string TodayText => DateTime.Today.ToString("yyyy년 M월 d일 dddd");
+        public string PageTitle => IsCarMode ? "차계부" : "가계부";
+        public string PageIcon => IsCarMode ? "" : "";
+        public string AddButtonText => IsCarMode ? "운행·주유 기록" : "내역 추가";
+
+        public LedgerViewModel ShowLedger()
+        {
+            IsCarMode = false;
+            OnTabChanged(Tab);
+            return this;
+        }
+        public LedgerViewModel ShowCar()
+        {
+            IsCarMode = true;
+            AppLog.Info("화면: 차계부");
+            Store.ReloadIfChanged();
+            CurrentPage = Car;
+            Car.Refresh();
+            return this;
+        }
+
+        /// <summary>새 내역의 기본 사용자: 상단에서 남편/아내/공동을 골랐으면 그 사람</summary>
+        public string DefaultOwner => Owner == Owners.All ? EntryEditorViewModel.LastOwner : Owner;
+
+        [RelayCommand]
+        public void AddEntry()
+        {
+            if (IsCarMode) Car.FocusQuickInput();
+            else Dialogs.EditEntry(null, DateTime.Today, DefaultOwner);
+        }
+
+        [RelayCommand]
+        private void DismissNotice() => Notice = "";
+
+        private void OnHistoryChanged()
+        {
+            OnPropertyChanged(nameof(CanUndo)); OnPropertyChanged(nameof(CanRedo));
+            OnPropertyChanged(nameof(UndoTip)); OnPropertyChanged(nameof(RedoTip));
+            if (Store.LastActionLabel is { } label)
+            {
+                ShowToast($"✔ {label}", canUndo: true);
+            }
+        }
+
+        private void ShowToast(string text, bool canUndo)
+        {
+            Toast = text; ToastCanUndo = canUndo;
+            _toastTimer.Stop(); _toastTimer.Start();
+        }
+
+        [RelayCommand] public void Undo()
+        {
+            var label = Store.Undo();
+            if (label != null) ShowToast($"↶ 되돌림: {label}", canUndo: false);
+        }
+        [RelayCommand] public void Redo()
+        {
+            var label = Store.Redo();
+            if (label != null) ShowToast($"↷ 다시 함: {label}", canUndo: false);
+        }
+        [RelayCommand] private void CloseToast() { _toastTimer.Stop(); Toast = ""; }
+
+        /// <summary>예정 항목 [기록]/[납부]</summary>
+        public void RecordUpcoming(UpcomingItem? u)
+        {
+            if (u == null) return;
+            if (u.IsCardBill && u.Card != null)
+            {
+                // 결제일이 지났으면 결제일, 미리 내는 거면 오늘 날짜로
+                var date = u.Date <= DateTime.Today ? u.Date : DateTime.Today;
+                Dialogs.EditEntry(Store.NewCardPayment(u.Card, date, u.Amount), null, u.Card.Owner, isCopy: true);
+            }
+            else if (u.Recurring is { } r)
+            {
+                if (u.Date <= DateTime.Today) { Store.RecordOccurrence(r, u.Date); return; }
+                // 아직 날짜가 안 된 회차: 확인 창에서 날짜/금액을 보고 저장 (미리 낸 경우 오늘 날짜로 바꿔도 됨)
+                var occ = u.Date;
+                var e = Store.EntryFromRecurring(r, occ);
+                Dialogs.EditEntry(e, null, r.Owner, isCopy: true,
+                    beforeSave: saved =>
+                    {
+                        if (saved.Date.Date != occ.Date && !r.SkippedDates.Contains(occ.Date)) r.SkippedDates.Add(occ.Date);
+                        Store.Compact(r);
+                    },
+                    title: $"미리 기록: {r.Name} ({occ:M월 d일} 예정분)");
+            }
+        }
+
+        /// <summary>예정 항목 이름 클릭: 카드대금 → 청구서, 고정 → 수정, 만기 → 자산</summary>
+        public void OpenUpcoming(UpcomingItem? u)
+        {
+            if (u == null) return;
+            if (u.Card != null) Dialogs.ShowCardStatement(u.Card);
+            else if (u.Recurring != null) Dialogs.EditRecurring(u.Recurring, u.Recurring.Owner);
+            else if (u.IsMaturity) Tab = "Assets";
+        }
+
+        public void SkipUpcoming(UpcomingItem? u)
+        {
+            if (u?.Recurring != null) Store.SkipOccurrence(u.Recurring, u.Date);
+        }
+
+        // ── 주식 시세 ──
+        private readonly DispatcherTimer _quoteTimer;
+        private bool _quoting;
+        public DateTime LastQuoteRefresh { get; private set; }
+
+        public async Task RefreshQuotesAsync(bool manual)
+        {
+            if (_quoting || Store.Data.Stocks.Count == 0) return;
+            _quoting = true;
+            try
+            {
+                var ok = await StockQuoteService.RefreshAsync(Store.Data);
+                LastQuoteRefresh = DateTime.Now;
+                if (manual) { AppLog.Info($"주식 시세 새로고침: {ok}/{Store.Data.Stocks.Count}종목"); ShowToast(ok > 0 ? $"시세를 새로 받았어요 ({ok}종목)" : "시세를 받지 못했어요. 인터넷 연결을 확인해 주세요.", false); }
+                if (CurrentPage is AssetsViewModel or DashboardViewModel) CurrentPage.Refresh();
+            }
+            finally { _quoting = false; }
+        }
+
+        public void Log(string msg) => _logger?.Info(msg);
+
+        // ── 알림: 예산 초과 / 만기 임박 / 미기록 고정지출 ──
+        private void CheckAlarms()
+        {
+            if (_alarm == null) return;
+            var today = DateTime.Today;
+            var mStart = new DateTime(today.Year, today.Month, 1);
+            var mEnd = mStart.AddMonths(1).AddDays(-1);
+
+            foreach (var b in Store.Data.Budgets.Where(b => b.Amount > 0))
+            {
+                var spent = Store.Query(mStart, mEnd, b.Owner)
+                                 .Where(e => e.Type == EntryTypes.Expense && (b.Category == "전체" || e.Category == b.Category))
+                                 .Sum(e => e.Amount);
+                var r = spent / b.Amount;
+                var who = b.Owner == Owners.All ? "" : $"[{b.Owner}] ";
+                if (r >= 1m) Raise($"budget100|{b.Owner}|{b.Category}|{mStart:yyyyMM}", AlarmLevel.Warning,
+                                   $"{who}{b.Category} 예산 초과! {spent:N0} / {b.Amount:N0}원");
+                else if (r >= 0.8m) Raise($"budget80|{b.Owner}|{b.Category}|{mStart:yyyyMM}", AlarmLevel.Info,
+                                   $"{who}{b.Category} 예산 {r:P0} 사용 (남은 {b.Amount - spent:N0}원)");
+            }
+
+            foreach (var a in Store.Data.Accounts.Where(a => !a.IsClosed && a.MaturityDate.HasValue))
+            {
+                var d = (a.MaturityDate!.Value.Date - today).Days;
+                if (d >= 0 && d <= 14) Raise($"mat|{a.Id}", AlarmLevel.Info, $"{a.Display} 만기 D-{d} ({a.MaturityDate:yyyy.MM.dd})");
+            }
+
+            var overdue = Store.GetUpcoming(today.AddDays(-1), Owners.All).Count(u => u.IsOverdue && u.Recurring != null);
+            if (overdue > 0) Raise($"overdue|{today:yyyyMMdd}|{overdue}", AlarmLevel.Info, $"기록 안 된 고정지출 {overdue}건이 있어요 (고정지출 탭)");
+        }
+
+        private void Raise(string key, AlarmLevel level, string msg)
+        {
+            if (_alarmKeys.Add(key)) _alarm!.Set(level, msg);
+        }
+    }
+
+    /// <summary>탭 화면 공통</summary>
+    public abstract class LedgerPageBase : ObservableObject
+    {
+        protected LedgerViewModel Root { get; }
+        protected LedgerStore Store => LedgerStore.Instance;
+        protected LedgerData Data => Store.Data;
+        protected string Owner => Root.Owner;
+        protected LedgerPageBase(LedgerViewModel root) => Root = root;
+        public abstract void Refresh();
+    }
+
+    /// <summary>목록 표시용 내역 한 줄</summary>
+    public class EntryRow
+    {
+        public LedgerEntry Entry { get; }
+        public EntryRow(LedgerEntry e, LedgerStore store)
+        {
+            Entry = e;
+            MethodText = store.EntryMethodLabel(e);
+        }
+        public DateTime Date        => Entry.Date;
+        public string   DateText    => Entry.Date.ToString("yyyy.MM.dd (ddd)");
+        public string   ShortDate   => Entry.Date.ToString("MM.dd (ddd)");
+        public string   Owner       => Entry.Owner;
+        public string   Type        => Entry.Type;
+        public string   Category    => Entry.Category;
+        public string   Description => string.IsNullOrWhiteSpace(Entry.Description) ? Entry.Category : Entry.Description;
+        public string   Memo        => Entry.Memo;
+        public string   MethodText  { get; }
+        public decimal  Amount      => Entry.Amount;
+        public bool     IsRecurring => !string.IsNullOrEmpty(Entry.RecurringId);
+        public string   AmountText  => Entry.Type switch
+        {
+            EntryTypes.Income   => $"+{Entry.Amount:N0}원",
+            EntryTypes.Transfer => $"{Entry.Amount:N0}원",
+            EntryTypes.CardPayment => $"{Entry.Amount:N0}원",
+            _                   => $"-{Entry.Amount:N0}원",
+        };
+    }
+
+    /// <summary>막대 그래프 한 줄</summary>
+    public class BarItem
+    {
+        public string  Label  { get; set; } = "";
+        public decimal Amount { get; set; }
+        public double  Ratio  { get; set; }
+        public string  Sub    { get; set; } = "";
+        public string  Color  { get; set; } = "#4F6FA0";
+        public string  Unit   { get; set; } = "원";
+        public string  AmountText => Unit == "원" ? $"{Amount:N0}원" : $"{Amount:N1} {Unit}";
+
+        public static List<BarItem> From(IEnumerable<(string label, decimal amount, string sub)> src, decimal? total = null, string color = "#4F6FA0")
+        {
+            var list = src.Where(x => x.amount != 0).OrderByDescending(x => x.amount).ToList();
+            var max = list.Count == 0 ? 0 : list.Max(x => x.amount);
+            var sum = total ?? list.Sum(x => x.amount);
+            return list.Select(x => new BarItem
+            {
+                Label = x.label, Amount = x.amount, Color = color,
+                Ratio = max == 0 ? 0 : (double)(x.amount / max),
+                Sub = (sum == 0 ? "" : $"{x.amount / sum:P0}") + (string.IsNullOrEmpty(x.sub) ? "" : $" · {x.sub}")
+            }).ToList();
+        }
+    }
+
+    public static class Money
+    {
+        public static decimal? Parse(string? s)
+        {
+            if (string.IsNullOrWhiteSpace(s)) return null;
+            var t = s.Replace(",", "").Replace("원", "").Replace(" ", "").Trim();
+            if (t.EndsWith("만") && decimal.TryParse(t[..^1], NumberStyles.Any, CultureInfo.InvariantCulture, out var man)) return man * 10000m;
+            return decimal.TryParse(t, NumberStyles.Any, CultureInfo.InvariantCulture, out var v) ? v : null;
+        }
+        public static string Format(decimal v) => v == 0 ? "" : v.ToString("N0");
+    }
+
+    /// <summary>기간 빠른 선택</summary>
+    public static class Periods
+    {
+        public const string Monthly = "월별";
+        public const string Custom = "직접 선택";
+        public static readonly string[] List = { Monthly, "최근 3개월", "최근 6개월", "올해", "작년", "전체", Custom };
+        public static (DateTime from, DateTime to) Range(string p)
+        {
+            var t = DateTime.Today;
+            var m = new DateTime(t.Year, t.Month, 1);
+            return p switch
+            {
+                "지난 달"     => (m.AddMonths(-1), m.AddDays(-1)),
+                "최근 3개월"  => (m.AddMonths(-2), m.AddMonths(1).AddDays(-1)),
+                "최근 6개월"  => (m.AddMonths(-5), m.AddMonths(1).AddDays(-1)),
+                "올해"        => (new DateTime(t.Year, 1, 1), new DateTime(t.Year, 12, 31)),
+                "작년"        => (new DateTime(t.Year - 1, 1, 1), new DateTime(t.Year - 1, 12, 31)),
+                "전체"        => (new DateTime(2000, 1, 1), new DateTime(2100, 12, 31)),
+                _             => (m, m.AddMonths(1).AddDays(-1)),
+            };
+        }
+    }
+}
+
+namespace HomeManager.Transaction.ViewModels
+{
+    /// <summary>기간 선택이 있는 화면 공통: 기본은 '월별' (◀ 2026년 11월 ▶)</summary>
+    public abstract partial class PeriodPageBase : LedgerPageBase
+    {
+        protected PeriodPageBase(LedgerViewModel root) : base(root)
+        {
+            _month = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+            _from = _month; _to = _month.AddMonths(1).AddDays(-1);
+        }
+
+        public string[] PeriodList => Periods.List;
+        [ObservableProperty] private string _period = Periods.Monthly;
+        [ObservableProperty] private DateTime _month;
+        [ObservableProperty] private DateTime _from;
+        [ObservableProperty] private DateTime _to;
+
+        public bool IsMonthMode => Period == Periods.Monthly;
+        public bool IsCustomMode => Period == Periods.Custom;
+        public bool ShowRangeText => !IsMonthMode && !IsCustomMode;
+        public string MonthLabel => Month.ToString("yyyy년 M월");
+        public bool IsThisMonth => Month.Year == DateTime.Today.Year && Month.Month == DateTime.Today.Month;
+        public string RangeText => $"{From:yyyy.MM.dd} ~ {To:yyyy.MM.dd}";
+
+        private bool _settingRange;
+        private void SetRange(DateTime from, DateTime to)
+        {
+            _settingRange = true;
+            From = from; To = to;
+            _settingRange = false;
+            OnPropertyChanged(nameof(RangeText));
+            Refresh();
+        }
+
+        partial void OnPeriodChanged(string value)
+        {
+            OnPropertyChanged(nameof(IsMonthMode)); OnPropertyChanged(nameof(IsCustomMode)); OnPropertyChanged(nameof(ShowRangeText));
+            if (value == Periods.Custom) return;
+            if (value == Periods.Monthly) SetRange(Month, Month.AddMonths(1).AddDays(-1));
+            else { var (f, t) = Periods.Range(value); SetRange(f, t); }
+        }
+        partial void OnMonthChanged(DateTime value)
+        {
+            OnPropertyChanged(nameof(MonthLabel)); OnPropertyChanged(nameof(IsThisMonth));
+            if (IsMonthMode) SetRange(value, value.AddMonths(1).AddDays(-1));
+        }
+        partial void OnFromChanged(DateTime value) { if (!_settingRange) { OnPropertyChanged(nameof(RangeText)); Refresh(); } }
+        partial void OnToChanged(DateTime value) { if (!_settingRange) { OnPropertyChanged(nameof(RangeText)); Refresh(); } }
+
+        [RelayCommand] private void PrevMonth() { Period = Periods.Monthly; Month = Month.AddMonths(-1); }
+        [RelayCommand] private void NextMonth() { Period = Periods.Monthly; Month = Month.AddMonths(1); }
+        [RelayCommand] private void ThisMonth() { Period = Periods.Monthly; Month = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1); }
+
+        public void CopyPeriodFrom(PeriodPageBase other)
+        {
+            if (other.IsMonthMode) { Month = other.Month; Period = Periods.Monthly; SetRange(Month, Month.AddMonths(1).AddDays(-1)); }
+            else { Period = Periods.Custom; SetRange(other.From, other.To); }
+        }
+    }
+}

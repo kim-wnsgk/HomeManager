@@ -8,5 +8,6 @@
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.2.2" />
     <ProjectReference Include="..\HomeManager.Core\HomeManager.Core.csproj" />
+    <ProjectReference Include="..\HomeManager.Transaction\HomeManager.Transaction.csproj" />
   </ItemGroup>
 </Project>

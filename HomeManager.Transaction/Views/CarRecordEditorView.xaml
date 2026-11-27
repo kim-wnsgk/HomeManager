@@ -1,0 +1,156 @@
+<UserControl x:Class="HomeManager.Transaction.Views.CarRecordEditorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel>
+        <TextBlock Text="{Binding Title}" Style="{StaticResource SectionTitle}" Margin="0,0,0,6"/>
+
+        <!-- 공통: 차량 / 날짜 / 사람 -->
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock Text="차량" Style="{StaticResource FieldLabel}"/>
+                <ComboBox ItemsSource="{Binding VehicleList}" ItemTemplate="{StaticResource OptionTemplate}" SelectedValuePath="Id" SelectedValue="{Binding VehicleId}"/>
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+                <TextBlock Text="날짜" Style="{StaticResource FieldLabel}"/>
+                <DatePicker SelectedDate="{Binding Date}"/>
+                <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                    <Button Style="{StaticResource LinkButton}" Content="오늘" Command="{Binding SetDateCommand}" CommandParameter="오늘"/>
+                    <Button Style="{StaticResource LinkButton}" Content="어제" Command="{Binding SetDateCommand}" CommandParameter="어제"/>
+                </StackPanel>
+            </StackPanel>
+        </Grid>
+        <TextBlock Text="누가?" Style="{StaticResource FieldLabel}" Margin="0,4,0,4"/>
+        <StackPanel Orientation="Horizontal">
+            <RadioButton Style="{StaticResource OwnerRadio}" Content="남편" IsChecked="{Binding Owner, Converter={StaticResource Eq}, ConverterParameter=남편}"/>
+            <RadioButton Style="{StaticResource OwnerRadio}" Content="아내" IsChecked="{Binding Owner, Converter={StaticResource Eq}, ConverterParameter=아내}"/>
+            <RadioButton Style="{StaticResource OwnerRadio}" Content="공동" IsChecked="{Binding Owner, Converter={StaticResource Eq}, ConverterParameter=공동}"/>
+        </StackPanel>
+
+        <!-- ⛽ 주유 -->
+        <StackPanel Visibility="{Binding IsFuel, Converter={StaticResource BoolVis}}">
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="주유소 (선택)" Style="{StaticResource FieldLabel}"/>
+                    <ComboBox IsEditable="True" ItemsSource="{Binding RecentPlaces}" Text="{Binding Station, UpdateSourceTrigger=PropertyChanged}"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="연료" Style="{StaticResource FieldLabel}"/>
+                    <ComboBox ItemsSource="{Binding FuelTypeList}" SelectedItem="{Binding FuelType}"/>
+                </StackPanel>
+            </Grid>
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="결제 금액 (원)" Style="{StaticResource FieldLabel}"/>
+                    <TextBox Style="{StaticResource InputBox}" FontWeight="SemiBold" Text="{Binding AmountText, UpdateSourceTrigger=PropertyChanged}" HorizontalContentAlignment="Right"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Style="{StaticResource FieldLabel}">
+                        <Run Text="단가 (원/"/><Run Text="{Binding FuelUnit, Mode=OneWay}"/><Run Text=")"/>
+                    </TextBlock>
+                    <TextBox Style="{StaticResource InputBox}" Text="{Binding UnitPriceText, UpdateSourceTrigger=PropertyChanged}" HorizontalContentAlignment="Right"/>
+                </StackPanel>
+                <StackPanel Grid.Column="4">
+                    <TextBlock Style="{StaticResource FieldLabel}">
+                        <Run Text="주유량 ("/><Run Text="{Binding FuelUnit, Mode=OneWay}"/><Run Text=")"/>
+                    </TextBlock>
+                    <TextBox Style="{StaticResource InputBox}" Text="{Binding LitersText, UpdateSourceTrigger=PropertyChanged}" HorizontalContentAlignment="Right"/>
+                </StackPanel>
+            </Grid>
+            <TextBlock Style="{StaticResource SubText}" Margin="0,4,0,0" Text="※ 세 칸 중 두 칸만 넣으면 나머지는 자동 계산돼요."/>
+        </StackPanel>
+
+        <!-- 🛣 운행 -->
+        <StackPanel Visibility="{Binding IsTrip, Converter={StaticResource BoolVis}}">
+            <TextBlock Text="이동 목적" Style="{StaticResource FieldLabel}"/>
+            <ComboBox IsEditable="True" ItemsSource="{Binding PurposeList}" Text="{Binding Purpose, UpdateSourceTrigger=PropertyChanged}"/>
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="출발지" Style="{StaticResource FieldLabel}"/>
+                    <ComboBox IsEditable="True" ItemsSource="{Binding RecentPlaces}" Text="{Binding From, UpdateSourceTrigger=PropertyChanged}"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="도착지" Style="{StaticResource FieldLabel}"/>
+                    <ComboBox IsEditable="True" ItemsSource="{Binding RecentPlaces}" Text="{Binding To, UpdateSourceTrigger=PropertyChanged}"/>
+                </StackPanel>
+            </Grid>
+            <TextBlock Text="이동 거리 (km)" Style="{StaticResource FieldLabel}"/>
+            <TextBox Style="{StaticResource InputBox}" FontWeight="SemiBold" Text="{Binding DistanceText, UpdateSourceTrigger=PropertyChanged}" HorizontalContentAlignment="Right"/>
+            <TextBlock Text="{Binding EstimateText}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource PrimaryBrush}" Margin="0,6,0,0" TextWrapping="Wrap"
+                       Visibility="{Binding EstimateText, Converter={StaticResource Vis}}"/>
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="하이패스/통행료 (원)" Style="{StaticResource FieldLabel}"/>
+                    <TextBox Style="{StaticResource InputBox}" Text="{Binding TollText, UpdateSourceTrigger=PropertyChanged}" HorizontalContentAlignment="Right"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="주차비 (원)" Style="{StaticResource FieldLabel}"/>
+                    <TextBox Style="{StaticResource InputBox}" Text="{Binding ParkingText, UpdateSourceTrigger=PropertyChanged}" HorizontalContentAlignment="Right"/>
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+
+        <!-- 🔧 정비 -->
+        <StackPanel Visibility="{Binding IsMaint, Converter={StaticResource BoolVis}}">
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="항목" Style="{StaticResource FieldLabel}"/>
+                    <ComboBox IsEditable="True" ItemsSource="{Binding MaintItemList}" Text="{Binding Item, UpdateSourceTrigger=PropertyChanged}"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="금액 (원)" Style="{StaticResource FieldLabel}"/>
+                    <TextBox Style="{StaticResource InputBox}" FontWeight="SemiBold" Text="{Binding AmountText, UpdateSourceTrigger=PropertyChanged}" HorizontalContentAlignment="Right"/>
+                </StackPanel>
+            </Grid>
+            <TextBlock Text="정비소 (선택)" Style="{StaticResource FieldLabel}"/>
+            <ComboBox IsEditable="True" ItemsSource="{Binding RecentShops}" Text="{Binding Shop, UpdateSourceTrigger=PropertyChanged}"/>
+            <Border Background="{StaticResource PrimaryLightBrush}" CornerRadius="8" Padding="12,2,12,10" Margin="0,12,0,0">
+                <StackPanel>
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="권장 주기로 채우기" Command="{Binding SuggestNextCommand}" VerticalAlignment="Bottom"/>
+                        <TextBlock Text="다음 교체/점검 알림 (선택)" Style="{StaticResource FieldLabel}"/>
+                    </DockPanel>
+                    <TextBlock Text="다음 날짜" Style="{StaticResource FieldLabel}"/>
+                    <DatePicker SelectedDate="{Binding NextDate}"/>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+
+        <!-- 결제 → 가계부 -->
+        <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Margin="0,14,0,0" Padding="0,10,0,0"
+                Visibility="{Binding HasCost, Converter={StaticResource BoolVis}}">
+            <StackPanel>
+                <CheckBox Content="가계부 지출에도 자동 기록" IsChecked="{Binding LinkToLedger}" FontWeight="SemiBold"/>
+                <StackPanel Visibility="{Binding LinkToLedger, Converter={StaticResource BoolVis}}">
+                    <WrapPanel Margin="0,8,0,0">
+                        <RadioButton Style="{StaticResource SegRadio}" Margin="0,0,6,6" Content="신용카드" IsChecked="{Binding Method, Converter={StaticResource Eq}, ConverterParameter=신용카드}"/>
+                        <RadioButton Style="{StaticResource SegRadio}" Margin="0,0,6,6" Content="체크카드" IsChecked="{Binding Method, Converter={StaticResource Eq}, ConverterParameter=체크카드}"/>
+                        <RadioButton Style="{StaticResource SegRadio}" Margin="0,0,6,6" Content="현금" IsChecked="{Binding Method, Converter={StaticResource Eq}, ConverterParameter=현금}"/>
+                        <RadioButton Style="{StaticResource SegRadio}" Margin="0,0,6,6" Content="계좌이체" IsChecked="{Binding Method, Converter={StaticResource Eq}, ConverterParameter=계좌이체}"/>
+                        <RadioButton Style="{StaticResource SegRadio}" Margin="0,0,6,6" Content="간편결제" IsChecked="{Binding Method, Converter={StaticResource Eq}, ConverterParameter=간편결제}"/>
+                    </WrapPanel>
+                    <ComboBox ItemsSource="{Binding Cards}" ItemTemplate="{StaticResource OptionTemplate}" SelectedValuePath="Id" SelectedValue="{Binding CardId}"
+                              Visibility="{Binding ShowCard, Converter={StaticResource BoolVis}}"/>
+                    <ComboBox ItemsSource="{Binding Accounts}" ItemTemplate="{StaticResource OptionTemplate}" SelectedValuePath="Id" SelectedValue="{Binding AccountId}"
+                              Visibility="{Binding ShowAccount, Converter={StaticResource BoolVis}}"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <TextBlock Text="메모" Style="{StaticResource FieldLabel}"/>
+        <TextBox Style="{StaticResource InputBox}" Text="{Binding Memo}"/>
+
+        <TextBlock Text="{Binding Error}" Margin="0,12,0,0" TextWrapping="Wrap" Foreground="{StaticResource ErrorBrush}" Visibility="{Binding Error, Converter={StaticResource Vis}}"/>
+        <DockPanel Margin="0,18,0,0" LastChildFill="False">
+            <Button DockPanel.Dock="Left" Style="{StaticResource DangerButton}" Content="삭제" Command="{Binding DeleteCommand}"
+                    Visibility="{Binding IsEdit, Converter={StaticResource BoolVis}}"/>
+            <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="저장" Command="{Binding SaveCommand}" IsDefault="True" Margin="8,0,0,0" Padding="22,9"/>
+            <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="취소" Command="{Binding CancelCommand}"/>
+        </DockPanel>
+    </StackPanel>
+</UserControl>

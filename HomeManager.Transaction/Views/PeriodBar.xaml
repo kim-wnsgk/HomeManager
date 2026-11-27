@@ -1,0 +1,43 @@
+<UserControl x:Class="HomeManager.Transaction.Views.PeriodBar"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- 기간 선택: 기본은 월 단위 ◀ 2026년 11월 ▶ -->
+    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <Border Background="White" BorderBrush="#D7DCE4" BorderThickness="1" CornerRadius="10" Padding="2" Height="36">
+            <StackPanel Orientation="Horizontal">
+                <Button Style="{StaticResource IconButton}" Command="{Binding PrevMonthCommand}" ToolTip="이전 달" Padding="10,4">
+                    <Path Data="M5,0 L0,5 L5,10" Stroke="{StaticResource TextBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                </Button>
+                <TextBlock VerticalAlignment="Center" MinWidth="104" TextAlignment="Center" FontSize="15" FontWeight="Bold" Foreground="{StaticResource TextBrush}">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Text" Value="{Binding MonthLabel}"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsMonthMode}" Value="False">
+                                    <Setter Property="Text" Value="{Binding Period}"/>
+                                    <Setter Property="Foreground" Value="{StaticResource SubTextBrush}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <Button Style="{StaticResource IconButton}" Command="{Binding NextMonthCommand}" ToolTip="다음 달" Padding="10,4">
+                    <Path Data="M0,0 L5,5 L0,10" Stroke="{StaticResource TextBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                </Button>
+            </StackPanel>
+        </Border>
+        <Button Style="{StaticResource SmallButton}" Content="이번 달" Command="{Binding ThisMonthCommand}" Margin="8,0,0,0" Height="32" Padding="12,0">
+            <Button.Visibility>
+                <Binding Path="IsThisMonth" Converter="{StaticResource Vis}" ConverterParameter="!"/>
+            </Button.Visibility>
+        </Button>
+        <ComboBox ItemsSource="{Binding PeriodList}" SelectedItem="{Binding Period}" Width="118" Margin="10,0,0,0" ToolTip="여러 달을 한 번에 보기"/>
+        <StackPanel Orientation="Horizontal" Margin="10,0,0,0" Visibility="{Binding IsCustomMode, Converter={StaticResource BoolVis}}">
+            <DatePicker SelectedDate="{Binding From}" Width="130"/>
+            <TextBlock Text="~" VerticalAlignment="Center" Margin="6,0" Foreground="{StaticResource SubTextBrush}"/>
+            <DatePicker SelectedDate="{Binding To}" Width="130"/>
+        </StackPanel>
+        <TextBlock Text="{Binding RangeText}" Style="{StaticResource SubText}" VerticalAlignment="Center" Margin="10,0,0,0"
+                   Visibility="{Binding ShowRangeText, Converter={StaticResource BoolVis}}"/>
+    </StackPanel>
+</UserControl>

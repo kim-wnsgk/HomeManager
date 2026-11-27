@@ -7,7 +7,13 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>HomeManager</AssemblyName>
     <RootNamespace>HomeManager.Shell</RootNamespace>
+    <ApplicationIcon>Resources\app.ico</ApplicationIcon>
+    <Product>HomeManager</Product>
+    <AssemblyTitle>HomeManager - 우리집 가계부</AssemblyTitle>
   </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Resources\app.ico" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.2.2" />
     <ProjectReference Include="..\HomeManager.Core\HomeManager.Core.csproj" />

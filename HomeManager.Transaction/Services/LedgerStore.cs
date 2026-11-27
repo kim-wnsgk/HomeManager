@@ -1,0 +1,660 @@
+using HomeManager.Core.Helpers;
+using HomeManager.Core.Infrastructure.Logging;
+using HomeManager.Core.Services;
+using HomeManager.Transaction.Models;
+using System.IO;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Unicode;
+
+namespace HomeManager.Transaction.Services
+{
+    /// <summary>가계부 데이터 저장/계산 담당 (앱 전체에서 하나)</summary>
+    public class LedgerStore
+    {
+        public static LedgerStore Instance { get; } = new();
+
+        private static readonly JsonSerializerOptions Opts = new()
+        {
+            WriteIndented = true,
+            Encoder       = JavaScriptEncoder.Create(UnicodeRanges.All),
+        };
+
+        private static string LocationFile => Path.Combine(DataService.DataDir, "ledger_location.txt");
+
+        public LedgerData Data { get; private set; } = new();
+        public string DataFolder { get; private set; } = DataService.DataDir;
+        public string FilePath => Path.Combine(DataFolder, "ledger.json");
+        public string BackupFolder => Path.Combine(DataFolder, "backup");
+        public string? LastError { get; private set; }
+
+        /// <summary>데이터가 바뀌면 (저장/다시 불러오기/되돌리기) 발생</summary>
+        public event EventHandler? Changed;
+        /// <summary>되돌리기/다시하기 목록이 바뀌면 발생</summary>
+        public event EventHandler? HistoryChanged;
+
+        private DateTime _lastWrite;
+
+        // ── 되돌리기: 저장할 때마다 '저장 직전 상태'를 쌓아둠 ──
+        private string? _savedJson;
+        private readonly List<(string label, string json)> _undo = new();
+        private readonly List<(string label, string json)> _redo = new();
+        private const int MaxHistory = 50;
+        public bool CanUndo => _undo.Count > 0;
+        public bool CanRedo => _redo.Count > 0;
+        public string? UndoLabel => _undo.Count > 0 ? _undo[^1].label : null;
+        public string? RedoLabel => _redo.Count > 0 ? _redo[^1].label : null;
+        public string? LastActionLabel { get; private set; }
+
+        private LedgerStore()
+        {
+            try
+            {
+                if (File.Exists(LocationFile))
+                {
+                    var p = File.ReadAllText(LocationFile).Trim();
+                    if (!string.IsNullOrEmpty(p) && Directory.Exists(p)) DataFolder = p;
+                }
+            }
+            catch { /* 기본 위치 사용 */ }
+            Load();
+        }
+
+        // ── 저장/불러오기 ─────────────────────────────────────────────
+        public void Load()
+        {
+            try
+            {
+                Directory.CreateDirectory(DataFolder);
+                if (File.Exists(FilePath))
+                {
+                    Data = JsonSerializer.Deserialize<LedgerData>(File.ReadAllText(FilePath), Opts) ?? new LedgerData();
+                    _lastWrite = File.GetLastWriteTimeUtc(FilePath);
+                }
+                else Data = new LedgerData();
+                LastError = null;
+            }
+            catch (Exception ex)
+            {
+                LastError = $"가계부 파일을 읽지 못했습니다: {ex.Message}";
+                AppLog.Error("가계부 파일 읽기 실패", ex);
+                // 손상된 경우 .bak 시도
+                try
+                {
+                    var bak = FilePath + ".bak";
+                    if (File.Exists(bak))
+                        Data = JsonSerializer.Deserialize<LedgerData>(File.ReadAllText(bak), Opts) ?? new LedgerData();
+                }
+                catch { Data = new LedgerData(); }
+            }
+
+            _savedJson = Serialize(Data);
+            _undo.Clear(); _redo.Clear(); LastActionLabel = null;
+
+            bool fixedUp = false;
+            foreach (var c in new[] { "주유비", "차량정비", "주차/통행료" })
+                if (!Data.ExpenseCategories.Contains(c)) { Data.ExpenseCategories.Add(c); fixedUp = true; }
+            if (Data.TripPurposes == null || Data.TripPurposes.Count == 0) Data.TripPurposes = new(Defaults.TripPurposes);
+
+            // 예전 방식(이체 + 카드)으로 적은 카드대금 → '카드대금' 구분으로 변환
+            foreach (var e in Data.Entries.Where(e => e.Type == EntryTypes.Transfer && !string.IsNullOrEmpty(e.ToCardId)))
+            {
+                e.Type = EntryTypes.CardPayment; e.ToAccountId = "";
+                if (string.IsNullOrEmpty(e.Category) || e.Category == "카드대금") e.Category = "카드대금";
+                fixedUp = true;
+            }
+            foreach (var c in Data.Cards.Where(c => c.CycleStartDay < 1 || c.CycleStartDay > 31)) { c.CycleStartDay = 1; fixedUp = true; }
+
+            foreach (var r in Data.Recurrings)
+            {
+                r.SkippedDates ??= new();
+                // 예전 버전: 미래 회차를 기록하면 그 앞 회차까지 같이 처리돼 버리던 문제 복구
+                var before = r.LastRecorded;
+                if (before.HasValue && before.Value.Date >= DateTime.Today)
+                {
+                    UnprocessFuture(r);
+                    if (r.LastRecorded != before) { fixedUp = true; AppLog.Info($"고정 항목 처리 상태 복구: {r.Name} ({before:yyyy.M.d} → {r.LastRecorded:yyyy.M.d})"); }
+                }
+            }
+
+            MigrateOldTransactions();
+            if (fixedUp) Save("데이터 형식 정리", undoable: false);
+            ProcessRecurrings();
+            ProcessCommutes();
+            AppLog.Info($"가계부 불러옴: {FilePath} (내역 {Data.Entries.Count}건, 계좌 {Data.Accounts.Count}, 카드 {Data.Cards.Count}, 고정 {Data.Recurrings.Count})");
+            HistoryChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        private static string Serialize(LedgerData d) => JsonSerializer.Serialize(d, Opts);
+
+        public void Save() => Save("변경");
+
+        public void Save(string label, bool undoable = true)
+        {
+            var json = Serialize(Data);
+            if (undoable && _savedJson != null && _savedJson != json)
+            {
+                _undo.Add((label, _savedJson));
+                if (_undo.Count > MaxHistory) _undo.RemoveAt(0);
+                _redo.Clear();
+                LastActionLabel = label;
+            }
+            else LastActionLabel = null;
+            if (_savedJson != json || !undoable) AppLog.Info($"저장: {label}");
+            WriteFile(json);
+            HistoryChanged?.Invoke(this, EventArgs.Empty);
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+
+        private void WriteFile(string json)
+        {
+            try
+            {
+                Directory.CreateDirectory(DataFolder);
+                if (File.Exists(FilePath))
+                {
+                    File.Copy(FilePath, FilePath + ".bak", true);
+                    // 하루 한 번 날짜별 백업
+                    Directory.CreateDirectory(BackupFolder);
+                    var daily = Path.Combine(BackupFolder, $"ledger_{DateTime.Today:yyyyMMdd}.json");
+                    if (!File.Exists(daily)) File.Copy(FilePath, daily);
+                }
+                var tmp = FilePath + ".tmp";
+                File.WriteAllText(tmp, json);
+                File.Move(tmp, FilePath, true);
+                _lastWrite = File.GetLastWriteTimeUtc(FilePath);
+                _savedJson = json;
+                LastError = null;
+            }
+            catch (Exception ex) { LastError = $"저장 실패: {ex.Message}"; AppLog.Error("저장 실패", ex); }
+        }
+
+        /// <summary>마지막 작업 되돌리기. 되돌린 작업 이름 반환</summary>
+        public string? Undo()
+        {
+            if (_undo.Count == 0 || _savedJson == null) return null;
+            var (label, json) = _undo[^1];
+            _undo.RemoveAt(_undo.Count - 1);
+            _redo.Add((label, _savedJson));
+            Restore(json);
+            AppLog.Info($"되돌리기: {label}");
+            return label;
+        }
+
+        public string? Redo()
+        {
+            if (_redo.Count == 0 || _savedJson == null) return null;
+            var (label, json) = _redo[^1];
+            _redo.RemoveAt(_redo.Count - 1);
+            _undo.Add((label, _savedJson));
+            Restore(json);
+            AppLog.Info($"다시 하기: {label}");
+            return label;
+        }
+
+        private void Restore(string json)
+        {
+            Data = JsonSerializer.Deserialize<LedgerData>(json, Opts) ?? new LedgerData();
+            WriteFile(json);
+            LastActionLabel = null;
+            HistoryChanged?.Invoke(this, EventArgs.Empty);
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+
+        /// <summary>다른 PC/사람이 같은 파일을 수정했으면 다시 읽음</summary>
+        public bool ReloadIfChanged()
+        {
+            try
+            {
+                if (!File.Exists(FilePath)) return false;
+                if (File.GetLastWriteTimeUtc(FilePath) == _lastWrite) return false;
+                AppLog.Info("다른 곳에서 파일이 바뀌어 다시 불러옴");
+                Load();
+                Changed?.Invoke(this, EventArgs.Empty);
+                return true;
+            }
+            catch { return false; }
+        }
+
+        public void ChangeDataFolder(string folder, bool copyCurrent)
+        {
+            Directory.CreateDirectory(folder);
+            var target = Path.Combine(folder, "ledger.json");
+            if (copyCurrent && !File.Exists(target))
+                File.WriteAllText(target, Serialize(Data));
+            File.WriteAllText(LocationFile, folder);
+            AppLog.Info($"저장 위치 변경: {folder}");
+            DataFolder = folder;
+            Load();
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+
+        private void MigrateOldTransactions()
+        {
+            if (Data.MigratedOld) return;
+            Data.MigratedOld = true;
+            try
+            {
+                var old = DataService.Load<TransactionData>(DataService.TransactionFile);
+                if (old?.Items == null) return;
+                foreach (var t in old.Items)
+                {
+                    Data.Entries.Add(new LedgerEntry
+                    {
+                        Date = t.Date.Date, Amount = t.Amount, Description = t.Description,
+                        Category = t.Category, Type = t.IsExpense ? EntryTypes.Expense : EntryTypes.Income,
+                        Method = PayMethods.Etc, Owner = Owners.Joint
+                    });
+                }
+                if (old.Items.Count > 0 && old.MonthlyBudget > 0 && Data.Budgets.Count == 0)
+                    Data.Budgets.Add(new BudgetItem { Owner = Owners.All, Category = "전체", Amount = old.MonthlyBudget });
+            }
+            catch { }
+            Save("예전 가계부 가져오기", undoable: false);
+        }
+
+        // ── 고정지출 자동 기록 ───────────────────────────────────────
+        public int ProcessRecurrings()
+        {
+            int created = 0;
+            var names = new List<string>();
+            var today = DateTime.Today;
+            foreach (var r in Data.Recurrings.Where(r => r.IsActive && r.AutoRecord))
+            {
+                foreach (var d in PendingOccurrences(r, today).ToList())
+                {
+                    Data.Entries.Add(EntryFromRecurring(r, d));
+                    created++;
+                    names.Add($"{r.Name} {d:M.d}");
+                }
+                Compact(r);
+            }
+            if (created > 0) Save($"고정 항목 자동 기록 ({string.Join(", ", names)})");
+            return created;
+        }
+
+        // ── 고정 항목 회차 상태: 회차마다 '기록됨(내역 있음) / 건너뜀 / 예정'을 따로 판단 ──
+        public bool IsDone(RecurringItem r, DateTime d) =>
+            (r.LastRecorded.HasValue && d.Date <= r.LastRecorded.Value.Date)
+            || r.SkippedDates.Any(x => x.Date == d.Date)
+            || Data.Entries.Any(e => e.RecurringId == r.Id && e.Date.Date == d.Date);
+
+        /// <summary>아직 기록/건너뛰기 안 한 회차</summary>
+        public IEnumerable<DateTime> PendingOccurrences(RecurringItem r, DateTime until) =>
+            r.Occurrences(r.LastRecorded?.AddDays(1) ?? r.StartDate.Date, until).Where(d => !IsDone(r, d));
+
+        /// <summary>미래 회차의 '처리됨' 표시를 풀어줌 (내역이 있는 회차는 그대로 완료). 지난 회차는 건드리지 않음</summary>
+        public void UnprocessFuture(RecurringItem r)
+        {
+            var yesterday = DateTime.Today.AddDays(-1);
+            if (r.LastRecorded.HasValue && r.LastRecorded.Value.Date > yesterday) r.LastRecorded = yesterday;
+            r.SkippedDates.RemoveAll(x => x.Date >= DateTime.Today);
+            Compact(r);
+        }
+
+        /// <summary>앞에서부터 연속으로 처리된 회차까지 기준일을 당김 (중간에 빠진 회차는 절대 건너뛰지 않음)</summary>
+        public void Compact(RecurringItem r)
+        {
+            foreach (var d in r.Occurrences(r.LastRecorded?.AddDays(1) ?? r.StartDate.Date, DateTime.Today.AddYears(10)))
+            {
+                if (!IsDone(r, d)) break;
+                r.LastRecorded = d;
+            }
+            if (r.LastRecorded.HasValue) r.SkippedDates.RemoveAll(x => x.Date <= r.LastRecorded.Value.Date);
+        }
+
+        // ── 평일 출퇴근 자동 기록 (주말·공휴일 제외, 지운 날은 다시 안 생김) ──
+        public int ProcessCommutes()
+        {
+            int created = 0;
+            var today = DateTime.Today;
+            foreach (var v in Data.Vehicles.Where(v => v.CommuteEnabled && !v.IsSold && v.CommuteOneWayKm > 0))
+            {
+                var from = (v.CommuteLastDate ?? today.AddDays(-1)).Date.AddDays(1);
+                for (var d = from; d <= today; d = d.AddDays(1))
+                {
+                    if (!KoreanHolidays.IsWorkday(d)) continue;
+                    if (Data.Trips.Any(t => t.VehicleId == v.Id && t.IsAuto && t.Date.Date == d)) continue;
+                    Data.Trips.Add(new TripLog
+                    {
+                        VehicleId = v.Id, Date = d, Owner = string.IsNullOrEmpty(v.CommuteOwner) ? v.Owner : v.CommuteOwner,
+                        Purpose = "출퇴근", From = "집", To = "회사 (왕복)", Distance = v.CommuteOneWayKm * 2, IsAuto = true,
+                        Memo = "평일 자동 기록"
+                    });
+                    created++;
+                }
+                v.CommuteLastDate = today;
+            }
+            if (created > 0) Save($"출퇴근 자동 기록 {created}일");
+            return created;
+        }
+
+        public LedgerEntry EntryFromRecurring(RecurringItem r, DateTime date) => new()
+        {
+            Date = date, Owner = r.Owner, Type = r.Type, Amount = r.Amount, Category = r.Category,
+            Description = r.Name, Method = r.Type == EntryTypes.Expense ? r.Method : "", CardId = r.CardId, AccountId = r.AccountId,
+            ToAccountId = r.ToAccountId, RecurringId = r.Id, Memo = r.Memo
+        };
+
+        // ── 신용카드 청구 계산 ────────────────────────────────────────
+        public static DateTime PayDate(CardInfo c, DateTime month) =>
+            new(month.Year, month.Month, Math.Min(Math.Max(1, c.PaymentDay), DateTime.DaysInMonth(month.Year, month.Month)));
+
+        /// <summary>해당 달 결제일에 청구되는 이용기간</summary>
+        public static (DateTime from, DateTime to) BillingPeriod(CardInfo c, DateTime payMonth)
+        {
+            var m = new DateTime(payMonth.Year, payMonth.Month, 1);
+            var s = Math.Clamp(c.CycleStartDay, 1, 28);
+            if (s == 1) return (m.AddMonths(-1), m.AddDays(-1));
+            var start = m.AddMonths(-2).AddDays(s - 1);
+            var end = m.AddMonths(-1).AddDays(s - 2);
+            return (start, end);
+        }
+
+        public static string BillingPeriodText(CardInfo c)
+        {
+            var s = Math.Clamp(c.CycleStartDay, 1, 28);
+            return s == 1 ? "전월 1일 ~ 전월 말일" : $"전전월 {s}일 ~ 전월 {s - 1}일";
+        }
+
+        public decimal CardPaid(string cardId, DateTime from, DateTime to) =>
+            Data.Entries.Where(e => e.Type == EntryTypes.CardPayment && e.ToCardId == cardId && e.Date.Date >= from.Date && e.Date.Date <= to.Date)
+                        .Sum(e => e.Amount);
+
+        public record CardBill(CardInfo Card, DateTime PayDate, DateTime From, DateTime To, decimal Usage, decimal Paid)
+        {
+            public decimal Remaining => Math.Max(0, Usage - Paid);
+        }
+
+        /// <summary>해당 달 결제일 청구서 (이용액 - 이미 낸 대금)</summary>
+        public CardBill BillFor(CardInfo c, DateTime payMonth)
+        {
+            var target = new DateTime(payMonth.Year, payMonth.Month, 1);
+            var (from, to) = BillingPeriod(c, target);
+            var pay = PayDate(c, target);
+            var usage = CardUsage(c.Id, from, to);
+            var paid = AllocatePayments(c).TryGetValue(target, out var p) ? p : 0;
+            return new CardBill(c, pay, from, to, usage, paid);
+        }
+
+        /// <summary>결제월 → 그 청구서에 들어간 카드대금. 즉시결제/청구서 지정 납부는 해당 청구서에 먼저, 나머지는 오래된 청구서부터 차례로</summary>
+        public Dictionary<DateTime, decimal> AllocatePayments(CardInfo c)
+        {
+            var result = new Dictionary<DateTime, decimal>();
+            var pays = Data.Entries.Where(e => e.Type == EntryTypes.CardPayment && e.ToCardId == c.Id).OrderBy(e => e.Date).ToList();
+            if (pays.Count == 0) return result;
+            var uses = Data.Entries.Where(e => e.Type == EntryTypes.Expense && e.CardId == c.Id).ToList();
+
+            // 사용일이 속한 청구서의 결제월
+            DateTime BillMonthOf(DateTime d)
+            {
+                var m = new DateTime(d.Year, d.Month, 1);
+                foreach (var cand in new[] { m, m.AddMonths(1), m.AddMonths(2) })
+                {
+                    var (f, t) = BillingPeriod(c, cand);
+                    if (d.Date >= f && d.Date <= t) return cand;
+                }
+                return m.AddMonths(1);
+            }
+
+            var firstDate = uses.Select(e => e.Date).Concat(pays.Select(e => e.Date)).Min();
+            var start = BillMonthOf(firstDate).AddMonths(-1);
+            var lastBill = BillMonthOf(pays.Max(e => e.Date)).AddMonths(2);
+            var remainingUse = new Dictionary<DateTime, decimal>();
+            for (var m = start; m <= lastBill; m = m.AddMonths(1))
+            {
+                var (f, t) = BillingPeriod(c, m);
+                remainingUse[m] = uses.Where(e => e.Date.Date >= f && e.Date.Date <= t).Sum(e => e.Amount);
+                result[m] = 0;
+            }
+            void Put(DateTime m, decimal amt) { result[m] = result.GetValueOrDefault(m) + amt; remainingUse[m] = remainingUse.GetValueOrDefault(m) - amt; }
+
+            var free = new List<(DateTime date, decimal left)>();
+            foreach (var p in pays)
+            {
+                DateTime? linked = null;
+                if (!string.IsNullOrEmpty(p.PaidForEntryId) && uses.FirstOrDefault(u => u.Id == p.PaidForEntryId) is { } u) linked = BillMonthOf(u.Date);
+                else if (DateTime.TryParse(p.ForBill + "-01", out var fb)) linked = fb;
+                if (linked is { } lm && result.ContainsKey(lm))
+                {
+                    var take = Math.Min(p.Amount, Math.Max(0, remainingUse[lm]));
+                    Put(lm, take);
+                    if (p.Amount - take > 0) free.Add((p.Date, p.Amount - take));
+                }
+                else free.Add((p.Date, p.Amount));
+            }
+            // 연결 안 된 납부: 납부일 기준 결제일이 다가온(또는 막 지난) 청구서부터, 남으면 다음 청구서로 (선결제)
+            foreach (var (date, amount) in free)
+            {
+                var left = amount;
+                // 납부일 기준 결제일이 다가온 청구서 → 그 다음엔 밀린 이전 청구서 (미래 청구서를 미리 갚은 걸로 치지 않음)
+                var due = remainingUse.Keys.Where(k => PayDate(c, k) >= date.Date.AddDays(-7)).DefaultIfEmpty(remainingUse.Keys.Max()).Min();
+                var order = new[] { due }.Concat(remainingUse.Keys.Where(k => k < due).OrderByDescending(k => k)).ToList();
+                foreach (var m in order)
+                {
+                    if (left <= 0) break;
+                    if (remainingUse[m] <= 0) continue;
+                    var take = Math.Min(left, remainingUse[m]);
+                    Put(m, take); left -= take;
+                }
+                if (left > 0) Put(due, left);   // 남는 금액은 해당 청구서의 초과 납부로
+            }
+            return result;
+        }
+
+        /// <summary>신용카드 사용을 바로 갚음 (즉시결제) → 카드대금으로 통장에서 출금</summary>
+        public LedgerEntry PayNow(LedgerEntry usage)
+        {
+            var c = FindCard(usage.CardId)!;
+            var p = NewCardPayment(c, usage.Date, usage.Amount);
+            p.PaidForEntryId = usage.Id; p.Owner = usage.Owner;
+            p.Description = $"{c.Display} 즉시결제 ({(usage.Description == "" ? usage.Category : usage.Description)})";
+            Data.Entries.Add(p);
+            return p;
+        }
+
+        public LedgerEntry? ImmediatePaymentOf(string entryId) =>
+            string.IsNullOrEmpty(entryId) ? null : Data.Entries.FirstOrDefault(e => e.Type == EntryTypes.CardPayment && e.PaidForEntryId == entryId);
+
+        /// <summary>오늘 기준 다음 결제 (아직 안 낸 것)</summary>
+        public CardBill NextBill(CardInfo c)
+        {
+            var today = DateTime.Today;
+            var m = new DateTime(today.Year, today.Month, 1);
+            var bill = BillFor(c, m);
+            if (PayDate(c, m) < today || bill.Remaining == 0 && bill.Usage > 0) bill = BillFor(c, m.AddMonths(1));
+            return bill;
+        }
+
+        /// <summary>앞으로 나갈(들어올) 예정 항목. 미기록된 지난 회차 포함</summary>
+        public List<UpcomingItem> GetUpcoming(DateTime until, string ownerFilter)
+        {
+            var list = new List<UpcomingItem>();
+            var today = DateTime.Today;
+
+            foreach (var r in Data.Recurrings.Where(r => r.IsActive && OwnerMatch(r.Owner, ownerFilter)))
+            {
+                foreach (var d in PendingOccurrences(r, until))
+                    list.Add(new UpcomingItem
+                    {
+                        Date = d, Name = r.Name, Amount = r.Amount, Type = r.Type, Owner = r.Owner,
+                        Source = r.CycleText + (r.AutoRecord ? " · 자동기록" : ""),
+                        Method = r.Type == EntryTypes.Transfer ? $"{AccountName(r.AccountId)} → {AccountName(r.ToAccountId)}"
+                               : MethodLabel(r.Method, r.CardId, r.AccountId),
+                        Recurring = r, IsOverdue = d < today
+                    });
+            }
+
+            // 신용카드 결제 예정 (이용기간 사용액 - 이미 낸 금액)
+            foreach (var c in Data.Cards.Where(c => !c.IsClosed && c.Kind == PayMethods.Credit && OwnerMatch(c.Owner, ownerFilter)))
+            {
+                for (var m = new DateTime(today.Year, today.Month, 1).AddMonths(-1); m <= until; m = m.AddMonths(1))
+                {
+                    var bill = BillFor(c, m);
+                    if (bill.PayDate > until || bill.Remaining <= 0) continue;
+                    // 지난 결제일은 '최근 7일 이내 + 아직 안 냄'만 표시
+                    if (bill.PayDate < today.AddDays(-7)) continue;
+                    list.Add(new UpcomingItem
+                    {
+                        Date = bill.PayDate, Name = $"{c.Display} 카드대금", Amount = bill.Remaining, Type = EntryTypes.CardPayment,
+                        Owner = c.Owner, Source = $"{bill.From:M.d}~{bill.To:M.d} 이용분" + (bill.Paid > 0 ? $" (일부 {bill.Paid:N0}원 납부)" : ""),
+                        Method = string.IsNullOrEmpty(c.LinkedAccountId) ? "결제 계좌 미지정" : $"{AccountName(c.LinkedAccountId)}에서 출금",
+                        IsCardBill = true, Card = c, IsOverdue = bill.PayDate < today
+                    });
+                }
+            }
+
+            // 예적금 만기
+            foreach (var a in Data.Accounts.Where(a => !a.IsClosed && a.MaturityDate.HasValue && OwnerMatch(a.Owner, ownerFilter)))
+            {
+                var d = a.MaturityDate!.Value.Date;
+                if (d < today || d > until) continue;
+                list.Add(new UpcomingItem
+                {
+                    Date = d, Name = $"{a.Display} 만기", Amount = AccountBalance(a) + ExpectedInterest(a).afterTax,
+                    Type = EntryTypes.Income, Owner = a.Owner, Source = $"연 {a.InterestRate:0.##}% · 세후 예상", Method = a.Kind,
+                    IsMaturity = true
+                });
+            }
+
+            return list.OrderBy(i => i.Date).ToList();
+        }
+
+        public void RecordOccurrence(RecurringItem r, DateTime date)
+        {
+            Data.Entries.Add(EntryFromRecurring(r, date));
+            Compact(r);
+            Save($"기록: {r.Name} {r.Amount:N0}원 → 내역 {date:yyyy.M.d}");
+        }
+
+        public void SkipOccurrence(RecurringItem r, DateTime date)
+        {
+            if (!r.SkippedDates.Contains(date.Date)) r.SkippedDates.Add(date.Date);
+            Compact(r);
+            Save($"건너뛰기: {r.Name} ({date:yyyy.M.d})");
+        }
+
+        /// <summary>실제로 남아있는 기록 기준으로 처리 상태를 다시 맞춤 (지운 회차는 다시 '예정'으로)</summary>
+        public void ResyncRecurring(RecurringItem r)
+        {
+            UnprocessFuture(r);
+            Save($"처리 상태 다시 맞춤: {r.Name}");
+        }
+
+        public LedgerEntry NewCardPayment(CardInfo c, DateTime date, decimal amount) => new()
+        {
+            Type = EntryTypes.CardPayment, Date = date, Owner = c.Owner, Amount = amount, Category = "카드대금",
+            Description = $"{c.Display} 대금", AccountId = c.LinkedAccountId, ToCardId = c.Id
+        };
+
+        // ── 계산 ─────────────────────────────────────────────────────
+        public static bool OwnerMatch(string owner, string filter) =>
+            filter == Owners.All || string.IsNullOrEmpty(filter) || owner == filter;
+
+        public decimal AccountBalance(AccountInfo a, DateTime? asOf = null)
+        {
+            var until = asOf ?? DateTime.MaxValue;
+            decimal bal = a.OpeningBalance;
+            foreach (var e in Data.Entries)
+            {
+                if (e.Date.Date < a.OpeningDate.Date || e.Date > until) continue;
+                switch (e.Type)
+                {
+                    case EntryTypes.Income when e.AccountId == a.Id: bal += e.Amount; break;
+                    case EntryTypes.Expense when e.AccountId == a.Id: bal -= e.Amount; break;
+                    case EntryTypes.CardPayment when e.AccountId == a.Id: bal -= e.Amount; break;
+                    case EntryTypes.Transfer:
+                        if (e.AccountId == a.Id) bal -= e.Amount;
+                        if (e.ToAccountId == a.Id) bal += e.Amount;
+                        break;
+                }
+            }
+            return bal;
+        }
+
+        /// <summary>예상 이자 (단리, 세전/세후 15.4%)</summary>
+        public (decimal beforeTax, decimal afterTax) ExpectedInterest(AccountInfo a)
+        {
+            if (!AccountKinds.HasMaturity(a.Kind) || a.InterestRate <= 0 || a.MaturityDate == null) return (0, 0);
+            var start = a.StartDate ?? a.OpeningDate;
+            var rate = a.InterestRate / 100m;
+            decimal interest;
+            if (a.Kind == AccountKinds.Savings && a.MonthlyDeposit > 0)
+            {
+                int n = Math.Max(1, (a.MaturityDate.Value.Year - start.Year) * 12 + a.MaturityDate.Value.Month - start.Month);
+                interest = a.MonthlyDeposit * rate * n * (n + 1) / 2m / 12m;
+            }
+            else
+            {
+                var days = (decimal)(a.MaturityDate.Value - start).TotalDays;
+                var principal = AccountBalance(a);
+                interest = principal * rate * days / 365m;
+            }
+            interest = Math.Round(interest, 0);
+            return (interest, Math.Round(interest * (1 - 0.154m), 0));
+        }
+
+        public decimal CardUsage(string cardId, DateTime from, DateTime to) =>
+            Data.Entries.Where(e => e.Type == EntryTypes.Expense && e.CardId == cardId && e.Date.Date >= from.Date && e.Date.Date <= to.Date)
+                        .Sum(e => e.Amount);
+
+        public AccountInfo? FindAccount(string? id) => string.IsNullOrEmpty(id) ? null : Data.Accounts.FirstOrDefault(a => a.Id == id);
+        public CardInfo?    FindCard(string? id)    => string.IsNullOrEmpty(id) ? null : Data.Cards.FirstOrDefault(c => c.Id == id);
+        public string AccountName(string? id) => FindAccount(id)?.Display ?? "";
+        public string CardName(string? id)    => FindCard(id)?.Display ?? "";
+
+        public string MethodLabel(string method, string? cardId, string? accountId)
+        {
+            if (PayMethods.IsCard(method))
+            {
+                var c = CardName(cardId);
+                return string.IsNullOrEmpty(c) ? method : $"{method} · {c}";
+            }
+            var a = AccountName(accountId);
+            return string.IsNullOrEmpty(a) ? method : $"{method} · {a}";
+        }
+
+        public string EntryMethodLabel(LedgerEntry e) => e.Type switch
+        {
+            EntryTypes.Income      => string.IsNullOrEmpty(e.AccountId) ? "" : $"입금 · {AccountName(e.AccountId)}",
+            EntryTypes.Transfer    => $"{AccountName(e.AccountId)} → {AccountName(e.ToAccountId)}",
+            EntryTypes.CardPayment => $"{(string.IsNullOrEmpty(e.AccountId) ? "(계좌 미지정)" : AccountName(e.AccountId))} → {CardName(e.ToCardId)}",
+            _ => MethodLabel(e.Method, e.CardId, e.AccountId) + (e.Installment > 1 ? $" ({e.Installment}개월)" : "")
+                 + (e.Method == PayMethods.Credit && ImmediatePaymentOf(e.Id) != null ? " · 즉시결제" : "")
+        };
+
+        public IEnumerable<LedgerEntry> Query(DateTime from, DateTime to, string owner) =>
+            Data.Entries.Where(e => e.Date.Date >= from.Date && e.Date.Date <= to.Date && OwnerMatch(e.Owner, owner));
+    }
+
+    public class UpcomingItem
+    {
+        public DateTime Date    { get; set; }
+        public string   Name    { get; set; } = "";
+        public decimal  Amount  { get; set; }
+        public string   Type    { get; set; } = "";
+        public string   Owner   { get; set; } = "";
+        public string   Source  { get; set; } = "";
+        public string   Method  { get; set; } = "";
+        public bool     IsOverdue  { get; set; }
+        public bool     IsCardBill { get; set; }
+        public bool     IsMaturity { get; set; }
+        public RecurringItem? Recurring { get; set; }
+        public CardInfo? Card { get; set; }
+
+        public bool   CanRecord => Recurring != null || IsCardBill;
+        public bool   CanSkip   => Recurring != null;
+        public string RecordText => IsCardBill ? "납부" : "기록";
+        public string DateText  => Date.ToString("MM.dd (ddd)");
+        public string DDay
+        {
+            get
+            {
+                var d = (Date.Date - DateTime.Today).Days;
+                return d == 0 ? "오늘" : d > 0 ? $"D-{d}" : $"{-d}일 지남";
+            }
+        }
+        public string AmountText => (Type == EntryTypes.Income ? "+" : Type == EntryTypes.Expense ? "-" : "") + $"{Amount:N0}원";
+        public string Badge => IsMaturity ? "만기" : IsCardBill ? "카드대금" : Type == EntryTypes.Income ? "수입" : Type == EntryTypes.Transfer ? "이체" : "고정";
+    }
+}

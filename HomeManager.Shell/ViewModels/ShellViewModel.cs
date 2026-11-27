@@ -20,6 +20,13 @@ namespace HomeManager.Shell.ViewModels
         public readonly AppLogger       Logger       = new();
 
         [ObservableProperty] private object?  _currentView;
+        private LedgerViewModel? _ledger;
+        private MemoViewModel? _memo;
+        private DiaryViewModel? _diary;
+        private ShoppingViewModel? _shopping;
+        private ScheduleViewModel? _schedule;
+        private static T Shown<T>(T vm) where T : HomeManager.Core.Helpers.ModuleViewModelBase { vm.OnShown(); return vm; }
+        private LedgerViewModel Ledger => _ledger ??= new LedgerViewModel(AlarmMgr, Logger);
         [ObservableProperty] private string   _statusText          = "준비";
         [ObservableProperty] private int      _activeAlarmCount;
         [ObservableProperty] private string   _latestAlarmMessage  = "";
@@ -28,6 +35,7 @@ namespace HomeManager.Shell.ViewModels
         [ObservableProperty] private string _activeMenu = "Transaction";
 
         public Style TransactionNavStyle => NavStyle("Transaction");
+        public Style CarNavStyle => Application.Current.Resources[ActiveMenu == "Car" ? "NavSubButtonActive" : "NavSubButton"] as Style ?? new Style();
         public Style MemoNavStyle        => NavStyle("Memo");
         public Style DiaryNavStyle       => NavStyle("Diary");
         public Style ShoppingNavStyle    => NavStyle("Shopping");
@@ -48,9 +56,14 @@ namespace HomeManager.Shell.ViewModels
 
             StateMachine.TryTransition(AppState.Idle);
             NavigateTransaction();
+
+            // 다가오는 일정 알림
+            try { foreach (var a in ScheduleViewModel.Alerts().Take(5)) AlarmMgr.Set(AlarmLevel.Info, $"일정: {a}"); }
+            catch (Exception ex) { Logger.Error($"일정 알림 실패: {ex.Message}"); }
         }
 
         [RelayCommand] private void NavigateTransaction() => Navigate("Transaction", AppState.Transaction);
+        [RelayCommand] private void NavigateCar()         => Navigate("Car",         AppState.Transaction);
         [RelayCommand] private void NavigateMemo()        => Navigate("Memo",        AppState.Memo);
         [RelayCommand] private void NavigateDiary()       => Navigate("Diary",       AppState.Diary);
         [RelayCommand] private void NavigateShopping()    => Navigate("Shopping",    AppState.Shopping);
@@ -64,18 +77,22 @@ namespace HomeManager.Shell.ViewModels
             StateMachine.TryTransition(state);
             ActiveMenu   = menu;
 
+            if (CurrentView is MemoViewModel m && menu != "Memo") m.FlushPending();
             CurrentView = menu switch
             {
-                "Transaction" => new TransactionViewModel(AlarmMgr, Logger),
-                "Memo"        => new MemoViewModel(Logger),
-                "Diary"       => new DiaryViewModel(Logger),
-                "Shopping"    => new ShoppingViewModel(Logger),
-                "Schedule"    => new ScheduleViewModel(Logger),
+                "Transaction" => Ledger.ShowLedger(),
+                "Car"         => Ledger.ShowCar(),
+                "Memo"        => Shown(_memo ??= new MemoViewModel(Logger)),
+                "Diary"       => Shown(_diary ??= new DiaryViewModel(Logger)),
+                "Shopping"    => Shown(_shopping ??= new ShoppingViewModel(Logger)),
+                "Schedule"    => Shown(_schedule ??= new ScheduleViewModel(Logger)),
                 _             => CurrentView
             };
 
             // 네비 버튼 스타일 갱신
             OnPropertyChanged(nameof(TransactionNavStyle));
+            OnPropertyChanged(nameof(CarNavStyle));
+            StatusText = menu switch { "Car" => "차계부", "Transaction" => "가계부", _ => StatusText };
             OnPropertyChanged(nameof(MemoNavStyle));
             OnPropertyChanged(nameof(DiaryNavStyle));
             OnPropertyChanged(nameof(ShoppingNavStyle));

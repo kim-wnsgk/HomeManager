@@ -98,19 +98,68 @@ namespace HomeManager.Core.Infrastructure.Alarm
 // ── AppLogger ─────────────────────────────────────────────────────────
 namespace HomeManager.Core.Infrastructure.Logging
 {
+    /// <summary>앱 전체 로그. %AppData%HomeManagerogsyyyy-MM-dd.log 에 하루 한 파일</summary>
+    public static class AppLog
+    {
+        private static readonly object _lock = new();
+        public static string Dir => Path.Combine(HomeManager.Core.Services.DataService.DataDir, "logs");
+        public const int KeepDays = 90;
+
+        public static void Info(string msg)  => Write("INFO ", msg);
+        public static void Warn(string msg)  => Write("WARN ", msg);
+        public static void Error(string msg) => Write("ERROR", msg);
+        public static void Error(string msg, Exception ex) => Write("ERROR", $"{msg}: {ex.GetType().Name}: {ex.Message}{Environment.NewLine}{ex.StackTrace}");
+
+        private static void Write(string level, string msg)
+        {
+            try
+            {
+                lock (_lock)
+                {
+                    Directory.CreateDirectory(Dir);
+                    File.AppendAllText(Path.Combine(Dir, $"{DateTime.Now:yyyy-MM-dd}.log"),
+                        $"[{DateTime.Now:HH:mm:ss}] [{level}] [{Environment.MachineName}] {msg}{Environment.NewLine}");
+                }
+            }
+            catch { /* 로그 실패로 앱이 멈추면 안 됨 */ }
+        }
+
+        /// <summary>오래된 로그 정리</summary>
+        public static void Cleanup()
+        {
+            try
+            {
+                if (!Directory.Exists(Dir)) return;
+                foreach (var f in Directory.GetFiles(Dir, "*.log"))
+                    if (File.GetLastWriteTime(f) < DateTime.Today.AddDays(-KeepDays)) File.Delete(f);
+            }
+            catch { }
+        }
+
+        public static List<string> Files() =>
+            Directory.Exists(Dir)
+                ? Directory.GetFiles(Dir, "*.log").Select(Path.GetFileNameWithoutExtension).OfType<string>().OrderByDescending(x => x).ToList()
+                : new();
+
+        public static string[] Read(string day)
+        {
+            try
+            {
+                var p = Path.Combine(Dir, day + ".log");
+                if (!File.Exists(p)) return Array.Empty<string>();
+                using var fs = new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                using var sr = new StreamReader(fs);
+                return sr.ReadToEnd().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
+            }
+            catch { return Array.Empty<string>(); }
+        }
+    }
+
+    /// <summary>기존 모듈 호환용: AppLog로 전달</summary>
     public class AppLogger
     {
-        private readonly string _dir;
-        private readonly object _lock = new();
-        public AppLogger(string dir = "Logs") { _dir = dir; Directory.CreateDirectory(_dir); }
-        public void Info(string msg)    => Write("INFO ", msg);
-        public void Warning(string msg) => Write("WARN ", msg);
-        public void Error(string msg)   => Write("ERROR", msg);
-        private void Write(string level, string msg)
-        {
-            lock (_lock)
-                File.AppendAllText(Path.Combine(_dir, $"{DateTime.Now:yyyy-MM-dd}.log"),
-                    $"[{DateTime.Now:HH:mm:ss.fff}] [{level}] {msg}{Environment.NewLine}");
-        }
+        public void Info(string msg)    => AppLog.Info(msg);
+        public void Warning(string msg) => AppLog.Warn(msg);
+        public void Error(string msg)   => AppLog.Error(msg);
     }
 }

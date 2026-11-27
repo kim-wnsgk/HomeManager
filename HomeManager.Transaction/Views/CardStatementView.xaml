@@ -1,0 +1,80 @@
+<UserControl x:Class="HomeManager.Transaction.Views.CardStatementView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel>
+        <DockPanel Margin="0,0,0,4">
+            <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="카드 정보 수정" Command="{Binding EditCardCommand}" VerticalAlignment="Center"/>
+            <StackPanel Orientation="Horizontal">
+                <Border Style="{StaticResource Badge}" Background="{Binding Card.Owner, Converter={StaticResource OwnerBrush}}" Margin="0,0,8,0">
+                    <TextBlock Text="{Binding Card.Owner}" Foreground="White" FontSize="11" FontWeight="SemiBold"/>
+                </Border>
+                <TextBlock Text="{Binding Card.Display}" FontSize="20" FontWeight="Bold" Foreground="{StaticResource TextBrush}"/>
+                <Border Style="{StaticResource Badge}" Background="#EEF1F5" Margin="8,0,0,0">
+                    <TextBlock Text="{Binding Card.Kind}" FontSize="11" Foreground="{StaticResource SubTextBrush}"/>
+                </Border>
+            </StackPanel>
+        </DockPanel>
+
+        <!-- 결제월 이동 -->
+        <Border Background="White" BorderBrush="#E3E7EE" BorderThickness="1" CornerRadius="12" Padding="16,12" Margin="0,10,0,0">
+            <StackPanel>
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                        <Button Style="{StaticResource IconButton}" Command="{Binding PrevMonthCommand}" Padding="10,6">
+                            <Path Data="M5,0 L0,5 L5,10" Stroke="{StaticResource TextBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                        </Button>
+                        <TextBlock Text="{Binding Headline}" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" Margin="4,0" Foreground="{StaticResource TextBrush}"/>
+                        <Button Style="{StaticResource IconButton}" Command="{Binding NextMonthCommand}" Padding="10,6">
+                            <Path Data="M0,0 L5,5 L0,10" Stroke="{StaticResource TextBrush}" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                        </Button>
+                    </StackPanel>
+                </DockPanel>
+                <TextBlock Text="{Binding PeriodText}" Style="{StaticResource SubText}" Margin="4,4,0,10"/>
+
+                <UniformGrid Columns="3">
+                    <StackPanel>
+                        <TextBlock Text="이용 금액" Style="{StaticResource SubText}"/>
+                        <TextBlock Text="{Binding Usage, StringFormat={}{0:N0}원}" FontSize="19" FontWeight="Bold" Foreground="{StaticResource ExpenseBrush}" Margin="0,2,0,0"/>
+                    </StackPanel>
+                    <StackPanel Visibility="{Binding IsCredit, Converter={StaticResource BoolVis}}">
+                        <TextBlock Text="낸 대금" Style="{StaticResource SubText}"/>
+                        <TextBlock Text="{Binding Paid, StringFormat={}{0:N0}원}" FontSize="19" FontWeight="Bold" Foreground="{StaticResource CardPayBrush}" Margin="0,2,0,0"/>
+                    </StackPanel>
+                    <StackPanel Visibility="{Binding IsCredit, Converter={StaticResource BoolVis}}">
+                        <TextBlock Text="남은 금액" Style="{StaticResource SubText}"/>
+                        <TextBlock Text="{Binding Remaining, StringFormat={}{0:N0}원}" FontSize="19" FontWeight="Bold" Foreground="{StaticResource TextBrush}" Margin="0,2,0,0"/>
+                    </StackPanel>
+                </UniformGrid>
+                <TextBlock Text="{Binding StatusText}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource PrimaryBrush}" Margin="0,10,0,0" TextWrapping="Wrap"/>
+            </StackPanel>
+        </Border>
+
+        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+            <Button Style="{StaticResource PrimaryButton}" Content="＋ 결제금액 추가" Command="{Binding AddUsageCommand}" Margin="0,0,8,0"/>
+            <Button Style="{StaticResource SecondaryButton}" Content="즉시결제" Command="{Binding PayNowCommand}" Margin="0,0,8,0"
+                    ToolTip="남은 금액을 오늘 바로 갚은 것으로 기록" Visibility="{Binding IsCredit, Converter={StaticResource BoolVis}}"/>
+            <Button Style="{StaticResource SecondaryButton}" Content="카드대금 납부" Command="{Binding PayCommand}"
+                    Visibility="{Binding IsCredit, Converter={StaticResource BoolVis}}"/>
+        </StackPanel>
+
+        <!-- 낸 대금 -->
+        <StackPanel Visibility="{Binding Payments, Converter={StaticResource Vis}}" Margin="0,14,0,0">
+            <TextBlock Text="낸 대금" FontWeight="Bold" FontSize="13" Foreground="{StaticResource TextBrush}" Margin="4,0,0,4"/>
+            <ItemsControl ItemsSource="{Binding Payments}" ItemTemplate="{StaticResource EntryRowTemplate}"/>
+        </StackPanel>
+
+        <!-- 사용 내역 -->
+        <TextBlock FontWeight="Bold" FontSize="13" Foreground="{StaticResource TextBrush}" Margin="4,14,0,4">
+            <Run Text="결제내역 (이 기간 카드 사용)"/> <Run Text="{Binding Usages.Count, Mode=OneWay, StringFormat={}{0}건}" Foreground="{StaticResource SubTextBrush}" FontWeight="Normal"/>
+        </TextBlock>
+        <TextBlock Style="{StaticResource EmptyText}" Text="이 기간에 이 카드로 기록된 사용 내역이 없어요."
+                   Visibility="{Binding Usages, Converter={StaticResource Vis}, ConverterParameter=!}"/>
+        <ScrollViewer MaxHeight="360" VerticalScrollBarVisibility="Auto">
+            <ItemsControl ItemsSource="{Binding Usages}" ItemTemplate="{StaticResource EntryRowTemplate}"/>
+        </ScrollViewer>
+
+        <DockPanel Margin="0,16,0,0" LastChildFill="False" Visibility="{Binding IsEmbedded, Converter={StaticResource Vis}, ConverterParameter=!}">
+            <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="닫기" Command="{Binding DoneCommand}" IsCancel="True"/>
+        </DockPanel>
+    </StackPanel>
+</UserControl>

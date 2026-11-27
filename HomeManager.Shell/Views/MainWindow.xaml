@@ -15,14 +15,14 @@
         xmlns:sviews="clr-namespace:HomeManager.Shopping.Views;assembly=HomeManager.Shopping"
         xmlns:scviews="clr-namespace:HomeManager.Schedule.Views;assembly=HomeManager.Schedule"
         mc:Ignorable="d"
-        Title="🏠 HomeManager" Height="720" Width="1150"
-        MinHeight="620" MinWidth="950"
+        Title="HomeManager · 우리집 가계부" Height="880" Width="1460" Icon="pack://application:,,,/HomeManager;component/Resources/app.ico"
+        MinHeight="700" MinWidth="1180"
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource BgBrush}">
 
     <Window.Resources>
-        <DataTemplate DataType="{x:Type tv:TransactionViewModel}">
-            <tviews:TransactionView/>
+        <DataTemplate DataType="{x:Type tv:LedgerViewModel}">
+            <tviews:LedgerView/>
         </DataTemplate>
         <DataTemplate DataType="{x:Type mv:MemoViewModel}">
             <mviews:MemoView/>
@@ -40,26 +40,26 @@
 
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="220"/>
+            <ColumnDefinition Width="212"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
         <!-- ══ 사이드바 ══ -->
         <Border Grid.Column="0" Background="{StaticResource SidebarBrush}">
             <DockPanel>
-
-                <Border DockPanel.Dock="Top" Padding="20,28,20,20">
-                    <StackPanel>
-                        <TextBlock Text="🏠 HomeManager" FontSize="18" FontWeight="Bold" Foreground="White"/>
-                        <TextBlock Text="우리 둘만의 생활관리" FontSize="11" Foreground="#7F8C8D" Margin="0,4,0,0"/>
+                <!-- 로고 -->
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="18,24,16,22">
+                    <Image Source="pack://application:,,,/HomeManager;component/Resources/app.ico" Width="38" Height="38" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="HomeManager" FontSize="17" FontWeight="Bold" Foreground="White"/>
+                        <TextBlock Text="우리 둘만의 생활관리" FontSize="11" Foreground="#8A9BB4" Margin="0,2,0,0"/>
                     </StackPanel>
-                </Border>
+                </StackPanel>
 
-                <!-- 알람 패널 -->
-                <Border DockPanel.Dock="Top" Margin="16,0,16,12" Padding="12,10" CornerRadius="8">
+                <!-- 알람 -->
+                <Border DockPanel.Dock="Top" Margin="12,0,12,14" Padding="12,10" CornerRadius="10" Background="#33E5484D">
                     <Border.Style>
                         <Style TargetType="Border">
-                            <Setter Property="Background" Value="#3DE74C3C"/>
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding ActiveAlarmCount}" Value="0">
                                     <Setter Property="Visibility" Value="Collapsed"/>
@@ -68,16 +68,17 @@
                         </Style>
                     </Border.Style>
                     <StackPanel>
-                        <TextBlock Foreground="#E74C3C" FontWeight="Bold" FontSize="12"
-                                   Text="{Binding ActiveAlarmCount, StringFormat='⚠ 알람 {0}건'}"/>
-                        <TextBlock Foreground="#E57373" FontSize="11" Margin="0,4,0,0"
-                                   Text="{Binding LatestAlarmMessage}" TextWrapping="Wrap"/>
-                        <Button Content="알람 해제" Command="{Binding ClearAllAlarmsCommand}"
-                                Margin="0,8,0,0" Padding="8,4" FontSize="11" Foreground="White"
-                                Background="#E74C3C" BorderThickness="0" Cursor="Hand">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE7BA;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="#FF8A8D" FontSize="13" VerticalAlignment="Center"/>
+                            <TextBlock Foreground="#FFB3B5" FontWeight="Bold" FontSize="12" Margin="6,0,0,0"
+                                       Text="{Binding ActiveAlarmCount, StringFormat='알림 {0}건'}"/>
+                        </StackPanel>
+                        <TextBlock Foreground="#F3C2C4" FontSize="11" Margin="0,5,0,0" Text="{Binding LatestAlarmMessage}" TextWrapping="Wrap"/>
+                        <Button Content="모두 확인" Command="{Binding ClearAllAlarmsCommand}" Margin="0,8,0,0" Padding="8,4" FontSize="11"
+                                Foreground="White" Cursor="Hand" HorizontalAlignment="Left">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
-                                    <Border Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                                    <Border Background="#55E5484D" CornerRadius="6" Padding="{TemplateBinding Padding}">
                                         <ContentPresenter HorizontalAlignment="Center"/>
                                     </Border>
                                 </ControlTemplate>
@@ -86,32 +87,29 @@
                     </StackPanel>
                 </Border>
 
-                <Rectangle DockPanel.Dock="Top" Height="1" Fill="#34495E" Margin="16,0,16,8"/>
-
-                <!-- 메뉴 -->
-                <StackPanel DockPanel.Dock="Top">
-                    <Button Content="💰  가계부"    Command="{Binding NavigateTransactionCommand}" Style="{Binding TransactionNavStyle}"/>
-                    <Button Content="📝  메모"      Command="{Binding NavigateMemoCommand}"        Style="{Binding MemoNavStyle}"/>
-                    <Button Content="📔  일기"      Command="{Binding NavigateDiaryCommand}"       Style="{Binding DiaryNavStyle}"/>
-                    <Button Content="🛒  쇼핑 리스트" Command="{Binding NavigateShoppingCommand}"    Style="{Binding ShoppingNavStyle}"/>
-                    <Button Content="📅  일정"      Command="{Binding NavigateScheduleCommand}"    Style="{Binding ScheduleNavStyle}"/>
-                </StackPanel>
-
                 <!-- 하단 상태 -->
-                <Border DockPanel.Dock="Bottom" Padding="16,12">
-                    <StackPanel>
-                        <Rectangle Height="1" Fill="#34495E" Margin="0,0,0,10"/>
-                        <TextBlock Foreground="#7F8C8D" FontSize="11"
-                                   Text="{Binding StatusText, StringFormat='● {0}'}"/>
-                    </StackPanel>
+                <Border DockPanel.Dock="Bottom" Padding="20,12,16,16">
+                    <TextBlock Foreground="#6E7F99" FontSize="11" Text="{Binding StatusText, StringFormat='● {0}'}"/>
                 </Border>
 
+                <!-- 메뉴 -->
+                <StackPanel>
+                    <TextBlock Text="돈 관리" Foreground="#6E7F99" FontSize="11" FontWeight="SemiBold" Margin="22,0,0,6"/>
+                    <Button Tag="&#xE825;" Content="가계부" Command="{Binding NavigateTransactionCommand}" Style="{Binding TransactionNavStyle}"/>
+                    <Button Tag="&#xE804;" Content="차계부" Command="{Binding NavigateCarCommand}" Style="{Binding CarNavStyle}"/>
+
+                    <TextBlock Text="생활" Foreground="#6E7F99" FontSize="11" FontWeight="SemiBold" Margin="22,18,0,6"/>
+                    <Button Tag="&#xE70B;" Content="메모"        Command="{Binding NavigateMemoCommand}"     Style="{Binding MemoNavStyle}"/>
+                    <Button Tag="&#xE736;" Content="일기"        Command="{Binding NavigateDiaryCommand}"    Style="{Binding DiaryNavStyle}"/>
+                    <Button Tag="&#xE7BF;" Content="쇼핑 리스트" Command="{Binding NavigateShoppingCommand}" Style="{Binding ShoppingNavStyle}"/>
+                    <Button Tag="&#xE787;" Content="일정"        Command="{Binding NavigateScheduleCommand}" Style="{Binding ScheduleNavStyle}"/>
+                </StackPanel>
             </DockPanel>
         </Border>
 
         <!-- ══ 콘텐츠 ══ -->
-        <Border Grid.Column="1" Padding="28">
-            <ContentControl Content="{Binding CurrentView}"/>
+        <Border Grid.Column="1" Padding="26,20,26,18">
+            <ContentControl Content="{Binding CurrentView}" Focusable="False"/>
         </Border>
     </Grid>
 </Window>

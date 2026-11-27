@@ -9,7 +9,8 @@ namespace HomeManager.Core.Services
     public static class DataService
     {
         public static readonly string DataDir =
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "HomeManager");
+            Environment.GetEnvironmentVariable("HOMEMANAGER_DATA") is { Length: > 0 } env ? env
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "HomeManager");
 
         private static readonly JsonSerializerOptions Opts = new()
         {

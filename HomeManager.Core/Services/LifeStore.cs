@@ -1,0 +1,118 @@
+using HomeManager.Core.Infrastructure.Logging;
+using System.IO;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Unicode;
+
+namespace HomeManager.Core.Services
+{
+    /// <summary>
+    /// 메모·일기·쇼핑·일정 저장소. 가계부와 같은 폴더(설정 › 데이터에서 바꾼 공유 폴더 포함)에 저장하고
+    /// 저장할 때마다 .bak + 하루 한 번 backup 폴더에 백업합니다.
+    /// </summary>
+    public class LifeStore<T> where T : new()
+    {
+        private static readonly JsonSerializerOptions Opts = new()
+        {
+            WriteIndented = true,
+            Encoder = JavaScriptEncoder.Create(UnicodeRanges.All),
+        };
+
+        private readonly string _fileName;
+        private DateTime _lastWrite;
+        private string _folder = "";
+        public T Data { get; private set; } = new();
+        public string? LastError { get; private set; }
+
+        public LifeStore(string fileName) { _fileName = fileName; Load(); }
+
+        /// <summary>가계부와 같은 저장 폴더 (ledger_location.txt 를 따름)</summary>
+        public static string Folder
+        {
+            get
+            {
+                try
+                {
+                    var loc = Path.Combine(DataService.DataDir, "ledger_location.txt");
+                    if (File.Exists(loc))
+                    {
+                        var p = File.ReadAllText(loc).Trim();
+                        if (p.Length > 0 && Directory.Exists(p)) return p;
+                    }
+                }
+                catch { }
+                return DataService.DataDir;
+            }
+        }
+
+        public string FilePath => Path.Combine(_folder, _fileName);
+
+        public void Load()
+        {
+            _folder = Folder;
+            try
+            {
+                Directory.CreateDirectory(_folder);
+                // 공유 폴더로 옮긴 경우 처음 한 번은 원래 위치의 파일을 가져옴
+                var old = Path.Combine(DataService.DataDir, _fileName);
+                if (!File.Exists(FilePath) && File.Exists(old) && !string.Equals(old, FilePath, StringComparison.OrdinalIgnoreCase))
+                    File.Copy(old, FilePath);
+                if (File.Exists(FilePath))
+                {
+                    Data = JsonSerializer.Deserialize<T>(File.ReadAllText(FilePath), Opts) ?? new T();
+                    _lastWrite = File.GetLastWriteTimeUtc(FilePath);
+                }
+                else Data = new T();
+                LastError = null;
+            }
+            catch (Exception ex)
+            {
+                LastError = $"{_fileName} 읽기 실패: {ex.Message}";
+                AppLog.Error($"{_fileName} 읽기 실패", ex);
+                try { if (File.Exists(FilePath + ".bak")) Data = JsonSerializer.Deserialize<T>(File.ReadAllText(FilePath + ".bak"), Opts) ?? new T(); }
+                catch { Data = new T(); }
+            }
+        }
+
+        public void Save(string label)
+        {
+            try
+            {
+                Directory.CreateDirectory(_folder);
+                if (File.Exists(FilePath))
+                {
+                    File.Copy(FilePath, FilePath + ".bak", true);
+                    var bdir = Path.Combine(_folder, "backup");
+                    Directory.CreateDirectory(bdir);
+                    var daily = Path.Combine(bdir, $"{Path.GetFileNameWithoutExtension(_fileName)}_{DateTime.Today:yyyyMMdd}.json");
+                    if (!File.Exists(daily)) File.Copy(FilePath, daily);
+                }
+                var tmp = FilePath + ".tmp";
+                File.WriteAllText(tmp, JsonSerializer.Serialize(Data, Opts));
+                File.Move(tmp, FilePath, true);
+                _lastWrite = File.GetLastWriteTimeUtc(FilePath);
+                LastError = null;
+                AppLog.Info($"저장: {label}");
+            }
+            catch (Exception ex) { LastError = $"저장 실패: {ex.Message}"; AppLog.Error($"{_fileName} 저장 실패", ex); }
+        }
+
+        /// <summary>다른 PC에서 바뀌었거나 저장 폴더가 바뀌었으면 다시 읽음</summary>
+        public bool ReloadIfChanged()
+        {
+            try
+            {
+                if (Folder != _folder) { Load(); return true; }
+                if (File.Exists(FilePath) && File.GetLastWriteTimeUtc(FilePath) != _lastWrite) { Load(); return true; }
+            }
+            catch { }
+            return false;
+        }
+    }
+
+    /// <summary>복사본 만들기 (되돌리기용)</summary>
+    public static class JsonClone
+    {
+        public static T Copy<T>(T obj) => JsonSerializer.Deserialize<T>(JsonSerializer.Serialize(obj))!;
+    }
+}

@@ -1,103 +1,252 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using HomeManager.Core.Helpers;
 using HomeManager.Core.Infrastructure.Logging;
 using HomeManager.Core.Services;
-using System.Collections.ObjectModel;
-using System.Windows;
+using HomeManager.Transaction.Models;
+using HomeManager.Transaction.Views;
+using System.Globalization;
 
 namespace HomeManager.Shopping.ViewModels
 {
-    public partial class ShoppingViewModel : ObservableObject
+    // ── 저장 형식 (예전 shopping.json 그대로 읽힘) ──
+    public class ShoppingData
     {
+        public List<ShopItem> Items { get; set; } = new();
+        public List<ShopHistory> History { get; set; } = new();   // 자주 사는 물건
+    }
+
+    public class ShopItem
+    {
+        public string   Id        { get; set; } = "";
+        public string   Name      { get; set; } = "";
+        public string   Qty       { get; set; } = "";       // "2", "1팩" 등 자유 입력
+        public string   Category  { get; set; } = "식품";
+        public decimal  Price     { get; set; }              // 예상 금액 (합계)
+        public string   Memo      { get; set; } = "";
+        public string   AddedBy   { get; set; } = "공동";
+        public bool     Urgent    { get; set; }
+        public bool     IsDone    { get; set; }
+        public DateTime? DoneAt   { get; set; }
+        public DateTime AddedDate { get; set; } = DateTime.Now;
+        public string   LedgerEntryId { get; set; } = "";   // 가계부에 기록했으면 그 내역
+    }
+
+    public class ShopHistory
+    {
+        public string  Name     { get; set; } = "";
+        public string  Category { get; set; } = "식품";
+        public decimal Price    { get; set; }
+        public int     Count    { get; set; }
+        public DateTime Last    { get; set; }
+    }
+
+    public partial class ShoppingViewModel : ModuleViewModelBase
+    {
+        public static readonly string[] Categories = { "식품", "간식/음료", "생활용품", "주방", "욕실/세제", "의류", "아이/육아", "반려동물", "약/건강", "기타" };
+        public string[] CategoryList => Categories;
+
+        private readonly LifeStore<ShoppingData> _store = new("shopping.json");
         private readonly AppLogger _logger;
-        private readonly List<ShoppingItem> _allItems = new();
 
-        public ObservableCollection<ShoppingItem> PendingItems { get; } = new();
-        public ObservableCollection<ShoppingItem> DoneItems    { get; } = new();
+        [ObservableProperty] private List<ShopGroup> _groups = new();
+        [ObservableProperty] private List<ShopRow> _doneRows = new();
+        [ObservableProperty] private List<ShopHistory> _frequent = new();
+        [ObservableProperty] private string _summary = "";
+        [ObservableProperty] private decimal _todoTotal;
+        [ObservableProperty] private decimal _doneUnrecorded;
 
-        public List<string> ShopCategories { get; } = new() { "식품", "생활용품", "의류", "가전", "뷰티", "기타" };
+        // 입력칸
+        [ObservableProperty] private string _inName = "";
+        [ObservableProperty] private string _inQty = "";
+        [ObservableProperty] private string _inCategory = "식품";
+        [ObservableProperty] private string _inPrice = "";
+        [ObservableProperty] private string _inMemo = "";
+        [ObservableProperty] private string _inBy = "남편";
+        [ObservableProperty] private bool _inUrgent;
+        [ObservableProperty] private ShopItem? _editing;
 
-        [ObservableProperty] private string _itemName             = "";
-        [ObservableProperty] private string _itemMemo             = "";
-        [ObservableProperty] private string _selectedShopCategory = "식품";
-
-        partial void OnItemNameChanged(string v) => AddItemCommand.NotifyCanExecuteChanged();
+        public bool IsEditing => Editing != null;
+        public string AddButtonText => IsEditing ? "수정 저장" : "추가";
+        public List<string> Suggestions => _store.Data.History.OrderByDescending(h => h.Count).Select(h => h.Name).Take(100).ToList();
+        public bool HasDone => DoneRows.Count > 0;
+        public bool HasUnrecorded => DoneRows.Any(r => !r.Recorded);
 
         public ShoppingViewModel(AppLogger logger)
         {
             _logger = logger;
-            var data = DataService.Load<ShoppingData>(DataService.ShoppingFile);
-            foreach (var dto in data.Items)
-                RegisterItem(new ShoppingItem
-                {
-                    Name = dto.Name, Memo = dto.Memo, Category = dto.Category,
-                    IsDone = dto.IsDone, AddedDate = dto.AddedDate
-                });
+            FixUp();
+            Refresh();
         }
 
-        [RelayCommand(CanExecute = nameof(CanAdd))]
-        private void AddItem()
+        private void FixUp()
         {
-            var item = new ShoppingItem
-            {
-                Name = ItemName, Memo = ItemMemo,
-                Category = SelectedShopCategory, AddedDate = DateTime.Now
-            };
-            RegisterItem(item);
-            SaveData();
-            _logger.Info($"쇼핑 추가: [{SelectedShopCategory}] {ItemName}");
-            ItemName = ""; ItemMemo = "";
+            bool changed = false;
+            foreach (var i in _store.Data.Items.Where(i => string.IsNullOrEmpty(i.Id))) { i.Id = Guid.NewGuid().ToString("N"); changed = true; }
+            _store.Data.History ??= new();
+            if (changed) _store.Save("쇼핑 형식 정리");
         }
 
-        private bool CanAdd() => !string.IsNullOrWhiteSpace(ItemName);
+        protected override bool ReloadIfChanged()
+        {
+            if (!_store.ReloadIfChanged()) return false;
+            FixUp(); return true;
+        }
+
+        public override void Refresh()
+        {
+            var todo = _store.Data.Items.Where(i => !i.IsDone).ToList();
+            Groups = todo.GroupBy(i => i.Category)
+                .OrderBy(g => Array.IndexOf(Categories, g.Key) is var x && x < 0 ? 99 : x)
+                .Select(g => new ShopGroup(g.Key, g.OrderByDescending(i => i.Urgent).ThenBy(i => i.AddedDate).Select(i => new ShopRow(i)).ToList()))
+                .ToList();
+            DoneRows = _store.Data.Items.Where(i => i.IsDone).OrderByDescending(i => i.DoneAt).Select(i => new ShopRow(i)).ToList();
+            TodoTotal = todo.Sum(i => i.Price);
+            DoneUnrecorded = _store.Data.Items.Where(i => i.IsDone && string.IsNullOrEmpty(i.LedgerEntryId)).Sum(i => i.Price);
+            Summary = todo.Count == 0 ? "살 것이 없어요" : $"살 것 {todo.Count}개" + (todo.Count(i => i.Urgent) is var u && u > 0 ? $" (급한 것 {u}개)" : "") + (TodoTotal > 0 ? $" · 예상 {TodoTotal:N0}원" : "");
+            var inList = _store.Data.Items.Where(i => !i.IsDone).Select(i => i.Name).ToHashSet();
+            Frequent = _store.Data.History.Where(h => !inList.Contains(h.Name)).OrderByDescending(h => h.Count).ThenByDescending(h => h.Last).Take(14).ToList();
+            OnPropertyChanged(nameof(Suggestions)); OnPropertyChanged(nameof(HasDone)); OnPropertyChanged(nameof(HasUnrecorded));
+        }
+
+        partial void OnInNameChanged(string value)
+        {
+            if (IsEditing) return;
+            // 예전에 산 적 있으면 분류·가격 채우기
+            var h = _store.Data.History.FirstOrDefault(x => x.Name == value.Trim());
+            if (h != null) { InCategory = h.Category; if (string.IsNullOrEmpty(InPrice) && h.Price > 0) InPrice = h.Price.ToString("N0"); }
+        }
+        partial void OnEditingChanged(ShopItem? value) { OnPropertyChanged(nameof(IsEditing)); OnPropertyChanged(nameof(AddButtonText)); }
+
+        private static decimal ParsePrice(string s) =>
+            decimal.TryParse(s.Replace(",", "").Replace("원", "").Trim(), NumberStyles.Any, CultureInfo.InvariantCulture, out var v) ? v : 0;
+
+        public event Action? FocusName;
+
+        [RelayCommand]
+        private void Add()
+        {
+            var name = InName.Trim();
+            if (name == "") { FocusName?.Invoke(); return; }
+            var it = Editing ?? new ShopItem { Id = Guid.NewGuid().ToString("N"), AddedDate = DateTime.Now };
+            it.Name = name; it.Qty = InQty.Trim(); it.Category = InCategory; it.Price = ParsePrice(InPrice); it.Memo = InMemo.Trim();
+            it.AddedBy = InBy; it.Urgent = InUrgent;
+            bool isNew = Editing == null;
+            if (isNew) _store.Data.Items.Add(it);
+            Remember(it);
+            _store.Save($"쇼핑 {(isNew ? "추가" : "수정")}: {name}");
+            Editing = null;
+            InName = ""; InQty = ""; InPrice = ""; InMemo = ""; InUrgent = false;
+            Refresh();
+            FocusName?.Invoke();
+        }
+
+        private void Remember(ShopItem it)
+        {
+            var h = _store.Data.History.FirstOrDefault(x => x.Name == it.Name);
+            if (h == null) { h = new ShopHistory { Name = it.Name }; _store.Data.History.Add(h); }
+            h.Category = it.Category; if (it.Price > 0) h.Price = it.Price; h.Count++; h.Last = DateTime.Now;
+        }
+
+        [RelayCommand] private void CancelEdit() { Editing = null; InName = ""; InQty = ""; InPrice = ""; InMemo = ""; InUrgent = false; }
+
+        [RelayCommand]
+        private void Edit(ShopRow? r)
+        {
+            if (r == null) return;
+            Editing = r.Item;
+            InName = r.Item.Name; InQty = r.Item.Qty; InCategory = r.Item.Category; InPrice = r.Item.Price > 0 ? r.Item.Price.ToString("N0") : "";
+            InMemo = r.Item.Memo; InBy = r.Item.AddedBy; InUrgent = r.Item.Urgent;
+            FocusName?.Invoke();
+        }
+
+        [RelayCommand]
+        private void Toggle(ShopRow? r)
+        {
+            if (r == null) return;
+            var it = r.Item;
+            it.IsDone = !it.IsDone; it.DoneAt = it.IsDone ? DateTime.Now : null;
+            _store.Save($"쇼핑 {(it.IsDone ? "샀음" : "다시 살 것")}: {it.Name}");
+            Refresh();
+            if (it.IsDone) ShowToast($"'{it.Name}' 샀어요 ✔", () => { it.IsDone = false; it.DoneAt = null; _store.Save($"쇼핑 되돌림: {it.Name}"); Refresh(); });
+        }
+
+        [RelayCommand]
+        private void QuickAdd(ShopHistory? h)
+        {
+            if (h == null) return;
+            var it = new ShopItem { Id = Guid.NewGuid().ToString("N"), Name = h.Name, Category = h.Category, Price = h.Price, AddedBy = InBy };
+            _store.Data.Items.Add(it); Remember(it);
+            _store.Save($"쇼핑 추가: {h.Name}");
+            Refresh();
+        }
+
+        [RelayCommand]
+        private void Delete(ShopRow? r)
+        {
+            if (r == null) return;
+            var it = r.Item; var idx = _store.Data.Items.IndexOf(it);
+            _store.Data.Items.Remove(it);
+            _store.Save($"쇼핑 삭제: {it.Name}");
+            Refresh();
+            ShowToast($"'{it.Name}' 지웠어요", () => { _store.Data.Items.Insert(Math.Min(idx, _store.Data.Items.Count), it); _store.Save($"쇼핑 복구: {it.Name}"); Refresh(); });
+        }
 
         [RelayCommand]
         private void ClearDone()
         {
-            var done = _allItems.Where(i => i.IsDone).ToList();
-            foreach (var d in done) { _allItems.Remove(d); DoneItems.Remove(d); }
-            SaveData();
-            _logger.Info($"완료 항목 {done.Count}개 삭제");
+            var done = _store.Data.Items.Where(i => i.IsDone).ToList();
+            if (done.Count == 0) return;
+            _store.Data.Items.RemoveAll(i => i.IsDone);
+            _store.Save($"산 것 정리 {done.Count}개");
+            Refresh();
+            ShowToast($"산 것 {done.Count}개를 정리했어요", () => { _store.Data.Items.AddRange(done); _store.Save("산 것 정리 취소"); Refresh(); });
         }
 
-        private void RegisterItem(ShoppingItem item)
+        [RelayCommand]
+        private void ForgetFrequent(ShopHistory? h)
         {
-            _allItems.Add(item);
-            if (item.IsDone) DoneItems.Add(item); else PendingItems.Add(item);
-            item.PropertyChanged += (_, e) =>
+            if (h == null) return;
+            _store.Data.History.Remove(h); _store.Save($"자주 사는 물건에서 뺌: {h.Name}"); Refresh();
+        }
+
+        /// <summary>산 것(가계부에 아직 안 적은 것)을 한 번에 가계부 지출로</summary>
+        [RelayCommand]
+        private void RecordToLedger()
+        {
+            var items = _store.Data.Items.Where(i => i.IsDone && string.IsNullOrEmpty(i.LedgerEntryId)).ToList();
+            if (items.Count == 0) { ShowToast("가계부에 적을 산 것이 없어요"); return; }
+            var food = items.Count(i => i.Category is "식품" or "간식/음료");
+            var names = string.Join(", ", items.Select(i => i.Name).Take(6)) + (items.Count > 6 ? $" 외 {items.Count - 6}개" : "");
+            var entry = new LedgerEntry
             {
-                if (e.PropertyName != nameof(ShoppingItem.IsDone)) return;
-                Application.Current.Dispatcher.BeginInvoke(() => { RefreshLists(); SaveData(); });
+                Type = EntryTypes.Expense, Date = DateTime.Today, Amount = items.Sum(i => i.Price),
+                Category = food * 2 >= items.Count ? "식비" : "생활용품",
+                Description = "장보기", Memo = names, Owner = items.GroupBy(i => i.AddedBy).OrderByDescending(g => g.Count()).First().Key
             };
+            string? entryId = null;
+            var ok = Dialogs.EditEntry(entry, null, entry.Owner, isCopy: true, beforeSave: e => entryId = e.Id, title: "장본 것 가계부에 기록");
+            if (!ok || entryId == null) return;
+            foreach (var i in items) i.LedgerEntryId = entryId;
+            _store.Save($"쇼핑 → 가계부 기록 {items.Count}개");
+            Refresh();
+            ShowToast($"가계부에 기록했어요 ({items.Count}개)");
         }
-
-        private void RefreshLists()
-        {
-            PendingItems.Clear(); DoneItems.Clear();
-            foreach (var i in _allItems)
-            { if (i.IsDone) DoneItems.Add(i); else PendingItems.Add(i); }
-        }
-
-        private void SaveData() => DataService.Save(DataService.ShoppingFile, new ShoppingData
-        {
-            Items = _allItems.Select(s => new ShoppingDto
-            {
-                Name = s.Name, Memo = s.Memo, Category = s.Category,
-                IsDone = s.IsDone, AddedDate = s.AddedDate
-            }).ToList()
-        });
     }
 
-    public partial class ShoppingItem : ObservableObject
+    public record ShopGroup(string Category, List<ShopRow> Items)
     {
-        public string   Name      { get; set; } = "";
-        public string   Memo      { get; set; } = "";
-        public string   Category  { get; set; } = "";
-        public DateTime AddedDate { get; set; }
+        public string Header => $"{Category}  {Items.Count}";
+    }
 
-        [ObservableProperty] private bool _isDone;
-
-        public string     AddedDateText => AddedDate.ToString("MM/dd");
-        public Visibility MemoVisible   => string.IsNullOrWhiteSpace(Memo) ? Visibility.Collapsed : Visibility.Visible;
+    public class ShopRow
+    {
+        public ShopItem Item { get; }
+        public ShopRow(ShopItem i) => Item = i;
+        public string Name => Item.Name + (string.IsNullOrWhiteSpace(Item.Qty) ? "" : $"  ×{Item.Qty}");
+        public string PriceText => Item.Price > 0 ? $"{Item.Price:N0}원" : "";
+        public bool HasMemo => !string.IsNullOrWhiteSpace(Item.Memo);
+        public bool Recorded => !string.IsNullOrEmpty(Item.LedgerEntryId);
+        public string DoneText => Item.DoneAt is { } d ? (d.Date == DateTime.Today ? d.ToString("오늘 HH:mm") : d.ToString("M월 d일")) : "";
     }
 }

@@ -1,0 +1,213 @@
+<UserControl x:Class="HomeManager.Transaction.Views.EntryEditorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel>
+        <TextBlock Text="{Binding Title}" Style="{StaticResource SectionTitle}" Margin="0,0,0,10"/>
+
+        <!-- 구분: 지출 / 수입 / 이체 / 카드대금 -->
+        <Border Background="#EEF1F6" CornerRadius="12" Padding="4">
+            <UniformGrid Columns="4">
+                <UniformGrid.Resources>
+                    <Style TargetType="RadioButton" BasedOn="{StaticResource SegRadio}">
+                        <Setter Property="Margin" Value="2,0"/>
+                        <Setter Property="Padding" Value="6,8"/>
+                    </Style>
+                </UniformGrid.Resources>
+                <RadioButton Content="지출"     ToolTip="물건/서비스에 돈을 씀 (카드 사용 포함)" IsChecked="{Binding Type, Converter={StaticResource Eq}, ConverterParameter=지출}"/>
+                <RadioButton Content="수입"     IsChecked="{Binding Type, Converter={StaticResource Eq}, ConverterParameter=수입}"/>
+                <RadioButton Content="이체"     ToolTip="내 계좌 → 내 계좌 (저축, 생활비 옮기기)" IsChecked="{Binding Type, Converter={StaticResource Eq}, ConverterParameter=이체}"/>
+                <RadioButton Content="카드대금" ToolTip="신용카드 결제일에 통장에서 빠져나간 돈" IsChecked="{Binding Type, Converter={StaticResource Eq}, ConverterParameter=카드대금}"/>
+            </UniformGrid>
+        </Border>
+
+        <!-- 금액 -->
+        <TextBlock Text="금액" Style="{StaticResource FieldLabel}"/>
+        <TextBox x:Name="AmountBox" Style="{StaticResource InputBox}" FontSize="20" FontWeight="SemiBold" MinHeight="44"
+                 Text="{Binding AmountText, UpdateSourceTrigger=PropertyChanged}" HorizontalContentAlignment="Right"/>
+        <DockPanel Margin="0,6,0,0">
+            <TextBlock DockPanel.Dock="Right" Text="{Binding AmountPreview}" Style="{StaticResource SubText}" VerticalAlignment="Center"/>
+            <StackPanel Orientation="Horizontal">
+                <Button Style="{StaticResource SmallButton}" Content="+1천"  Command="{Binding AddAmountCommand}" CommandParameter="1000"   Margin="0,0,4,0"/>
+                <Button Style="{StaticResource SmallButton}" Content="+1만"  Command="{Binding AddAmountCommand}" CommandParameter="10000"  Margin="0,0,4,0"/>
+                <Button Style="{StaticResource SmallButton}" Content="+5만"  Command="{Binding AddAmountCommand}" CommandParameter="50000"  Margin="0,0,4,0"/>
+                <Button Style="{StaticResource SmallButton}" Content="+10만" Command="{Binding AddAmountCommand}" CommandParameter="100000" Margin="0,0,4,0"/>
+                <Button Style="{StaticResource SmallButton}" Content="지우기" Command="{Binding AddAmountCommand}" CommandParameter="C"/>
+            </StackPanel>
+        </DockPanel>
+
+        <!-- 날짜 / 사용자 -->
+        <Grid Margin="0,4,0,0">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock Text="날짜" Style="{StaticResource FieldLabel}"/>
+                <DatePicker SelectedDate="{Binding Date}"/>
+                <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                    <Button Style="{StaticResource LinkButton}" Content="오늘" Command="{Binding SetDateCommand}" CommandParameter="오늘"/>
+                    <Button Style="{StaticResource LinkButton}" Content="어제" Command="{Binding SetDateCommand}" CommandParameter="어제"/>
+                    <Button Style="{StaticResource LinkButton}" Content="그제" Command="{Binding SetDateCommand}" CommandParameter="그제"/>
+                </StackPanel>
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+                <TextBlock Text="누구?" Style="{StaticResource FieldLabel}"/>
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton Style="{StaticResource OwnerRadio}" Content="남편" IsChecked="{Binding Owner, Converter={StaticResource Eq}, ConverterParameter=남편}"/>
+                    <RadioButton Style="{StaticResource OwnerRadio}" Content="아내" IsChecked="{Binding Owner, Converter={StaticResource Eq}, ConverterParameter=아내}"/>
+                    <RadioButton Style="{StaticResource OwnerRadio}" Content="공동" IsChecked="{Binding Owner, Converter={StaticResource Eq}, ConverterParameter=공동}"/>
+                </StackPanel>
+            </StackPanel>
+        </Grid>
+
+        <!-- 카드대금 -->
+        <Border Visibility="{Binding IsCardPayment, Converter={StaticResource BoolVis}}" Background="#F4F0FD" CornerRadius="10" Padding="14,4,14,12" Margin="0,12,0,0">
+            <StackPanel>
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="청구서 전체 보기 ›" Command="{Binding ShowStatementCommand}" VerticalAlignment="Bottom" Margin="0,0,0,4"/>
+                    <TextBlock Text="어떤 신용카드 대금인가요?" Style="{StaticResource FieldLabel}"/>
+                </DockPanel>
+                <ComboBox ItemsSource="{Binding AllCreditCards}" ItemTemplate="{StaticResource OptionTemplate}" SelectedValuePath="Id" SelectedValue="{Binding ToCardId}"/>
+                <TextBlock Text="등록된 신용카드가 없어요. [설정 › 카드]에서 추가하세요." Foreground="{StaticResource WarningBrush}" FontSize="12" Margin="0,4,0,0"
+                           Visibility="{Binding NoCreditCards, Converter={StaticResource BoolVis}}"/>
+                <DockPanel Margin="0,8,0,0" Visibility="{Binding BillHint, Converter={StaticResource Vis}}">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource SmallButton}" Content="이 금액 넣기" Command="{Binding UseBillAmountCommand}" VerticalAlignment="Top"/>
+                    <TextBlock Text="{Binding BillHint}" TextWrapping="Wrap" FontSize="12" Foreground="#5B3FB8" Margin="0,0,8,0"/>
+                </DockPanel>
+                <ToggleButton IsChecked="{Binding ShowBillEntries}" Margin="0,10,0,6" Cursor="Hand" HorizontalAlignment="Stretch"
+                              Visibility="{Binding BillEntries, Converter={StaticResource Vis}}">
+                    <ToggleButton.Template>
+                        <ControlTemplate TargetType="ToggleButton">
+                            <Border x:Name="bd" Background="White" BorderBrush="#D9CFF5" BorderThickness="1" CornerRadius="8" Padding="12,8">
+                                <DockPanel>
+                                    <TextBlock x:Name="arrow" DockPanel.Dock="Right" Text="&#xE70D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Foreground="#5B3FB8" VerticalAlignment="Center"/>
+                                    <TextBlock Text="&#xE8FD;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Foreground="#5B3FB8" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <TextBlock Text="{Binding BillEntriesSummary}" FontSize="12.5" FontWeight="SemiBold" Foreground="#5B3FB8" VerticalAlignment="Center"/>
+                                </DockPanel>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="#FBF9FF"/></Trigger>
+                                <Trigger Property="IsChecked" Value="True"><Setter TargetName="arrow" Property="Text" Value="&#xE70E;"/></Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </ToggleButton.Template>
+                </ToggleButton>
+                <Border Background="White" CornerRadius="8" Padding="4" Visibility="{Binding ShowBillEntriesList, Converter={StaticResource BoolVis}}">
+                    <ScrollViewer MaxHeight="190" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding BillEntries}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="6,3">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="72"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding ShortDate}" FontSize="11" Foreground="{StaticResource SubTextBrush}" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="1" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextBrush}">
+                                            <Run Text="{Binding Description, Mode=OneWay}"/> <Run Text="{Binding Category, Mode=OneWay}" Foreground="{StaticResource SubTextBrush}" FontSize="11"/>
+                                        </TextBlock>
+                                        <TextBlock Grid.Column="2" Text="{Binding Amount, StringFormat={}{0:N0}원}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Border>
+            </StackPanel>
+        </Border>
+
+        <!-- 내용 / 분류 -->
+        <Grid Visibility="{Binding ShowDescription, Converter={StaticResource BoolVis}}">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock Text="내용 (예: 이마트 장보기)" Style="{StaticResource FieldLabel}"/>
+                <ComboBox IsEditable="True" ItemsSource="{Binding RecentDescriptions}" StaysOpenOnEdit="True"
+                          Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}"/>
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+                <TextBlock Text="분류" Style="{StaticResource FieldLabel}"/>
+                <ComboBox ItemsSource="{Binding Categories}" IsEditable="True"
+                          Text="{Binding Category, UpdateSourceTrigger=PropertyChanged}"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- 지출: 결제수단 -->
+        <StackPanel Visibility="{Binding IsExpense, Converter={StaticResource BoolVis}}">
+            <TextBlock Text="결제 수단" Style="{StaticResource FieldLabel}"/>
+            <WrapPanel>
+                <RadioButton Style="{StaticResource SegRadio}" Margin="0,0,6,6" Content="신용카드" IsChecked="{Binding Method, Converter={StaticResource Eq}, ConverterParameter=신용카드}"/>
+                <RadioButton Style="{StaticResource SegRadio}" Margin="0,0,6,6" Content="체크카드" IsChecked="{Binding Method, Converter={StaticResource Eq}, ConverterParameter=체크카드}"/>
+                <RadioButton Style="{StaticResource SegRadio}" Margin="0,0,6,6" Content="계좌이체" IsChecked="{Binding Method, Converter={StaticResource Eq}, ConverterParameter=계좌이체}"/>
+                <RadioButton Style="{StaticResource SegRadio}" Margin="0,0,6,6" Content="자동이체" IsChecked="{Binding Method, Converter={StaticResource Eq}, ConverterParameter=자동이체}"/>
+                <RadioButton Style="{StaticResource SegRadio}" Margin="0,0,6,6" Content="현금"     IsChecked="{Binding Method, Converter={StaticResource Eq}, ConverterParameter=현금}"/>
+                <RadioButton Style="{StaticResource SegRadio}" Margin="0,0,6,6" Content="간편결제" IsChecked="{Binding Method, Converter={StaticResource Eq}, ConverterParameter=간편결제}"/>
+                <RadioButton Style="{StaticResource SegRadio}" Margin="0,0,6,6" Content="기타"     IsChecked="{Binding Method, Converter={StaticResource Eq}, ConverterParameter=기타}"/>
+            </WrapPanel>
+        </StackPanel>
+
+        <Grid Visibility="{Binding ShowCard, Converter={StaticResource BoolVis}}">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="140"/></Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock Text="어떤 카드?" Style="{StaticResource FieldLabel}"/>
+                <ComboBox ItemsSource="{Binding Cards}" ItemTemplate="{StaticResource OptionTemplate}" SelectedValuePath="Id" SelectedValue="{Binding CardId}"/>
+                <TextBlock Text="등록된 카드가 없어요. [설정 › 카드]에서 추가하세요." Foreground="{StaticResource WarningBrush}" FontSize="12" Margin="0,4,0,0"
+                           Visibility="{Binding NoCards, Converter={StaticResource BoolVis}}"/>
+            </StackPanel>
+            <StackPanel Grid.Column="2" Visibility="{Binding ShowInstallment, Converter={StaticResource BoolVis}}">
+                <TextBlock Text="할부" Style="{StaticResource FieldLabel}"/>
+                <ComboBox ItemsSource="{Binding InstallmentList}" SelectedItem="{Binding Installment}">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock>
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Text" Value="{Binding StringFormat='{}{0}개월'}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding}" Value="0"><Setter Property="Text" Value="일시불"/></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+            </StackPanel>
+        </Grid>
+
+        <Border Visibility="{Binding ShowPayNow, Converter={StaticResource BoolVis}}" Background="#F4F0FD" CornerRadius="8" Padding="12,8" Margin="0,10,0,0">
+            <CheckBox IsChecked="{Binding PayImmediately}">
+                <StackPanel>
+                    <TextBlock Text="즉시결제 (카드값을 바로 갚음)" FontWeight="SemiBold" Foreground="#5B3FB8"/>
+                    <TextBlock Text="체크하면 같은 날 결제 계좌에서 바로 빠져나간 것으로 처리해요. 결제일 청구액에서는 빠집니다." FontSize="11" Foreground="{StaticResource SubTextBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                </StackPanel>
+            </CheckBox>
+        </Border>
+
+        <!-- 계좌 -->
+        <StackPanel Visibility="{Binding ShowAccount, Converter={StaticResource BoolVis}}">
+            <TextBlock Text="{Binding AccountLabel}" Style="{StaticResource FieldLabel}"/>
+            <ComboBox ItemsSource="{Binding Accounts}" ItemTemplate="{StaticResource OptionTemplate}" SelectedValuePath="Id" SelectedValue="{Binding AccountId}"/>
+        </StackPanel>
+
+        <!-- 이체: 받는 계좌 -->
+        <StackPanel Visibility="{Binding IsTransfer, Converter={StaticResource BoolVis}}">
+            <TextBlock Text="받는 계좌" Style="{StaticResource FieldLabel}"/>
+            <ComboBox ItemsSource="{Binding Accounts}" ItemTemplate="{StaticResource OptionTemplate}" SelectedValuePath="Id" SelectedValue="{Binding ToAccountId}"/>
+        </StackPanel>
+
+        <!-- 설명 -->
+        <Border Background="{StaticResource PrimaryLightBrush}" CornerRadius="8" Padding="10,7" Margin="0,10,0,0"
+                Visibility="{Binding MethodHint, Converter={StaticResource Vis}}">
+            <TextBlock Text="{Binding MethodHint}" TextWrapping="Wrap" FontSize="12" Foreground="#2C4DB8"/>
+        </Border>
+
+        <TextBlock Text="메모 (선택)" Style="{StaticResource FieldLabel}"/>
+        <TextBox Style="{StaticResource InputBox}" Text="{Binding Memo}"/>
+
+        <TextBlock Text="{Binding Error}" Margin="0,12,0,0" FontSize="13" TextWrapping="Wrap" Foreground="{StaticResource ErrorBrush}"
+                   Visibility="{Binding Error, Converter={StaticResource Vis}}"/>
+
+        <DockPanel Margin="0,18,0,0" LastChildFill="False">
+            <Button DockPanel.Dock="Left" Style="{StaticResource DangerButton}" Content="삭제" Command="{Binding DeleteCommand}"
+                    Visibility="{Binding IsEdit, Converter={StaticResource BoolVis}}"/>
+            <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="저장 (Enter)" Command="{Binding SaveCommand}" IsDefault="True" Margin="8,0,0,0" Padding="22,9"/>
+            <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="저장 후 계속 입력" Command="{Binding SaveAndNewCommand}" Margin="8,0,0,0"
+                    Visibility="{Binding IsEdit, Converter={StaticResource Vis}, ConverterParameter=!}"/>
+            <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="취소" Command="{Binding CancelCommand}"/>
+        </DockPanel>
+    </StackPanel>
+</UserControl>

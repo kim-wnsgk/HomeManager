@@ -1,0 +1,121 @@
+<UserControl x:Class="HomeManager.Transaction.Views.RecurringEditorView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel>
+        <TextBlock Text="{Binding Title}" Style="{StaticResource SectionTitle}" Margin="0,0,0,10"/>
+
+        <StackPanel Orientation="Horizontal">
+            <RadioButton Style="{StaticResource SegRadio}" Content="고정지출" Padding="16,7" IsChecked="{Binding Type, Converter={StaticResource Eq}, ConverterParameter=지출}"/>
+            <RadioButton Style="{StaticResource SegRadio}" Content="고정수입" Padding="16,7" IsChecked="{Binding Type, Converter={StaticResource Eq}, ConverterParameter=수입}"/>
+            <RadioButton Style="{StaticResource SegRadio}" Content="정기이체 (적금 등)" Padding="16,7" IsChecked="{Binding Type, Converter={StaticResource Eq}, ConverterParameter=이체}"/>
+        </StackPanel>
+
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock Text="이름 (예: 관리비, 넷플릭스, 월급)" Style="{StaticResource FieldLabel}"/>
+                <TextBox Style="{StaticResource InputBox}" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"/>
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+                <TextBlock Text="금액" Style="{StaticResource FieldLabel}"/>
+                <TextBox Style="{StaticResource InputBox}" Text="{Binding AmountText, UpdateSourceTrigger=PropertyChanged}" HorizontalContentAlignment="Right"/>
+            </StackPanel>
+        </Grid>
+
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock Text="누구?" Style="{StaticResource FieldLabel}"/>
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton Style="{StaticResource OwnerRadio}" Content="남편" IsChecked="{Binding Owner, Converter={StaticResource Eq}, ConverterParameter=남편}"/>
+                    <RadioButton Style="{StaticResource OwnerRadio}" Content="아내" IsChecked="{Binding Owner, Converter={StaticResource Eq}, ConverterParameter=아내}"/>
+                    <RadioButton Style="{StaticResource OwnerRadio}" Content="공동" IsChecked="{Binding Owner, Converter={StaticResource Eq}, ConverterParameter=공동}"/>
+                </StackPanel>
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+                <TextBlock Text="분류" Style="{StaticResource FieldLabel}"/>
+                <ComboBox ItemsSource="{Binding Categories}" IsEditable="True" Text="{Binding Category, UpdateSourceTrigger=PropertyChanged}"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- 주기 -->
+        <Border Background="{StaticResource PrimaryLightBrush}" CornerRadius="8" Padding="14,4,14,12" Margin="0,12,0,0">
+            <StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="110"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="주기" Style="{StaticResource FieldLabel}"/>
+                        <ComboBox ItemsSource="{Binding CycleList}" SelectedItem="{Binding Cycle}"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="간격" Style="{StaticResource FieldLabel}"/>
+                        <ComboBox ItemsSource="{Binding IntervalList}" SelectedItem="{Binding Interval}" ItemStringFormat="{}{0}번에 한 번"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="4">
+                        <TextBlock Text="첫 날짜 (이 날짜 기준 반복)" Style="{StaticResource FieldLabel}"/>
+                        <DatePicker SelectedDate="{Binding StartDate}"/>
+                    </StackPanel>
+                </Grid>
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="끝나는 날 (선택: 할부/약정 등)" Style="{StaticResource FieldLabel}"/>
+                        <DatePicker SelectedDate="{Binding EndDate}"/>
+                    </StackPanel>
+                </Grid>
+                <TextBlock Text="{Binding Preview}" Margin="0,10,0,0" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource PrimaryBrush}" TextWrapping="Wrap"/>
+            </StackPanel>
+        </Border>
+
+        <!-- 결제 -->
+        <StackPanel Visibility="{Binding IsExpense, Converter={StaticResource BoolVis}}">
+            <TextBlock Text="결제 수단" Style="{StaticResource FieldLabel}"/>
+            <WrapPanel>
+                <RadioButton Style="{StaticResource SegRadio}" Margin="0,0,6,6" Content="자동이체" IsChecked="{Binding Method, Converter={StaticResource Eq}, ConverterParameter=자동이체}"/>
+                <RadioButton Style="{StaticResource SegRadio}" Margin="0,0,6,6" Content="신용카드" IsChecked="{Binding Method, Converter={StaticResource Eq}, ConverterParameter=신용카드}"/>
+                <RadioButton Style="{StaticResource SegRadio}" Margin="0,0,6,6" Content="체크카드" IsChecked="{Binding Method, Converter={StaticResource Eq}, ConverterParameter=체크카드}"/>
+                <RadioButton Style="{StaticResource SegRadio}" Margin="0,0,6,6" Content="계좌이체" IsChecked="{Binding Method, Converter={StaticResource Eq}, ConverterParameter=계좌이체}"/>
+                <RadioButton Style="{StaticResource SegRadio}" Margin="0,0,6,6" Content="현금" IsChecked="{Binding Method, Converter={StaticResource Eq}, ConverterParameter=현금}"/>
+            </WrapPanel>
+        </StackPanel>
+        <StackPanel Visibility="{Binding ShowCard, Converter={StaticResource BoolVis}}">
+            <TextBlock Text="카드" Style="{StaticResource FieldLabel}"/>
+            <ComboBox ItemsSource="{Binding Cards}" ItemTemplate="{StaticResource OptionTemplate}" SelectedValuePath="Id" SelectedValue="{Binding CardId}"/>
+        </StackPanel>
+        <StackPanel Visibility="{Binding ShowAccount, Converter={StaticResource BoolVis}}">
+            <TextBlock Text="{Binding AccountLabel}" Style="{StaticResource FieldLabel}"/>
+            <ComboBox ItemsSource="{Binding Accounts}" ItemTemplate="{StaticResource OptionTemplate}" SelectedValuePath="Id" SelectedValue="{Binding AccountId}"/>
+        </StackPanel>
+        <StackPanel Visibility="{Binding IsTransfer, Converter={StaticResource BoolVis}}">
+            <TextBlock Text="받는 계좌 (예: 적금 통장)" Style="{StaticResource FieldLabel}"/>
+            <ComboBox ItemsSource="{Binding Accounts}" ItemTemplate="{StaticResource OptionTemplate}" SelectedValuePath="Id" SelectedValue="{Binding ToAccountId}"/>
+        </StackPanel>
+
+        <TextBlock Text="메모" Style="{StaticResource FieldLabel}"/>
+        <TextBox Style="{StaticResource InputBox}" Text="{Binding Memo}"/>
+
+        <StackPanel Margin="0,12,0,0">
+            <CheckBox IsChecked="{Binding AutoRecord}"><TextBlock TextWrapping="Wrap" Text="날짜가 되면 가계부에 자동으로 기록 (끄면 예정에만 보이고 직접 [기록] 버튼을 누름)"/></CheckBox>
+            <CheckBox Content="첫 날짜부터 오늘까지 지난 회차도 모두 기록하기" IsChecked="{Binding Backfill}" Margin="0,6,0,0"
+                      Visibility="{Binding ShowBackfill, Converter={StaticResource BoolVis}}"/>
+            <CheckBox Content="사용 중 (끄면 일시 중지)" IsChecked="{Binding IsActive}" Margin="0,6,0,0"/>
+        </StackPanel>
+
+        <Border Visibility="{Binding IsEdit, Converter={StaticResource BoolVis}}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,10,0,0">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Style="{StaticResource SmallButton}" Content="미리 처리한 회차 되돌리기" Command="{Binding ResyncCommand}"
+                        ToolTip="앞으로의 회차를 잘못 기록/건너뛰기 했을 때: 내역이 없는 회차를 다시 예정으로 돌려요 (지난 회차는 그대로)"/>
+                <TextBlock Text="{Binding ProcessedText}" Style="{StaticResource SubText}" VerticalAlignment="Center"/>
+            </DockPanel>
+        </Border>
+
+        <TextBlock Text="{Binding Error}" Margin="0,12,0,0" Foreground="{StaticResource ErrorBrush}" Visibility="{Binding Error, Converter={StaticResource Vis}}"/>
+
+        <DockPanel Margin="0,18,0,0" LastChildFill="False">
+            <Button DockPanel.Dock="Left" Style="{StaticResource DangerButton}" Content="삭제" Command="{Binding DeleteCommand}"
+                    Visibility="{Binding IsEdit, Converter={StaticResource BoolVis}}"/>
+            <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="저장" Command="{Binding SaveCommand}" IsDefault="True" Margin="8,0,0,0" Padding="22,9"/>
+            <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="취소" Command="{Binding CancelCommand}"/>
+        </DockPanel>
+    </StackPanel>
+</UserControl>

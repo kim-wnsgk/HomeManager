@@ -1,0 +1,29 @@
+<UserControl x:Class="HomeManager.Core.Controls.ToastBar"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,18">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="B2V"/>
+    </UserControl.Resources>
+    <UserControl.Style>
+        <Style TargetType="UserControl">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Toast}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                <DataTrigger Binding="{Binding Toast}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Style>
+    <Border Background="#1F2937" CornerRadius="12" Padding="16,10,10,10">
+        <Border.Effect><DropShadowEffect BlurRadius="18" ShadowDepth="3" Opacity="0.25"/></Border.Effect>
+        <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{Binding Toast}" Foreground="White" FontSize="13" VerticalAlignment="Center" MaxWidth="520" TextTrimming="CharacterEllipsis"/>
+            <Button Content="되돌리기" Command="{Binding UndoToastCommand}" Margin="14,0,0,0" Cursor="Hand" Foreground="#9DB7FF" FontWeight="SemiBold"
+                    Visibility="{Binding ToastCanUndo, Converter={StaticResource B2V}}">
+                <Button.Template><ControlTemplate TargetType="Button"><Border Background="#2B3A52" CornerRadius="8" Padding="10,4"><ContentPresenter/></Border></ControlTemplate></Button.Template>
+            </Button>
+            <Button Content="✕" Command="{Binding CloseToastCommand}" Margin="6,0,0,0" Cursor="Hand" Foreground="#9CA3AF">
+                <Button.Template><ControlTemplate TargetType="Button"><Border Background="Transparent" Padding="6,2"><ContentPresenter/></Border></ControlTemplate></Button.Template>
+            </Button>
+        </StackPanel>
+    </Border>
+</UserControl>
