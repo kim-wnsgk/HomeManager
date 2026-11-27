@@ -332,13 +332,7 @@ namespace HomeManager.Transaction.ViewModels
 
     public static class Money
     {
-        public static decimal? Parse(string? s)
-        {
-            if (string.IsNullOrWhiteSpace(s)) return null;
-            var t = s.Replace(",", "").Replace("원", "").Replace(" ", "").Trim();
-            if (t.EndsWith("만") && decimal.TryParse(t[..^1], NumberStyles.Any, CultureInfo.InvariantCulture, out var man)) return man * 10000m;
-            return decimal.TryParse(t, NumberStyles.Any, CultureInfo.InvariantCulture, out var v) ? v : null;
-        }
+        public static decimal? Parse(string? s) => HomeManager.Transaction.Services.MoneyText.Parse(s);
         public static string Format(decimal v) => v == 0 ? "" : v.ToString("N0");
     }
 

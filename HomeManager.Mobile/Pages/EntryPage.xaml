@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:HomeManager.Mobile.ViewModels"
+             x:Class="HomeManager.Mobile.Pages.EntryPage"
+             Shell.NavBarIsVisible="True"
+             Shell.TabBarIsVisible="False">
+    <Grid RowDefinitions="*,Auto">
+        <ScrollView>
+            <VerticalStackLayout Padding="16,8,16,16">
+                <!-- 종류 -->
+                <FlexLayout Wrap="Wrap" BindableLayout.ItemsSource="{Binding TypeChips}">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate>
+                            <Button Style="{StaticResource Chip}" Text="{Binding Text}" BackgroundColor="{Binding Bg}" TextColor="{Binding Fg}" BorderColor="{Binding Border}"
+                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:EntryEditorVM}}, Path=SetTypeCommand}" CommandParameter="{Binding Value}" />
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </FlexLayout>
+
+                <!-- 금액 -->
+                <Label Text="금액" Style="{StaticResource Field}" />
+                <Border BackgroundColor="White" Stroke="{StaticResource Line}" StrokeShape="RoundRectangle 12" Padding="12,0">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Entry Text="{Binding AmountText}" Keyboard="Numeric" FontSize="24" FontAttributes="Bold" Placeholder="0" HorizontalTextAlignment="End" />
+                        <Label Grid.Column="1" Text="원" FontSize="18" VerticalOptions="Center" Margin="6,0,0,0" TextColor="{StaticResource Sub}" />
+                    </Grid>
+                </Border>
+                <Label Text="{Binding AmountPreview}" Style="{StaticResource SubText}" HorizontalOptions="End" Margin="0,2,0,0" />
+                <FlexLayout Wrap="Wrap" Margin="0,4,0,0">
+                    <Button Style="{StaticResource Chip}" Text="+1천" Command="{Binding AddAmountCommand}" CommandParameter="1000" />
+                    <Button Style="{StaticResource Chip}" Text="+1만" Command="{Binding AddAmountCommand}" CommandParameter="10000" />
+                    <Button Style="{StaticResource Chip}" Text="+5만" Command="{Binding AddAmountCommand}" CommandParameter="50000" />
+                    <Button Style="{StaticResource Chip}" Text="+10만" Command="{Binding AddAmountCommand}" CommandParameter="100000" />
+                    <Button Style="{StaticResource Chip}" Text="지우기" Command="{Binding AddAmountCommand}" CommandParameter="C" />
+                    <Button Style="{StaticResource Chip}" Text="청구액 넣기" Command="{Binding UseBillAmountCommand}" IsVisible="{Binding IsCardPayment}" />
+                </FlexLayout>
+
+                <!-- 날짜 -->
+                <Label Text="날짜" Style="{StaticResource Field}" />
+                <Grid ColumnDefinitions="*,Auto">
+                    <Border BackgroundColor="White" Stroke="{StaticResource Line}" StrokeShape="RoundRectangle 12" Padding="10,0">
+                        <DatePicker Date="{Binding Date}" Format="yyyy.MM.dd (ddd)" FontSize="15" />
+                    </Border>
+                    <HorizontalStackLayout Grid.Column="1" Margin="8,0,0,0" VerticalOptions="Center">
+                        <Button Style="{StaticResource Chip}" Text="오늘" Command="{Binding SetDateCommand}" CommandParameter="오늘" Margin="0,0,4,0" />
+                        <Button Style="{StaticResource Chip}" Text="어제" Command="{Binding SetDateCommand}" CommandParameter="어제" Margin="0" />
+                    </HorizontalStackLayout>
+                </Grid>
+
+                <!-- 누가 -->
+                <Label Text="누가" Style="{StaticResource Field}" />
+                <FlexLayout Wrap="Wrap" BindableLayout.ItemsSource="{Binding OwnerChips}">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate>
+                            <Button Style="{StaticResource Chip}" Text="{Binding Text}" BackgroundColor="{Binding Bg}" TextColor="{Binding Fg}" BorderColor="{Binding Border}"
+                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:EntryEditorVM}}, Path=SetOwnerCommand}" CommandParameter="{Binding Value}" />
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </FlexLayout>
+
+                <!-- 내용 -->
+                <VerticalStackLayout IsVisible="{Binding ShowDescription}">
+                    <Label Text="내용" Style="{StaticResource Field}" />
+                    <Border BackgroundColor="White" Stroke="{StaticResource Line}" StrokeShape="RoundRectangle 12" Padding="10,0">
+                        <Entry Text="{Binding Description}" Placeholder="예: 점심, 마트, 월급" FontSize="15" ClearButtonVisibility="WhileEditing" />
+                    </Border>
+                    <FlexLayout Wrap="Wrap" Margin="0,6,0,0" BindableLayout.ItemsSource="{Binding DescriptionHints}">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource Chip}" Text="{Binding Text}" BackgroundColor="#F7F8FA"
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:EntryEditorVM}}, Path=PickDescriptionCommand}" CommandParameter="{Binding Value}" />
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </FlexLayout>
+                </VerticalStackLayout>
+
+                <!-- 분류 -->
+                <Label Text="분류" Style="{StaticResource Field}" />
+                <FlexLayout Wrap="Wrap" BindableLayout.ItemsSource="{Binding CategoryChips}">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate>
+                            <Button Style="{StaticResource Chip}" Text="{Binding Text}" BackgroundColor="{Binding Bg}" TextColor="{Binding Fg}" BorderColor="{Binding Border}"
+                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:EntryEditorVM}}, Path=SetCategoryCommand}" CommandParameter="{Binding Value}" />
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </FlexLayout>
+
+                <!-- 결제수단 (지출) -->
+                <VerticalStackLayout IsVisible="{Binding IsExpense}">
+                    <Label Text="결제 수단" Style="{StaticResource Field}" />
+                    <FlexLayout Wrap="Wrap" BindableLayout.ItemsSource="{Binding MethodChips}">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource Chip}" Text="{Binding Text}" BackgroundColor="{Binding Bg}" TextColor="{Binding Fg}" BorderColor="{Binding Border}"
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:EntryEditorVM}}, Path=SetMethodCommand}" CommandParameter="{Binding Value}" />
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </FlexLayout>
+                </VerticalStackLayout>
+
+                <!-- 카드 -->
+                <VerticalStackLayout IsVisible="{Binding ShowCard}">
+                    <Label Text="어떤 카드" Style="{StaticResource Field}" />
+                    <Border BackgroundColor="White" Stroke="{StaticResource Line}" StrokeShape="RoundRectangle 12" Padding="10,0">
+                        <Picker ItemsSource="{Binding Cards}" ItemDisplayBinding="{Binding Display}" SelectedItem="{Binding Card}" Title="카드 선택" FontSize="15" />
+                    </Border>
+                    <Label Text="등록된 카드가 없어요. PC의 설정 › 카드에서 추가하면 동기화로 들어와요." Style="{StaticResource SubText}" IsVisible="{Binding NoCards}" />
+                    <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowInstallment}" Margin="0,8,0,0">
+                        <Label Text="할부" VerticalOptions="Center" TextColor="{StaticResource Text}" />
+                        <Picker Grid.Column="1" ItemsSource="{Binding InstallmentList}" SelectedItem="{Binding Installment}" WidthRequest="110" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowPayNow}">
+                        <Label Text="즉시결제 (통장에서 바로 갚음)" VerticalOptions="Center" TextColor="{StaticResource Text}" />
+                        <Switch Grid.Column="1" IsToggled="{Binding PayImmediately}" OnColor="{StaticResource Brand}" />
+                    </Grid>
+                </VerticalStackLayout>
+
+                <!-- 카드대금: 어떤 카드 -->
+                <VerticalStackLayout IsVisible="{Binding IsCardPayment}">
+                    <Label Text="대금을 낸 신용카드" Style="{StaticResource Field}" />
+                    <Border BackgroundColor="White" Stroke="{StaticResource Line}" StrokeShape="RoundRectangle 12" Padding="10,0">
+                        <Picker ItemsSource="{Binding CreditCards}" ItemDisplayBinding="{Binding Display}" SelectedItem="{Binding ToCard}" Title="신용카드 선택" FontSize="15" />
+                    </Border>
+                    <Label Text="{Binding BillHint}" FontSize="12.5" TextColor="#C27C00" Margin="0,6,0,0" />
+                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding BillEntries}" Margin="0,4,0,0">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate>
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Padding="0,3">
+                                    <Label Text="{Binding DateText}" FontSize="11.5" TextColor="{StaticResource Sub}" />
+                                    <Label Grid.Column="1" Text="{Binding Title}" FontSize="12.5" TextColor="{StaticResource Text}" LineBreakMode="TailTruncation" />
+                                    <Label Grid.Column="2" Text="{Binding AmountText}" FontSize="12.5" TextColor="{StaticResource Text}" />
+                                </Grid>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+
+                <!-- 계좌 -->
+                <VerticalStackLayout IsVisible="{Binding ShowAccount}">
+                    <Label Text="{Binding AccountLabel}" Style="{StaticResource Field}" />
+                    <Border BackgroundColor="White" Stroke="{StaticResource Line}" StrokeShape="RoundRectangle 12" Padding="10,0">
+                        <Picker ItemsSource="{Binding Accounts}" ItemDisplayBinding="{Binding Display}" SelectedItem="{Binding Account}" Title="계좌 선택" FontSize="15" />
+                    </Border>
+                </VerticalStackLayout>
+                <VerticalStackLayout IsVisible="{Binding IsTransfer}">
+                    <Label Text="받는 계좌" Style="{StaticResource Field}" />
+                    <Border BackgroundColor="White" Stroke="{StaticResource Line}" StrokeShape="RoundRectangle 12" Padding="10,0">
+                        <Picker ItemsSource="{Binding Accounts}" ItemDisplayBinding="{Binding Display}" SelectedItem="{Binding ToAccount}" Title="계좌 선택" FontSize="15" />
+                    </Border>
+                </VerticalStackLayout>
+
+                <Label Text="{Binding MethodHint}" Style="{StaticResource SubText}" Margin="0,8,0,0" IsVisible="{Binding MethodHint, Converter={StaticResource HasValue}}" />
+
+                <!-- 메모 -->
+                <Label Text="메모 (선택)" Style="{StaticResource Field}" />
+                <Border BackgroundColor="White" Stroke="{StaticResource Line}" StrokeShape="RoundRectangle 12" Padding="10,0">
+                    <Editor Text="{Binding Memo}" AutoSize="TextChanges" FontSize="14" Placeholder="메모" MinimumHeightRequest="44" />
+                </Border>
+
+                <Label Text="{Binding Error}" TextColor="#E5484D" FontSize="13" Margin="0,10,0,0" IsVisible="{Binding Error, Converter={StaticResource HasValue}}" />
+                <Button Text="이 내역 지우기" Style="{StaticResource Small}" BackgroundColor="#FDECEC" TextColor="#E5484D" HorizontalOptions="Start" Margin="0,18,0,0"
+                        Command="{Binding DeleteCommand}" IsVisible="{Binding IsEdit}" />
+            </VerticalStackLayout>
+        </ScrollView>
+
+        <!-- 저장 버튼 -->
+        <Grid Grid.Row="1" ColumnDefinitions="*,2*" ColumnSpacing="8" Padding="16,8,16,14" BackgroundColor="White">
+            <Button Text="저장 후 계속" Style="{StaticResource Secondary}" HeightRequest="48" Command="{Binding SaveAndNewCommand}" IsVisible="{Binding IsEdit, Converter={StaticResource Not}}" />
+            <Button Grid.Column="1" Text="저장" Style="{StaticResource Primary}" Command="{Binding SaveCommand}" />
+        </Grid>
+    </Grid>
+</ContentPage>

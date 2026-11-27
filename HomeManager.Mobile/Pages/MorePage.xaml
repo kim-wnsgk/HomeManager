@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:HomeManager.Mobile.ViewModels"
+             x:Class="HomeManager.Mobile.Pages.MorePage">
+    <ContentPage.Resources>
+        <Style x:Key="MenuRow" TargetType="Button">
+            <Setter Property="BackgroundColor" Value="White" />
+            <Setter Property="TextColor" Value="{StaticResource Text}" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="HeightRequest" Value="52" />
+            <Setter Property="CornerRadius" Value="0" />
+            <Setter Property="Padding" Value="18,0" />
+            <Setter Property="LineBreakMode" Value="TailTruncation" />
+        </Style>
+    </ContentPage.Resources>
+    <ScrollView>
+        <VerticalStackLayout Padding="0,0,0,24" Spacing="0">
+            <Label Text="더보기" Style="{StaticResource PageTitle}" />
+
+            <!-- 동기화 -->
+            <Border Style="{StaticResource Card}">
+                <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding OpenSyncCommand}" /></Border.GestureRecognizers>
+                <Grid ColumnDefinitions="*,Auto">
+                    <VerticalStackLayout>
+                        <Label Text="동기화 (PC와 함께 쓰기)" FontSize="15" FontAttributes="Bold" TextColor="{StaticResource Text}" />
+                        <Label Text="{Binding SyncText}" Style="{StaticResource SubText}" />
+                    </VerticalStackLayout>
+                    <Button Grid.Column="1" Text="지금 동기화" Style="{StaticResource Small}" Command="{Binding SyncNowCommand}" VerticalOptions="Center" />
+                </Grid>
+            </Border>
+
+            <!-- 이 폰은 누구 것? -->
+            <Border Style="{StaticResource Card}">
+                <VerticalStackLayout>
+                    <Label Text="이 폰을 쓰는 사람" FontSize="15" FontAttributes="Bold" TextColor="{StaticResource Text}" />
+                    <Label Text="새 내역의 기본 사용자가 돼요." Style="{StaticResource SubText}" Margin="0,0,0,6" />
+                    <HorizontalStackLayout BindableLayout.ItemsSource="{Binding MeChips}">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource Chip}" Text="{Binding Text}" BackgroundColor="{Binding Bg}" TextColor="{Binding Fg}" BorderColor="{Binding Border}"
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:MoreVM}}, Path=SetMeCommand}" CommandParameter="{Binding Value}" />
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </HorizontalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- 되돌리기 -->
+            <Border Style="{StaticResource Card}">
+                <VerticalStackLayout Spacing="6">
+                    <Button Text="{Binding UndoText}" Style="{StaticResource Secondary}" Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo}" />
+                    <Button Text="{Binding RedoText}" Style="{StaticResource Secondary}" Command="{Binding RedoCommand}" IsEnabled="{Binding CanRedo}" />
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- 메뉴 -->
+            <Border Style="{StaticResource Card}" Padding="0">
+                <VerticalStackLayout Spacing="1" BackgroundColor="{StaticResource Line}">
+                    <Button Text="📅  고정·예정 (고정지출, 카드대금)" Style="{StaticResource MenuRow}" Command="{Binding OpenUpcomingCommand}" />
+                    <Button Text="🚗  차계부 (준비 중)" Style="{StaticResource MenuRow}" Command="{Binding SoonCommand}" CommandParameter="차계부" />
+                    <Button Text="📊  통계 (준비 중)" Style="{StaticResource MenuRow}" Command="{Binding SoonCommand}" CommandParameter="통계" />
+                    <Button Text="📝  메모 (준비 중)" Style="{StaticResource MenuRow}" Command="{Binding SoonCommand}" CommandParameter="메모" />
+                    <Button Text="📔  일기 (준비 중)" Style="{StaticResource MenuRow}" Command="{Binding SoonCommand}" CommandParameter="일기" />
+                    <Button Text="🛒  쇼핑 리스트 (준비 중)" Style="{StaticResource MenuRow}" Command="{Binding SoonCommand}" CommandParameter="쇼핑 리스트" />
+                    <Button Text="🗓  일정 (준비 중)" Style="{StaticResource MenuRow}" Command="{Binding SoonCommand}" CommandParameter="일정" />
+                </VerticalStackLayout>
+            </Border>
+            <Label Text="{Binding Version}" Style="{StaticResource SubText}" HorizontalOptions="Center" Margin="0,8,0,4" />
+            <Button Text="업데이트 확인" Style="{StaticResource Small}" HorizontalOptions="Center" Command="{Binding CheckUpdateCommand}" />
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

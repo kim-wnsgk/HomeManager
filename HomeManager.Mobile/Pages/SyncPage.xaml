@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="HomeManager.Mobile.Pages.SyncPage"
+             Shell.NavBarIsVisible="True"
+             Title="동기화">
+    <ScrollView>
+        <VerticalStackLayout Padding="0,10,0,30">
+            <Label Text="PC와 같은 GitHub 비공개 저장소에서 받아와(풀) 합치고 다시 올려요(푸시). 앱을 열 때 받아오고, 앱을 벗어날 때 올려요. 화면을 아래로 당겨도 동기화돼요."
+                   Style="{StaticResource SubText}" Margin="16,0,16,10" />
+
+            <!-- 연결 상태 -->
+            <Border Style="{StaticResource Card}">
+                <VerticalStackLayout>
+                    <Label Text="① 연결" Style="{StaticResource CardTitle}" />
+                    <!-- 연결됨 -->
+                    <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding HasToken}">
+                        <Label VerticalOptions="Center" FontSize="14" TextColor="{StaticResource Text}">
+                            <Label.FormattedText>
+                                <FormattedString>
+                                    <Span Text="✔ 연결됨: " TextColor="#1E9E6A" />
+                                    <Span Text="{Binding Login}" FontAttributes="Bold" />
+                                </FormattedString>
+                            </Label.FormattedText>
+                        </Label>
+                        <Button Grid.Column="1" Text="연결 끊기" Style="{StaticResource Small}" BackgroundColor="#F1F3F6" TextColor="{StaticResource Sub}" Command="{Binding LogoutCommand}" />
+                    </Grid>
+                    <!-- 연결 안 됨 -->
+                    <VerticalStackLayout IsVisible="{Binding HasToken, Converter={StaticResource Not}}" Spacing="6">
+                        <Button Text="GitHub로 로그인" Style="{StaticResource Primary}" Command="{Binding DeviceLoginCommand}" IsVisible="{Binding CanDeviceLogin}" />
+                        <Border BackgroundColor="#F7F8FA" StrokeThickness="0" StrokeShape="RoundRectangle 10" Padding="12" IsVisible="{Binding LoginWaiting}">
+                            <VerticalStackLayout>
+                                <Label Text="브라우저에 넣을 코드 (복사됨)" Style="{StaticResource SubText}" />
+                                <Label Text="{Binding LoginCode}" FontSize="26" FontAttributes="Bold" TextColor="{StaticResource Brand}" FontFamily="monospace" />
+                                <Button Text="취소" Style="{StaticResource Small}" Command="{Binding CancelLoginCommand}" HorizontalOptions="Start" />
+                            </VerticalStackLayout>
+                        </Border>
+                        <Label Text="PC에서 쓰는 것과 같은 방법으로 토큰을 만들어 붙여넣어 주세요. 남편 계정이면 Fine-grained 토큰(HomeManager-data, Contents 읽기·쓰기), 아내 계정이면 Classic 토큰(repo)이에요."
+                               Style="{StaticResource SubText}" />
+                        <HorizontalStackLayout Spacing="6">
+                            <Button Text="Fine-grained 토큰" Style="{StaticResource Small}" Command="{Binding OpenUrlCommand}" CommandParameter="https://github.com/settings/personal-access-tokens/new" />
+                            <Button Text="Classic 토큰" Style="{StaticResource Small}" Command="{Binding OpenUrlCommand}" CommandParameter="https://github.com/settings/tokens/new?scopes=repo&amp;description=HomeManager%20phone" />
+                        </HorizontalStackLayout>
+                        <Border BackgroundColor="White" Stroke="{StaticResource Line}" StrokeShape="RoundRectangle 10" Padding="10,0">
+                            <Entry Placeholder="토큰 붙여넣기 (github_pat_… 또는 ghp_…)" Text="{Binding Token}" IsPassword="True" FontSize="14" />
+                        </Border>
+                        <Button Text="저장하고 연결" Style="{StaticResource Primary}" Command="{Binding ConnectCommand}" />
+                    </VerticalStackLayout>
+                    <Label Text="토큰은 이 폰의 안드로이드 보안 저장소에 암호화돼 보관돼요." Style="{StaticResource SubText}" FontSize="11" Margin="0,8,0,0" />
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- 동기화 -->
+            <Border Style="{StaticResource Card}">
+                <VerticalStackLayout Spacing="8">
+                    <Label Text="② 동기화" Style="{StaticResource CardTitle}" />
+                    <Button Text="지금 동기화 (받기 + 올리기)" Style="{StaticResource Primary}" Command="{Binding SyncNowCommand}" />
+                    <ActivityIndicator IsRunning="{Binding Busy}" IsVisible="{Binding Busy}" Color="{StaticResource Brand}" />
+                    <Border StrokeThickness="0" StrokeShape="RoundRectangle 10" Padding="12,8" BackgroundColor="#E7F6EF" IsVisible="{Binding Status, Converter={StaticResource HasValue}}">
+                        <Label Text="{Binding Status}" FontSize="13" TextColor="{StaticResource Text}" />
+                    </Border>
+                    <Label Text="{Binding Last}" Style="{StaticResource SubText}" />
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Label Text="앱을 열 때 받아오기" VerticalOptions="Center" TextColor="{StaticResource Text}" />
+                        <Switch Grid.Column="1" IsToggled="{Binding AutoStart}" OnColor="{StaticResource Brand}" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Label Text="앱을 벗어날 때 올리기" VerticalOptions="Center" TextColor="{StaticResource Text}" />
+                        <Switch Grid.Column="1" IsToggled="{Binding AutoExit}" OnColor="{StaticResource Brand}" />
+                    </Grid>
+                </VerticalStackLayout>
+            </Border>
+
+            <!-- 고급 -->
+            <Border Style="{StaticResource Card}">
+                <VerticalStackLayout>
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Label Text="고급 (저장소)" FontSize="14" TextColor="{StaticResource Text}" VerticalOptions="Center" />
+                        <Switch Grid.Column="1" IsToggled="{Binding ShowAdvanced}" />
+                    </Grid>
+                    <VerticalStackLayout IsVisible="{Binding ShowAdvanced}">
+                        <Label Text="저장소 주인 (GitHub 아이디)" Style="{StaticResource Field}" />
+                        <Entry Text="{Binding SyncOwner}" />
+                        <Label Text="데이터 저장소 이름 (비공개)" Style="{StaticResource Field}" />
+                        <Entry Text="{Binding SyncRepo}" />
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

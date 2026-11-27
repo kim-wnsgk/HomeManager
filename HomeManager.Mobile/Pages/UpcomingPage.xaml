@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:HomeManager.Mobile.ViewModels"
+             x:Class="HomeManager.Mobile.Pages.UpcomingPage"
+             Shell.NavBarIsVisible="True"
+             Title="고정·예정">
+    <ScrollView>
+        <VerticalStackLayout Padding="0,8,0,24">
+            <Label Text="{Binding Summary}" Style="{StaticResource SubText}" Margin="16,0,16,8" />
+            <Border Style="{StaticResource Card}">
+                <VerticalStackLayout>
+                    <Label Text="앞으로 60일" Style="{StaticResource CardTitle}" />
+                    <Label Text="예정된 항목이 없어요." Style="{StaticResource SubText}" IsVisible="{Binding Items.Count, Converter={StaticResource IsZero}}" />
+                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding Items}">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate>
+                                <Grid ColumnDefinitions="52,*,Auto" Padding="0,8">
+                                    <VerticalStackLayout VerticalOptions="Center">
+                                        <Label Text="{Binding DDay}" FontSize="12" FontAttributes="Bold" TextColor="{Binding DDayColor}" />
+                                        <Label Text="{Binding DateText}" FontSize="10.5" TextColor="{StaticResource Sub}" />
+                                    </VerticalStackLayout>
+                                    <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
+                                        <Label Text="{Binding Name}" FontSize="14" TextColor="{StaticResource Text}" LineBreakMode="TailTruncation" />
+                                        <Label FontSize="11.5" TextColor="{StaticResource Sub}">
+                                            <Label.FormattedText>
+                                                <FormattedString>
+                                                    <Span Text="{Binding Badge}" TextColor="#C27C00" />
+                                                    <Span Text=" · " />
+                                                    <Span Text="{Binding AmountText}" />
+                                                </FormattedString>
+                                            </Label.FormattedText>
+                                        </Label>
+                                    </VerticalStackLayout>
+                                    <HorizontalStackLayout Grid.Column="2" Spacing="4" VerticalOptions="Center">
+                                        <Button Text="건너뛰기" Style="{StaticResource Small}" BackgroundColor="#F1F3F6" TextColor="{StaticResource Sub}" IsVisible="{Binding CanSkip}"
+                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:UpcomingVM}}, Path=SkipCommand}" CommandParameter="{Binding .}" />
+                                        <Button Text="{Binding RecordText}" Style="{StaticResource Small}" IsVisible="{Binding CanRecord}"
+                                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:UpcomingVM}}, Path=RecordCommand}" CommandParameter="{Binding .}" />
+                                    </HorizontalStackLayout>
+                                </Grid>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+            <Border Style="{StaticResource Card}">
+                <VerticalStackLayout>
+                    <Label Text="고정 수입·지출 목록" Style="{StaticResource CardTitle}" />
+                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding Recurrings}">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate>
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Padding="0,7">
+                                    <Border Style="{StaticResource Badge}" BackgroundColor="{Binding OwnerColor}">
+                                        <Label Text="{Binding Owner}" FontSize="11" TextColor="White" />
+                                    </Border>
+                                    <VerticalStackLayout Grid.Column="1">
+                                        <Label Text="{Binding Name}" FontSize="14" TextColor="{StaticResource Text}" />
+                                        <Label Text="{Binding Sub}" FontSize="11.5" TextColor="{StaticResource Sub}" />
+                                    </VerticalStackLayout>
+                                    <Label Grid.Column="2" Text="{Binding AmountText}" FontSize="13.5" FontAttributes="Bold" TextColor="{StaticResource Text}" VerticalOptions="Center" />
+                                </Grid>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </Border>
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

@@ -68,13 +68,7 @@ namespace HomeManager.Transaction.ViewModels
         public bool ShowPayNow => ShowCard && Method == PayMethods.Credit;
         [ObservableProperty] private string _memo = "";
 
-        public List<string> Categories => Type switch
-        {
-            EntryTypes.Income => Data.IncomeCategories,
-            EntryTypes.Transfer => new() { "저축", "생활비 이체", "용돈", "대출상환", "투자", "기타" },
-            EntryTypes.CardPayment => new() { "카드대금", "선결제", "할부 선결제", "기타" },
-            _ => Data.ExpenseCategories
-        };
+        public List<string> Categories => EntryWriter.CategoriesFor(Data, Type);
         public List<Option> Cards => Data.Cards
             .Where(c => !c.IsClosed && c.Kind == Method)
             .OrderByDescending(c => c.Owner == Owner).ThenBy(c => c.Owner)
@@ -148,11 +142,7 @@ namespace HomeManager.Transaction.ViewModels
         {
             get
             {
-                var c = Store.FindCard(ToCardId);
-                if (c == null || !IsCardPayment) return null;
-                var m = new DateTime(Date.Year, Date.Month, 1);
-                return new[] { m.AddMonths(-1), m, m.AddMonths(1) }.Select(x => Store.BillFor(c, x))
-                    .OrderBy(b => Math.Abs((b.PayDate - Date.Date).TotalDays)).First();
+                return IsCardPayment ? EntryWriter.BillNear(Store, ToCardId, Date) : null;
             }
         }
         public List<EntryRow> BillEntries
@@ -285,52 +275,24 @@ namespace HomeManager.Transaction.ViewModels
         [RelayCommand] private void Delete()
         {
             if (_original == null) return;
-            Data.Entries.Remove(_original);
-            if (Store.ImmediatePaymentOf(_original.Id) is { } lp) Data.Entries.Remove(lp);
+            EntryWriter.Delete(Store, _original);
             Store.Save($"삭제: {(_original.Description == "" ? _original.Category : _original.Description)} {_original.Amount:N0}원");
             Close(true);
         }
 
         private bool Apply()
         {
-            var amt = Money.Parse(AmountText);
-            if (amt == null || amt <= 0) { Error = "금액을 입력해 주세요."; return false; }
-            if (IsTransfer)
+            // 저장 규칙은 폰 앱과 같은 EntryWriter (HomeManager.Shared)
+            var input = new EntryInput
             {
-                if (string.IsNullOrEmpty(AccountId)) { Error = "보내는 계좌를 선택해 주세요."; return false; }
-                if (string.IsNullOrEmpty(ToAccountId)) { Error = "받는 계좌를 선택해 주세요."; return false; }
-                if (ToAccountId == AccountId) { Error = "보내는 계좌와 받는 계좌가 같아요."; return false; }
-            }
-            if (IsCardPayment && string.IsNullOrEmpty(ToCardId)) { Error = "대금을 낸 신용카드를 선택해 주세요."; return false; }
-
-            var e = _original ?? new LedgerEntry();
-            e.Type = Type; e.Date = Date.Date; e.Owner = Owner; e.Amount = amt.Value;
-            e.Category = Category ?? ""; e.Memo = Memo?.Trim() ?? "";
-            e.Description = IsCardPayment ? $"{Store.CardName(ToCardId)} 대금" : Description?.Trim() ?? "";
-            e.Method = IsExpense ? Method : ""; e.Installment = ShowInstallment ? Installment : 0;
-            e.CardId = ShowCard ? CardId : "";
-            e.AccountId = AccountId;
-            if (ShowCard)
-            {
-                // 체크카드는 연결 계좌에서 바로 빠져나감, 신용카드는 결제일에 카드대금으로 처리
-                var card = Store.FindCard(CardId);
-                e.AccountId = Method == PayMethods.Check ? card?.LinkedAccountId ?? "" : "";
-            }
-            e.ToAccountId = IsTransfer ? ToAccountId : "";
-            e.ToCardId = IsCardPayment ? ToCardId : "";
-            if (_original == null) e.RecurringId = _recurringId;
-            if (IsCardPayment && string.IsNullOrEmpty(e.ForBill) && CurrentBill is { } cb) e.ForBill = cb.PayDate.ToString("yyyy-MM");
+                Type = Type, Date = Date, Owner = Owner, Amount = Money.Parse(AmountText) ?? 0,
+                Category = Category ?? "", Description = Description ?? "", Memo = Memo ?? "",
+                Method = Method, CardId = CardId, AccountId = AccountId, ToAccountId = ToAccountId, ToCardId = ToCardId,
+                Installment = Installment, PayImmediately = PayImmediately, RecurringId = _recurringId
+            };
+            if (EntryWriter.Validate(input) is { } err) { Error = err; return false; }
             bool isNew = _original == null;
-            if (isNew) Data.Entries.Add(e);
-            BeforeSave?.Invoke(e);
-            // 즉시결제: 이 카드 사용을 같은 날 통장에서 바로 갚음
-            var linkedPay = Store.ImmediatePaymentOf(e.Id);
-            if (ShowPayNow && PayImmediately)
-            {
-                if (linkedPay == null) Store.PayNow(e);
-                else { linkedPay.Amount = e.Amount; linkedPay.Date = e.Date; linkedPay.Owner = e.Owner; linkedPay.ToCardId = e.CardId; }
-            }
-            else if (linkedPay != null) Data.Entries.Remove(linkedPay);
+            var e = EntryWriter.Apply(Store, _original, input, BeforeSave);
             BeforeSave = null; _recurringId = "";   // '저장 후 계속 입력'의 다음 내역에는 적용 안 함
 
             LastOwner = Owner;

@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:HomeManager.Mobile.ViewModels"
+             x:Class="HomeManager.Mobile.Pages.HistoryPage">
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto,*">
+        <Grid ColumnDefinitions="Auto,*,Auto" Padding="8,10,8,0">
+            <Button Text="‹" Style="{StaticResource NavArrow}" Command="{Binding PrevMonthCommand}" />
+            <Label Grid.Column="1" Text="{Binding MonthLabel}" FontSize="20" FontAttributes="Bold" TextColor="{StaticResource Text}" VerticalOptions="Center" HorizontalOptions="Center" />
+            <Button Grid.Column="2" Text="›" Style="{StaticResource NavArrow}" Command="{Binding NextMonthCommand}" />
+        </Grid>
+        <HorizontalStackLayout Grid.Row="1" Padding="12,4,12,0" BindableLayout.ItemsSource="{Binding OwnerChips}">
+            <BindableLayout.ItemTemplate>
+                <DataTemplate>
+                    <Button Style="{StaticResource Chip}" Text="{Binding Text}" BackgroundColor="{Binding Bg}" TextColor="{Binding Fg}" BorderColor="{Binding Border}"
+                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:HistoryVM}}, Path=SetOwnerCommand}" CommandParameter="{Binding Value}" />
+                </DataTemplate>
+            </BindableLayout.ItemTemplate>
+        </HorizontalStackLayout>
+        <ScrollView Grid.Row="2" Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
+            <HorizontalStackLayout Padding="12,0" BindableLayout.ItemsSource="{Binding TypeChips}">
+                <BindableLayout.ItemTemplate>
+                    <DataTemplate>
+                        <Button Style="{StaticResource Chip}" Text="{Binding Text}" BackgroundColor="{Binding Bg}" TextColor="{Binding Fg}" BorderColor="{Binding Border}"
+                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:HistoryVM}}, Path=SetTypeCommand}" CommandParameter="{Binding Value}" />
+                    </DataTemplate>
+                </BindableLayout.ItemTemplate>
+            </HorizontalStackLayout>
+        </ScrollView>
+        <VerticalStackLayout Grid.Row="3" Padding="12,0,12,6">
+            <Border BackgroundColor="White" StrokeShape="RoundRectangle 12" Stroke="{StaticResource Line}" Padding="10,0">
+                <Entry Placeholder="검색 (내용, 분류, 카드, 금액…) — 전체 기간" Text="{Binding Search}" FontSize="14" ClearButtonVisibility="WhileEditing" />
+            </Border>
+            <Label Text="{Binding Summary}" Style="{StaticResource SubText}" Margin="4,6,0,0" />
+        </VerticalStackLayout>
+
+        <CollectionView Grid.Row="4" ItemsSource="{Binding Groups}" IsGrouped="True" SelectionMode="None">
+            <CollectionView.EmptyView>
+                <Label Text="이 달에는 내역이 없어요." Style="{StaticResource SubText}" HorizontalOptions="Center" Margin="0,40" />
+            </CollectionView.EmptyView>
+            <CollectionView.GroupHeaderTemplate>
+                <DataTemplate>
+                    <Grid ColumnDefinitions="*,Auto" Padding="16,12,16,4">
+                        <Label Text="{Binding DateText}" FontSize="13" FontAttributes="Bold" TextColor="{StaticResource Text}" />
+                        <Label Grid.Column="1" Text="{Binding TotalText}" FontSize="12" TextColor="{StaticResource Sub}" />
+                    </Grid>
+                </DataTemplate>
+            </CollectionView.GroupHeaderTemplate>
+            <CollectionView.ItemTemplate>
+                <DataTemplate>
+                    <Border BackgroundColor="White" StrokeThickness="0" StrokeShape="RoundRectangle 12" Margin="12,2" Padding="12,10">
+                        <Border.GestureRecognizers>
+                            <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:HistoryVM}}, Path=EditCommand}" CommandParameter="{Binding .}" />
+                        </Border.GestureRecognizers>
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                            <Border Style="{StaticResource Badge}" BackgroundColor="{Binding OwnerColor}">
+                                <Label Text="{Binding OwnerText}" FontSize="11" TextColor="White" />
+                            </Border>
+                            <VerticalStackLayout Grid.Column="1">
+                                <Label Text="{Binding Title}" FontSize="14" TextColor="{StaticResource Text}" LineBreakMode="TailTruncation" />
+                                <Label Text="{Binding Sub}" FontSize="11.5" TextColor="{StaticResource Sub}" LineBreakMode="TailTruncation" />
+                            </VerticalStackLayout>
+                            <VerticalStackLayout Grid.Column="2" VerticalOptions="Center">
+                                <Label Text="{Binding AmountText}" FontSize="14.5" FontAttributes="Bold" TextColor="{Binding AmountColor}" HorizontalOptions="End" />
+                                <Label Text="{Binding TypeMark}" FontSize="10.5" TextColor="{StaticResource Sub}" HorizontalOptions="End" IsVisible="{Binding HasTypeMark}" />
+                            </VerticalStackLayout>
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </CollectionView.ItemTemplate>
+            <CollectionView.Footer><BoxView HeightRequest="90" Color="Transparent" /></CollectionView.Footer>
+        </CollectionView>
+
+        <Button Grid.Row="4" Text="+" FontSize="30" WidthRequest="60" HeightRequest="60" CornerRadius="30" Padding="0,-4,0,0"
+                BackgroundColor="{StaticResource Brand}" TextColor="White" HorizontalOptions="End" VerticalOptions="End" Margin="0,0,18,18"
+                Command="{Binding AddCommand}" />
+    </Grid>
+</ContentPage>

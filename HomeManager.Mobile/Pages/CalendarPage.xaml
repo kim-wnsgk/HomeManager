@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:vm="clr-namespace:HomeManager.Mobile.ViewModels"
+             x:Class="HomeManager.Mobile.Pages.CalendarPage">
+    <Grid>
+        <ScrollView>
+            <VerticalStackLayout Padding="0,0,0,90">
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto" Padding="8,10,8,0">
+                    <Button Text="‹" Style="{StaticResource NavArrow}" Command="{Binding PrevMonthCommand}" />
+                    <VerticalStackLayout Grid.Column="1" HorizontalOptions="Center">
+                        <Label Text="{Binding MonthLabel}" FontSize="20" FontAttributes="Bold" TextColor="{StaticResource Text}" HorizontalOptions="Center" />
+                        <Label Text="{Binding MonthSummary}" Style="{StaticResource SubText}" HorizontalOptions="Center" />
+                    </VerticalStackLayout>
+                    <Button Grid.Column="2" Text="›" Style="{StaticResource NavArrow}" Command="{Binding NextMonthCommand}" />
+                    <Button Grid.Column="3" Text="오늘" Style="{StaticResource Small}" Command="{Binding TodayCommand}" VerticalOptions="Center" />
+                </Grid>
+                <HorizontalStackLayout Padding="12,6,12,4" BindableLayout.ItemsSource="{Binding OwnerChips}">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate>
+                            <Button Style="{StaticResource Chip}" Text="{Binding Text}" BackgroundColor="{Binding Bg}" TextColor="{Binding Fg}" BorderColor="{Binding Border}"
+                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:CalendarVM}}, Path=SetOwnerCommand}" CommandParameter="{Binding Value}" />
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </HorizontalStackLayout>
+
+                <Border Style="{StaticResource Card}" Padding="6,8">
+                    <VerticalStackLayout>
+                        <Grid ColumnDefinitions="*,*,*,*,*,*,*" Margin="0,0,0,4">
+                            <Label Text="일" HorizontalOptions="Center" FontSize="12" TextColor="#E5484D" />
+                            <Label Grid.Column="1" Text="월" HorizontalOptions="Center" FontSize="12" TextColor="{StaticResource Sub}" />
+                            <Label Grid.Column="2" Text="화" HorizontalOptions="Center" FontSize="12" TextColor="{StaticResource Sub}" />
+                            <Label Grid.Column="3" Text="수" HorizontalOptions="Center" FontSize="12" TextColor="{StaticResource Sub}" />
+                            <Label Grid.Column="4" Text="목" HorizontalOptions="Center" FontSize="12" TextColor="{StaticResource Sub}" />
+                            <Label Grid.Column="5" Text="금" HorizontalOptions="Center" FontSize="12" TextColor="{StaticResource Sub}" />
+                            <Label Grid.Column="6" Text="토" HorizontalOptions="Center" FontSize="12" TextColor="#3D63DD" />
+                        </Grid>
+                        <FlexLayout Wrap="Wrap" BindableLayout.ItemsSource="{Binding Cells}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate>
+                                    <Border FlexLayout.Basis="14.28%" HeightRequest="58" StrokeShape="RoundRectangle 10" StrokeThickness="1.5" Stroke="{Binding TodayRing}"
+                                            BackgroundColor="{Binding Bg}" Opacity="{Binding Opacity}" Padding="0,3">
+                                        <Border.GestureRecognizers>
+                                            <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:CalendarVM}}, Path=PickCommand}" CommandParameter="{Binding .}" />
+                                        </Border.GestureRecognizers>
+                                        <VerticalStackLayout Spacing="0">
+                                            <Label Text="{Binding Day}" FontSize="13" FontAttributes="Bold" TextColor="{Binding DayColor}" HorizontalOptions="Center" />
+                                            <Label Text="{Binding IncomeText}" FontSize="9.5" TextColor="#1E9E6A" HorizontalOptions="Center" />
+                                            <Label Text="{Binding ExpenseText}" FontSize="9.5" TextColor="#E2554F" HorizontalOptions="Center" />
+                                        </VerticalStackLayout>
+                                    </Border>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </FlexLayout>
+                    </VerticalStackLayout>
+                </Border>
+
+                <Border Style="{StaticResource Card}">
+                    <VerticalStackLayout>
+                        <Grid ColumnDefinitions="*,Auto">
+                            <Label Text="{Binding SelectedLabel}" Style="{StaticResource CardTitle}" />
+                            <Label Grid.Column="1" Text="{Binding DayTotal}" Style="{StaticResource SubText}" />
+                        </Grid>
+                        <Label Text="이 날은 내역이 없어요. + 를 눌러 추가하세요." Style="{StaticResource SubText}" IsVisible="{Binding DayEmpty}" />
+                        <VerticalStackLayout BindableLayout.ItemsSource="{Binding DayUpcoming}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid ColumnDefinitions="*,Auto" Padding="0,6">
+                                        <VerticalStackLayout>
+                                            <Label Text="{Binding Name}" FontSize="14" TextColor="{StaticResource Text}" />
+                                            <Label Text="{Binding Badge, StringFormat='예정 · {0}'}" FontSize="11.5" TextColor="#F0A500" />
+                                        </VerticalStackLayout>
+                                        <HorizontalStackLayout Grid.Column="1" Spacing="6">
+                                            <Label Text="{Binding AmountText}" FontSize="13" TextColor="{StaticResource Sub}" VerticalOptions="Center" />
+                                            <Button Text="{Binding RecordText}" Style="{StaticResource Small}" IsVisible="{Binding CanRecord}"
+                                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:CalendarVM}}, Path=RecordCommand}" CommandParameter="{Binding .}" />
+                                        </HorizontalStackLayout>
+                                    </Grid>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                        <VerticalStackLayout BindableLayout.ItemsSource="{Binding DayEntries}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate>
+                                    <ContentView>
+                                        <ContentView.GestureRecognizers>
+                                            <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:CalendarVM}}, Path=EditCommand}" CommandParameter="{Binding .}" />
+                                        </ContentView.GestureRecognizers>
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Padding="0,8">
+                                            <Border Style="{StaticResource Badge}" BackgroundColor="{Binding OwnerColor}">
+                                                <Label Text="{Binding OwnerText}" FontSize="11" TextColor="White" />
+                                            </Border>
+                                            <VerticalStackLayout Grid.Column="1">
+                                                <Label Text="{Binding Title}" FontSize="14" TextColor="{StaticResource Text}" LineBreakMode="TailTruncation" />
+                                                <Label Text="{Binding Sub}" FontSize="11.5" TextColor="{StaticResource Sub}" LineBreakMode="TailTruncation" />
+                                            </VerticalStackLayout>
+                                            <Label Grid.Column="2" Text="{Binding AmountText}" FontSize="14" FontAttributes="Bold" TextColor="{Binding AmountColor}" VerticalOptions="Center" />
+                                        </Grid>
+                                    </ContentView>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </VerticalStackLayout>
+                    </VerticalStackLayout>
+                </Border>
+            </VerticalStackLayout>
+        </ScrollView>
+        <Button Text="+" FontSize="30" WidthRequest="60" HeightRequest="60" CornerRadius="30" Padding="0,-4,0,0"
+                BackgroundColor="{StaticResource Brand}" TextColor="White" HorizontalOptions="End" VerticalOptions="End" Margin="0,0,18,18"
+                Command="{Binding AddCommand}" />
+    </Grid>
+</ContentPage>

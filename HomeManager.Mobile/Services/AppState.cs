@@ -1,0 +1,89 @@
+using HomeManager.Core.Infrastructure.Logging;
+using HomeManager.Core.Sync;
+using HomeManager.Transaction.Models;
+using HomeManager.Transaction.Services;
+
+namespace HomeManager.Mobile.Services;
+
+/// <summary>앱 전체 상태: 보는 사람(전체/남편/아내/공동), 이 폰 주인, 저장 + 되돌리기 알림, 동기화</summary>
+public static class AppState
+{
+	public static LedgerStore Store => LedgerStore.Instance;
+
+	/// <summary>이 폰을 쓰는 사람 (새 내역 기본값)</summary>
+	public static string Me
+	{
+		get => Preferences.Default.Get("me", Owners.Husband);
+		set => Preferences.Default.Set("me", value);
+	}
+
+	/// <summary>화면에 보여줄 사람 필터</summary>
+	public static string Owner
+	{
+		get => Preferences.Default.Get("owner", Owners.All);
+		set { Preferences.Default.Set("owner", value); Changed?.Invoke(); }
+	}
+
+	/// <summary>데이터나 보기 필터가 바뀜 → 화면 새로 그리기</summary>
+	public static event Action? Changed;
+	public static void RaiseChanged() => MainThread.BeginInvokeOnMainThread(() => Changed?.Invoke());
+
+	static AppState()
+	{
+		Store.Changed += (_, _) => RaiseChanged();
+	}
+
+	/// <summary>가계부 저장 + "되돌리기" 알림</summary>
+	public static void Save(string label)
+	{
+		Store.Save(label);
+		if (Store.LastError != null) { Toast.Show(Store.LastError); return; }
+		Toast.Show($"✔ {label}", "되돌리기", () =>
+		{
+			var l = Store.Undo();
+			if (l != null) Toast.Show($"되돌렸어요: {l}");
+		});
+	}
+
+	public static Color OwnerColor(string owner) => Color.FromArgb(owner switch
+	{
+		Owners.Husband => "#3D63DD",
+		Owners.Wife => "#DB5C8A",
+		Owners.Joint => "#8B6BD9",
+		_ => "#475569"
+	});
+
+	// ── 동기화 ──
+	public static bool Syncing { get; private set; }
+	public static event Action? SyncStateChanged;
+
+	/// <summary>동기화 (받기 + 합치기 + 올리기). quiet면 성공 알림 생략</summary>
+	public static async Task<SyncResult?> SyncAsync(bool quiet)
+	{
+		var s = SyncSettings.Load();
+		if (!s.IsConfigured) { if (!quiet) Toast.Show("더보기 › 동기화에서 먼저 연결해 주세요."); return null; }
+		if (Syncing) return null;
+		if (Connectivity.Current.NetworkAccess != NetworkAccess.Internet) { if (!quiet) Toast.Show("인터넷에 연결돼 있지 않아요."); return null; }
+		Syncing = true; SyncStateChanged?.Invoke();
+		try
+		{
+			var r = await SyncCenter.RunAsync();
+			Store.ReloadIfChanged();
+			RaiseChanged();
+			if (!r.Ok) Toast.Show($"동기화: {r.Message}");
+			else if (!quiet) Toast.Show($"동기화 · {r.Message}");
+			return r;
+		}
+		catch (Exception ex) { AppLog.Error("동기화 실패", ex); if (!quiet) Toast.Show($"동기화 실패: {ex.Message}"); return null; }
+		finally { Syncing = false; SyncStateChanged?.Invoke(); }
+	}
+
+	/// <summary>앱 켤 때/다시 열 때 자동 동기화 (마지막 동기화 후 1분 넘었을 때만)</summary>
+	public static async Task AutoSyncAsync()
+	{
+		var s = SyncSettings.Load();
+		if (!s.IsConfigured || !s.AutoOnStart) return;
+		if (s.LastSync is { } t && DateTime.Now - t < TimeSpan.FromMinutes(1)) return;
+		await SyncAsync(quiet: true);
+	}
+}
