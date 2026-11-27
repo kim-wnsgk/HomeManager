@@ -16,7 +16,77 @@ namespace HomeManager.Transaction.ViewModels
     {
         public SettingsViewModel(LedgerViewModel root) : base(root) { }
 
-        public string[] Sections { get; } = { "계좌", "카드", "분류", "예산", "데이터", "로그" };
+        public string[] Sections { get; } = { "계좌", "카드", "분류", "예산", "동기화", "데이터", "로그" };
+
+        // ── 동기화 (GitHub 비공개 저장소) ──
+        [ObservableProperty] private string _syncOwner = "";
+        [ObservableProperty] private string _syncRepo = "";
+        [ObservableProperty] private string _syncBranch = "main";
+        [ObservableProperty] private bool _syncAutoStart = true;
+        [ObservableProperty] private bool _syncAutoExit = true;
+        [ObservableProperty] private string _syncStatus = "";
+        [ObservableProperty] private bool _syncStatusOk;
+        [ObservableProperty] private string _syncLast = "";
+        [ObservableProperty] private bool _syncBusy;
+        [ObservableProperty] private bool _hasToken;
+        /// <summary>새로 입력한 토큰 (화면의 비밀번호 칸에서 넣어줌, 저장 후 비움)</summary>
+        public string TokenInput { get; set; } = "";
+        public event Action? ClearTokenBox;
+
+        private void LoadSync()
+        {
+            var s = HomeManager.Core.Sync.SyncSettings.Load();
+            SyncOwner = s.Owner; SyncRepo = s.Repo; SyncBranch = s.Branch; SyncAutoStart = s.AutoOnStart; SyncAutoExit = s.AutoOnExit;
+            HasToken = s.TokenProtected != "";
+            SyncLast = s.LastSync is { } t ? $"마지막 동기화: {t:yyyy.MM.dd HH:mm} · {s.LastResult}" : "아직 동기화한 적 없어요";
+        }
+
+        private HomeManager.Core.Sync.SyncSettings SaveSyncSettings()
+        {
+            var s = HomeManager.Core.Sync.SyncSettings.Load();
+            s.Owner = SyncOwner.Trim(); s.Repo = SyncRepo.Trim(); s.Branch = string.IsNullOrWhiteSpace(SyncBranch) ? "main" : SyncBranch.Trim();
+            s.AutoOnStart = SyncAutoStart; s.AutoOnExit = SyncAutoExit;
+            if (!string.IsNullOrWhiteSpace(TokenInput)) { s.SetToken(TokenInput); TokenInput = ""; ClearTokenBox?.Invoke(); }
+            s.Save();
+            HasToken = s.TokenProtected != "";
+            return s;
+        }
+
+        [RelayCommand]
+        private async Task SaveAndTestSync()
+        {
+            var s = SaveSyncSettings();
+            if (!s.IsConfigured) { SyncStatus = "계정 이름, 저장소 이름, 토큰을 모두 넣어주세요."; SyncStatusOk = false; return; }
+            SyncBusy = true; SyncStatus = "연결 확인 중...";
+            var (ok, msg) = await HomeManager.Core.Sync.GitHubSync.TestAsync(s);
+            SyncBusy = false; SyncStatus = msg; SyncStatusOk = ok;
+            AppLog.Info($"동기화 설정 저장: {s.Owner}/{s.Repo} → {msg}");
+        }
+
+        [RelayCommand]
+        private async Task SyncNow()
+        {
+            SaveSyncSettings();
+            SyncBusy = true; SyncStatus = "동기화 중...";
+            var r = await HomeManager.Core.Sync.SyncCenter.RunAsync();
+            SyncBusy = false; SyncStatus = r.Message; SyncStatusOk = r.Ok;
+            LoadSync();
+        }
+
+        [RelayCommand]
+        private void ForgetToken()
+        {
+            var s = HomeManager.Core.Sync.SyncSettings.Load();
+            s.TokenProtected = ""; s.Save(); HasToken = false;
+            SyncStatus = "이 PC에서 토큰을 지웠어요."; SyncStatusOk = true;
+        }
+
+        [RelayCommand]
+        private void OpenUrl(string? url)
+        {
+            if (string.IsNullOrEmpty(url)) return;
+            try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
+        }
 
         // ── 로그 보기 ──
         [ObservableProperty] private List<string> _logDays = new();
@@ -30,7 +100,7 @@ namespace HomeManager.Transaction.ViewModels
         partial void OnLogSearchChanged(string value) => LoadLog();
         partial void OnLogErrorsOnlyChanged(bool value) => LoadLog();
         partial void OnLogHideScreensChanged(bool value) => LoadLog();
-        partial void OnSectionChanged(string value) { if (value == "로그") RefreshLog(); }
+        partial void OnSectionChanged(string value) { if (value == "로그") RefreshLog(); if (value == "동기화") LoadSync(); }
 
         [RelayCommand] private void RefreshLog()
         {

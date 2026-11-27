@@ -551,6 +551,13 @@ namespace HomeManager.Transaction.Services
         public static bool OwnerMatch(string owner, string filter) =>
             filter == Owners.All || string.IsNullOrEmpty(filter) || owner == filter;
 
+        /// <summary>이 계좌(증권 계좌 등)에 연결된 보유 주식 평가금액 (원화)</summary>
+        public decimal StockValueOf(AccountInfo a) =>
+            Math.Round(Data.Stocks.Where(s => s.AccountId == a.Id).Sum(s => StockQuoteService.ValueKrw(s, Data.UsdKrw)), 0);
+
+        /// <summary>계좌에 연결 안 된 주식인지 (연결된 계좌가 없거나 지워졌으면 true)</summary>
+        public bool IsUnlinkedStock(StockHolding s) => string.IsNullOrEmpty(s.AccountId) || FindAccount(s.AccountId) == null;
+
         public decimal AccountBalance(AccountInfo a, DateTime? asOf = null)
         {
             var until = asOf ?? DateTime.MaxValue;

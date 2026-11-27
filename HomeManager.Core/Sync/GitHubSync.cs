@@ -1,0 +1,269 @@
+using HomeManager.Core.Infrastructure.Logging;
+using HomeManager.Core.Services;
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Unicode;
+
+namespace HomeManager.Core.Sync
+{
+    /// <summary>이 PC의 동기화 설정 (동기화되지 않음, 토큰은 Windows 계정으로 암호화)</summary>
+    public class SyncSettings
+    {
+        public string Owner { get; set; } = "";
+        public string Repo { get; set; } = "";
+        public string Branch { get; set; } = "main";
+        public string Folder { get; set; } = "data";
+        public string TokenProtected { get; set; } = "";
+        public bool AutoOnStart { get; set; } = true;
+        public bool AutoOnExit { get; set; } = true;
+        public DateTime? LastSync { get; set; }
+        public string LastResult { get; set; } = "";
+
+        private static string FilePath => Path.Combine(DataService.DataDir, "sync_settings.json");
+        public bool IsConfigured => Owner != "" && Repo != "" && TokenProtected != "";
+
+        public static SyncSettings Load()
+        {
+            try { if (File.Exists(FilePath)) return JsonSerializer.Deserialize<SyncSettings>(File.ReadAllText(FilePath)) ?? new(); }
+            catch (Exception ex) { AppLog.Warn($"동기화 설정 읽기 실패: {ex.Message}"); }
+            return new();
+        }
+
+        public void Save()
+        {
+            Directory.CreateDirectory(DataService.DataDir);
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        }
+
+        public void SetToken(string token) =>
+            TokenProtected = string.IsNullOrWhiteSpace(token) ? "" :
+                Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(token.Trim()), null, DataProtectionScope.CurrentUser));
+
+        public string GetToken()
+        {
+            try { return TokenProtected == "" ? "" : Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(TokenProtected), null, DataProtectionScope.CurrentUser)); }
+            catch { return ""; }
+        }
+    }
+
+    public class SyncResult
+    {
+        public bool Ok { get; set; }
+        public string Message { get; set; } = "";
+        public int FromRemote { get; set; }
+        public int FromLocal { get; set; }
+        public int Conflicts { get; set; }
+    }
+
+    /// <summary>GitHub 비공개 저장소를 통한 동기화 (git 설치 불필요, GitHub API 사용)</summary>
+    public static class GitHubSync
+    {
+        /// <summary>동기화하는 파일 (모두 같은 저장 폴더)</summary>
+        public static readonly string[] Files = { "ledger.json", "memos.json", "diary.json", "shopping.json", "schedule.json" };
+
+        private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(30) };
+        private static readonly SemaphoreSlim Gate = new(1, 1);
+        private static readonly JsonSerializerOptions Pretty = new()
+        {
+            WriteIndented = true,
+            Encoder = JavaScriptEncoder.Create(UnicodeRanges.All)
+        };
+
+        public static bool IsRunning => Gate.CurrentCount == 0;
+
+        private static string BaseDir => Path.Combine(DataService.DataDir, "sync_base");
+
+        private static HttpRequestMessage Req(HttpMethod m, string url, string token, string accept = "application/vnd.github+json")
+        {
+            var r = new HttpRequestMessage(m, url);
+            r.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            r.Headers.Accept.ParseAdd(accept);
+            r.Headers.UserAgent.ParseAdd("HomeManager-Sync");
+            r.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
+            return r;
+        }
+
+        /// <summary>연결 확인: 저장소가 있고, 비공개이고, 쓰기 권한이 있는지</summary>
+        public static async Task<(bool ok, string message)> TestAsync(SyncSettings s)
+        {
+            var token = s.GetToken();
+            if (token == "") return (false, "토큰을 넣어주세요.");
+            try
+            {
+                using var res = await Http.SendAsync(Req(HttpMethod.Get, $"https://api.github.com/repos/{s.Owner}/{s.Repo}", token));
+                var body = await res.Content.ReadAsStringAsync();
+                if (res.StatusCode == HttpStatusCode.Unauthorized) return (false, "토큰이 올바르지 않거나 만료됐어요.");
+                if (res.StatusCode == HttpStatusCode.NotFound) return (false, "저장소를 찾을 수 없어요. 계정 이름/저장소 이름과 토큰 권한(이 저장소 선택)을 확인해 주세요.");
+                if (!res.IsSuccessStatusCode) return (false, $"GitHub 오류 {(int)res.StatusCode}");
+                var j = JsonNode.Parse(body)!;
+                if (j["private"]?.GetValue<bool>() != true)
+                    return (false, "⚠ 이 저장소는 공개(Public) 저장소예요. 가계부 데이터가 누구에게나 보이게 되니 동기화하지 않아요. 비공개(Private) 저장소를 만들어 주세요.");
+                var push = j["permissions"]?["push"]?.GetValue<bool>() ?? true;
+                if (!push) return (false, "이 토큰에는 쓰기 권한이 없어요. 토큰 권한에서 Contents를 Read and write로 해주세요.");
+                return (true, $"연결됨: {s.Owner}/{s.Repo} (비공개)");
+            }
+            catch (Exception ex) { return (false, $"연결 실패: {ex.Message}"); }
+        }
+
+        private static async Task<(string? text, string? sha)> GetAsync(SyncSettings s, string token, string path)
+        {
+            var url = $"https://api.github.com/repos/{s.Owner}/{s.Repo}/contents/{path}?ref={Uri.EscapeDataString(s.Branch)}";
+            using var res = await Http.SendAsync(Req(HttpMethod.Get, url, token));
+            if (res.StatusCode == HttpStatusCode.NotFound) return (null, null);
+            res.EnsureSuccessStatusCode();
+            var j = JsonNode.Parse(await res.Content.ReadAsStringAsync())!;
+            var sha = j["sha"]?.GetValue<string>();
+            var enc = j["encoding"]?.GetValue<string>() ?? "";
+            var content = j["content"]?.GetValue<string>() ?? "";
+            if (enc == "base64" && content.Length > 0)
+                return (Encoding.UTF8.GetString(Convert.FromBase64String(content.Replace("\n", ""))), sha);
+            // 1MB 넘는 파일은 원본으로 다시 받기
+            using var raw = await Http.SendAsync(Req(HttpMethod.Get, url, token, "application/vnd.github.raw+json"));
+            raw.EnsureSuccessStatusCode();
+            return (await raw.Content.ReadAsStringAsync(), sha);
+        }
+
+        /// <summary>올리기. 다른 PC가 먼저 올렸으면(sha 불일치) false</summary>
+        private static async Task<bool> PutAsync(SyncSettings s, string token, string path, string text, string? sha, string message)
+        {
+            async Task<HttpResponseMessage> Send(bool withBranch)
+            {
+                var body = new JsonObject
+                {
+                    ["message"] = message,
+                    ["content"] = Convert.ToBase64String(Encoding.UTF8.GetBytes(text)),
+                };
+                if (sha != null) body["sha"] = sha;
+                if (withBranch) body["branch"] = s.Branch;
+                var req = Req(HttpMethod.Put, $"https://api.github.com/repos/{s.Owner}/{s.Repo}/contents/{path}", token);
+                req.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
+                return await Http.SendAsync(req);
+            }
+            using var res = await Send(true);
+            if (res.IsSuccessStatusCode) return true;
+            if (res.StatusCode is HttpStatusCode.Conflict) return false;
+            var err = await res.Content.ReadAsStringAsync();
+            if (res.StatusCode == HttpStatusCode.UnprocessableEntity && err.Contains("sha", StringComparison.OrdinalIgnoreCase)) return false;
+            // 빈 저장소(브랜치 없음)이면 기본 브랜치로 만들기
+            if (sha == null && (res.StatusCode == HttpStatusCode.NotFound || res.StatusCode == HttpStatusCode.UnprocessableEntity))
+            {
+                using var res2 = await Send(false);
+                if (res2.IsSuccessStatusCode) return true;
+                err = await res2.Content.ReadAsStringAsync();
+            }
+            throw new Exception($"올리기 실패 {(int)res.StatusCode}: {err[..Math.Min(200, err.Length)]}");
+        }
+
+        private static JsonNode? Parse(string? text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return null;
+            try { return JsonNode.Parse(text); } catch { return null; }
+        }
+
+        /// <summary>
+        /// 전체 동기화: 파일마다 GitHub에서 받기 → 마지막 동기화 상태 기준으로 합치기 → 올리기 → 내 PC에 쓰기.
+        /// 다른 PC와 동시에 올리면 자동으로 다시 시도합니다.
+        /// </summary>
+        public static async Task<SyncResult> SyncAsync(SyncSettings s)
+        {
+            if (!await Gate.WaitAsync(0)) return new SyncResult { Ok = false, Message = "이미 동기화 중이에요." };
+            var result = new SyncResult();
+            try
+            {
+                var token = s.GetToken();
+                if (!s.IsConfigured || token == "") return new SyncResult { Message = "동기화 설정이 필요해요 (가계부 › 설정 › 동기화)." };
+                var test = await TestAsync(s);
+                if (!test.ok) return new SyncResult { Message = test.message };
+
+                Directory.CreateDirectory(BaseDir);
+                var folder = LifeStore<object>.Folder;
+                var device = Environment.MachineName;
+
+                foreach (var file in Files)
+                {
+                    var localPath = Path.Combine(folder, file);
+                    var basePath = Path.Combine(BaseDir, file);
+                    var remotePath = (s.Folder.Trim('/') == "" ? "" : s.Folder.Trim('/') + "/") + file;
+
+                    for (int attempt = 0; attempt < 4; attempt++)
+                    {
+                        var localText = File.Exists(localPath) ? await File.ReadAllTextAsync(localPath) : null;
+                        var baseText = File.Exists(basePath) ? await File.ReadAllTextAsync(basePath) : null;
+                        var (remoteText, sha) = await GetAsync(s, token, remotePath);
+
+                        var l = Parse(localText); var b = Parse(baseText); var r = Parse(remoteText);
+                        if (l == null && r == null) break;
+
+                        var rep = new JsonMerge.Report();
+                        JsonNode? merged = l == null ? r?.DeepClone() : r == null ? l.DeepClone() : JsonMerge.Merge(b, l, r, rep);
+                        if (l == null) rep.RemoteApplied++;
+                        if (r == null) rep.LocalApplied++;
+                        var mergedText = merged!.ToJsonString(Pretty);
+
+                        // 1) GitHub에 올리기 (바뀐 게 있을 때만)
+                        if (r == null || !JsonNode.DeepEquals(merged, r))
+                        {
+                            var ok = await PutAsync(s, token, remotePath, mergedText, sha, $"{device}: {file} 동기화 ({DateTime.Now:yyyy-MM-dd HH:mm})");
+                            if (!ok) { AppLog.Info($"동기화 충돌, 다시 시도: {file}"); continue; }   // 다른 PC가 먼저 올림
+                        }
+
+                        // 2) 내 PC에 쓰기 (그 사이 내가 또 고쳤으면 그것까지 합침)
+                        var nowText = File.Exists(localPath) ? await File.ReadAllTextAsync(localPath) : null;
+                        if (nowText != localText && Parse(nowText) is { } now)
+                        {
+                            var rep2 = new JsonMerge.Report();
+                            merged = JsonMerge.Merge(l, now, merged, rep2);
+                            mergedText = merged!.ToJsonString(Pretty);
+                        }
+                        if (l == null || !JsonNode.DeepEquals(merged, l) || nowText != localText)
+                        {
+                            if (File.Exists(localPath))
+                            {
+                                Directory.CreateDirectory(Path.Combine(folder, "backup"));
+                                File.Copy(localPath, Path.Combine(folder, "backup", $"{Path.GetFileNameWithoutExtension(file)}_동기화전_{DateTime.Now:yyyyMMdd_HHmmss}.json"), true);
+                            }
+                            var tmp = localPath + ".tmp";
+                            await File.WriteAllTextAsync(tmp, mergedText);
+                            File.Move(tmp, localPath, true);
+                        }
+                        await File.WriteAllTextAsync(basePath, mergedText);
+
+                        result.FromRemote += rep.RemoteApplied; result.FromLocal += rep.LocalApplied; result.Conflicts += rep.Conflicts;
+                        AppLog.Info($"동기화 {file}: 받음 {rep.RemoteApplied} · 올림 {rep.LocalApplied} · 충돌 {rep.Conflicts}");
+                        break;
+                    }
+                }
+                CleanupBackups(folder);
+                result.Ok = true;
+                result.Message = result.FromRemote + result.FromLocal == 0 ? "이미 최신이에요"
+                    : $"받은 변경 {result.FromRemote}건 · 올린 변경 {result.FromLocal}건" + (result.Conflicts > 0 ? $" · 양쪽에서 고친 {result.Conflicts}건은 이 PC 기준" : "");
+                s.LastSync = DateTime.Now; s.LastResult = result.Message; s.Save();
+                AppLog.Info($"동기화 완료: {result.Message}");
+                return result;
+            }
+            catch (HttpRequestException ex) { AppLog.Error("동기화 실패 (인터넷)", ex); return new SyncResult { Message = $"인터넷 연결을 확인해 주세요. ({ex.Message})" }; }
+            catch (TaskCanceledException) { return new SyncResult { Message = "GitHub 응답이 없어요. 잠시 후 다시 시도해 주세요." }; }
+            catch (Exception ex) { AppLog.Error("동기화 실패", ex); return new SyncResult { Message = $"동기화 실패: {ex.Message}" }; }
+            finally { Gate.Release(); }
+        }
+
+        /// <summary>동기화 전 백업은 최근 30개만 유지</summary>
+        private static void CleanupBackups(string folder)
+        {
+            try
+            {
+                var dir = Path.Combine(folder, "backup");
+                if (!Directory.Exists(dir)) return;
+                foreach (var f in Directory.GetFiles(dir, "*_동기화전_*.json").OrderByDescending(File.GetLastWriteTime).Skip(30)) File.Delete(f);
+            }
+            catch { }
+        }
+    }
+}

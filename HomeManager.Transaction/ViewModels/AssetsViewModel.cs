@@ -63,10 +63,12 @@ namespace HomeManager.Transaction.ViewModels
             StockProfitText = StockCost > 0 ? $"{(StockProfit >= 0 ? "+" : "")}{StockProfit:N0}원 ({StockProfit / StockCost * 100:+0.00;-0.00}%)" : "";
             var latest = Data.Stocks.Where(s => s.PriceTime.HasValue).Select(s => s.PriceTime!.Value).DefaultIfEmpty().Max();
             QuoteTimeText = Data.Stocks.Count == 0 ? "" : latest == default ? "시세를 아직 못 받았어요" : $"{Root.LastQuoteRefresh:HH:mm} 기준 시세" + (Data.Stocks.Any(s => s.Currency == "USD") && fx > 0 ? $" · 환율 {fx:N1}원/$" : "");
-            Total        += StockTotal;
-            HusbandTotal += Stocks.Where(r => r.Holding.Owner == Owners.Husband).Sum(r => r.ValueKrw);
-            WifeTotal    += Stocks.Where(r => r.Holding.Owner == Owners.Wife).Sum(r => r.ValueKrw);
-            JointTotal   += Stocks.Where(r => r.Holding.Owner == Owners.Joint).Sum(r => r.ValueKrw);
+            // 계좌에 연결된 주식은 이미 그 계좌 잔액에 들어 있으니, 연결 안 된 주식만 더함
+            var unlinked = Stocks.Where(r => Store.IsUnlinkedStock(r.Holding)).ToList();
+            Total        += unlinked.Sum(r => r.ValueKrw);
+            HusbandTotal += unlinked.Where(r => r.Holding.Owner == Owners.Husband).Sum(r => r.ValueKrw);
+            WifeTotal    += unlinked.Where(r => r.Holding.Owner == Owners.Wife).Sum(r => r.ValueKrw);
+            JointTotal   += unlinked.Where(r => r.Holding.Owner == Owners.Joint).Sum(r => r.ValueKrw);
 
             Groups = accounts.GroupBy(a => a.Account.Kind)
                              .OrderBy(g => Array.IndexOf(AccountKinds.List, g.Key))
@@ -109,15 +111,23 @@ namespace HomeManager.Transaction.ViewModels
         public decimal Balance { get; }
         public decimal InterestBefore { get; }
         public decimal InterestAfter { get; }
+        /// <summary>현금(예수금) 잔액</summary>
+        public decimal Cash { get; }
+        /// <summary>이 계좌에 연결된 보유 주식 평가금액</summary>
+        public decimal StockValue { get; }
         public AccountRow(AccountInfo a, LedgerStore store)
         {
             Account = a;
-            Balance = store.AccountBalance(a);
+            Cash = store.AccountBalance(a);
+            StockValue = store.StockValueOf(a);
+            Balance = Cash + StockValue;
             (InterestBefore, InterestAfter) = store.ExpectedInterest(a);
         }
         public string Title => string.IsNullOrWhiteSpace(Account.Name) ? Account.Bank : $"{Account.Bank} · {Account.Name}";
         public string NumberText => string.IsNullOrWhiteSpace(Account.Number) ? "" : Account.Number;
         public string BalanceText => $"{Balance:N0}원";
+        public bool HasStocks => StockValue != 0;
+        public string BreakdownText => HasStocks ? $"예수금 {Cash:N0} · 주식 {StockValue:N0}" : "";
         public bool HasMaturity => Account.MaturityDate.HasValue;
         public string RateText => Account.InterestRate > 0 ? $"연 {Account.InterestRate:0.###}%" : "";
         public string PeriodText => Account.MaturityDate.HasValue

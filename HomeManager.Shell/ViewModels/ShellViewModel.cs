@@ -45,8 +45,65 @@ namespace HomeManager.Shell.ViewModels
             Application.Current.Resources[ActiveMenu == menu ? "NavButtonActive" : "NavButton"] as Style
             ?? new Style();
 
+        // ── 동기화 ──
+        [ObservableProperty] private string _syncText = "";
+        [ObservableProperty] private bool _syncBusy;
+        [ObservableProperty] private bool _syncConfigured;
+
+        private void UpdateSyncText()
+        {
+            var s = HomeManager.Core.Sync.SyncSettings.Load();
+            SyncConfigured = s.IsConfigured;
+            SyncText = !s.IsConfigured ? "설정 필요" : s.LastSync is { } t ? $"마지막 {Ago(t)}" : "아직 안 함";
+        }
+        private static string Ago(DateTime t)
+        {
+            var d = DateTime.Now - t;
+            return d.TotalMinutes < 1 ? "방금" : d.TotalHours < 1 ? $"{(int)d.TotalMinutes}분 전" : d.TotalDays < 1 ? $"{(int)d.TotalHours}시간 전" : t.ToString("M/d HH:mm");
+        }
+
+        [RelayCommand]
+        private async Task Sync()
+        {
+            if (!HomeManager.Core.Sync.SyncSettings.Load().IsConfigured)
+            {
+                NavigateTransaction();
+                Ledger.Tab = "Settings"; Ledger.Settings.Section = "동기화";
+                return;
+            }
+            await HomeManager.Core.Sync.SyncCenter.RunAsync();
+        }
+
+        /// <summary>앱 시작 때 자동 동기화</summary>
+        public async Task AutoSyncOnStartAsync()
+        {
+            var s = HomeManager.Core.Sync.SyncSettings.Load();
+            if (s.IsConfigured && s.AutoOnStart) await HomeManager.Core.Sync.SyncCenter.RunAsync();
+        }
+
         public ShellViewModel()
         {
+            HomeManager.Core.Sync.SyncCenter.BeforeSync += () =>
+            {
+                _memo?.FlushPending();
+                _diary?.Husband.Flush(); _diary?.Wife.Flush();
+            };
+            HomeManager.Core.Sync.SyncCenter.Started += () => { SyncBusy = true; SyncText = "동기화 중..."; };
+            HomeManager.Core.Sync.SyncCenter.Completed += r =>
+            {
+                SyncBusy = false;
+                // 받아온 내용을 화면에 반영
+                HomeManager.Transaction.Services.LedgerStore.Instance.ReloadIfChanged();
+                if (CurrentView is HomeManager.Core.Helpers.ModuleViewModelBase m) m.OnShown();
+                UpdateSyncText();
+                if (!r.Ok) AlarmMgr.Set(AlarmLevel.Warning, $"동기화: {r.Message}");
+                else StatusText = $"동기화 · {r.Message}";
+            };
+            UpdateSyncText();
+            var syncClock = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+            syncClock.Tick += (_, _) => { if (!SyncBusy) UpdateSyncText(); };
+            syncClock.Start();
+
             StateMachine.StateChanged += OnStateChanged;
             AlarmMgr.AlarmOccurred   += (_, _) => RefreshAlarm();
             AlarmMgr.AlarmCleared    += (_, _) => RefreshAlarm();

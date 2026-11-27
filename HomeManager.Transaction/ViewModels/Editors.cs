@@ -25,7 +25,7 @@ namespace HomeManager.Transaction.ViewModels
         public bool HasOwner => Owner != "";
         public bool HasSub => Sub != "";
         public static Option Of(AccountInfo a) =>
-            new(a.Id, a.Display, a.Owner, $"{a.Kind} · {LedgerStore.Instance.AccountBalance(a):N0}원");
+            new(a.Id, a.Display, a.Owner, $"{a.Kind} · {LedgerStore.Instance.AccountBalance(a) + LedgerStore.Instance.StockValueOf(a):N0}원");
         public static Option Of(CardInfo c) =>
             new(c.Id, c.Display, c.Owner, c.Kind == PayMethods.Credit ? $"신용 · {c.PaymentDay}일 결제" : "체크");
         public static Option Of(VehicleInfo v) => new(v.Id, v.Name, v.Owner, v.Plate);

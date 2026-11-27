@@ -88,8 +88,50 @@
                 </Border>
 
                 <!-- 하단 상태 -->
-                <Border DockPanel.Dock="Bottom" Padding="20,12,16,16">
-                    <TextBlock Foreground="#6E7F99" FontSize="11" Text="{Binding StatusText, StringFormat='● {0}'}"/>
+                <Border DockPanel.Dock="Bottom" Padding="12,8,12,14">
+                    <StackPanel>
+                        <!-- 동기화 버튼 -->
+                        <Button Command="{Binding SyncCommand}" Cursor="Hand" ToolTip="GitHub 비공개 저장소로 두 PC 데이터 합치기" Margin="0,0,0,10">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="bd" Background="#26FFFFFF" CornerRadius="10" Padding="12,9">
+                                        <ContentPresenter/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="#3DFFFFFF"/></Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE895;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Foreground="#9DB7FF" VerticalAlignment="Center"
+                                           RenderTransformOrigin="0.5,0.5">
+                                    <TextBlock.RenderTransform><RotateTransform x:Name="SyncSpin" Angle="0"/></TextBlock.RenderTransform>
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding SyncBusy}" Value="True">
+                                                    <DataTrigger.EnterActions>
+                                                        <BeginStoryboard x:Name="SpinSb">
+                                                            <Storyboard RepeatBehavior="Forever">
+                                                                <DoubleAnimation Storyboard.TargetProperty="(TextBlock.RenderTransform).(RotateTransform.Angle)" From="0" To="360" Duration="0:0:1"/>
+                                                            </Storyboard>
+                                                        </BeginStoryboard>
+                                                    </DataTrigger.EnterActions>
+                                                    <DataTrigger.ExitActions><StopStoryboard BeginStoryboardName="SpinSb"/></DataTrigger.ExitActions>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <StackPanel Margin="10,0,0,0">
+                                    <TextBlock Text="동기화" Foreground="White" FontSize="13" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{Binding SyncText}" Foreground="#8A9BB4" FontSize="10.5"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Button>
+                        <TextBlock Foreground="#6E7F99" FontSize="11" Margin="8,0,0,0" TextTrimming="CharacterEllipsis"
+                                   Text="{Binding StatusText, StringFormat='● {0}'}" ToolTip="{Binding StatusText}"/>
+                    </StackPanel>
                 </Border>
 
                 <!-- 메뉴 -->

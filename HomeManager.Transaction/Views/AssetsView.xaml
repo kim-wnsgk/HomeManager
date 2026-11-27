@@ -45,90 +45,6 @@
                 </Border>
             </UniformGrid>
 
-            <!-- 주식 (변동자산) -->
-            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
-                <StackPanel>
-                    <DockPanel Margin="0,0,0,6">
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                            <Button Style="{StaticResource SecondaryButton}" Command="{Binding RefreshQuotesCommand}" Margin="0,0,8,0" ToolTip="지금 시세 다시 받기 (1분마다 자동)">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="&#xE72C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                                    <TextBlock Text="시세 새로고침"/>
-                                </StackPanel>
-                            </Button>
-                            <Button Style="{StaticResource PrimaryButton}" Content="＋ 주식 추가" Command="{Binding AddStockCommand}"/>
-                        </StackPanel>
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Border Width="30" Height="30" CornerRadius="9" Background="#FDECEC" Margin="0,0,10,0">
-                                <TextBlock Text="&#xE9D2;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Foreground="#E5484D" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
-                            <TextBlock Text="주식 (변동자산)" FontSize="15" FontWeight="Bold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center"/>
-                            <TextBlock Text="{Binding QuoteTimeText}" Style="{StaticResource SubText}" VerticalAlignment="Center" Margin="12,0,0,0"/>
-                        </StackPanel>
-                    </DockPanel>
-
-                    <StackPanel Orientation="Horizontal" Margin="0,4,0,10" Visibility="{Binding Stocks, Converter={StaticResource Vis}}">
-                        <StackPanel Margin="0,0,40,0">
-                            <TextBlock Text="평가금액" Style="{StaticResource TileLabel}"/>
-                            <TextBlock Text="{Binding StockTotal, StringFormat={}{0:N0}원}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource TextBrush}"/>
-                        </StackPanel>
-                        <StackPanel Margin="0,0,40,0" Visibility="{Binding StockCost, Converter={StaticResource Vis}}">
-                            <TextBlock Text="매수금액" Style="{StaticResource TileLabel}"/>
-                            <TextBlock Text="{Binding StockCost, StringFormat={}{0:N0}원}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource SubTextBrush}"/>
-                        </StackPanel>
-                        <StackPanel Visibility="{Binding StockProfitText, Converter={StaticResource Vis}}">
-                            <TextBlock Text="평가손익" Style="{StaticResource TileLabel}"/>
-                            <TextBlock Text="{Binding StockProfitText}" FontSize="22" FontWeight="Bold">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="Foreground" Value="#3D63DD"/>
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding StockProfitUp}" Value="True"><Setter Property="Foreground" Value="#E5484D"/></DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                        </StackPanel>
-                    </StackPanel>
-
-                    <TextBlock Style="{StaticResource EmptyText}"
-                               Text="갖고 있는 주식을 [＋ 주식 추가]로 넣으면 (종목 + 수량) 실시간 시세로 평가금액과 손익을 보여주고 총 자산에도 반영해요. 국내·미국 주식 모두 돼요."
-                               Visibility="{Binding Stocks, Converter={StaticResource Vis}, ConverterParameter=!}"/>
-                    <ItemsControl ItemsSource="{Binding Stocks}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Style="{StaticResource RowButton}" ToolTip="눌러서 수량·평단 수정"
-                                        Command="{Binding DataContext.EditStockCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="150"/><ColumnDefinition Width="170"/>
-                                        </Grid.ColumnDefinitions>
-                                        <ContentPresenter Content="{Binding Holding.Owner}" ContentTemplate="{StaticResource OwnerBadge}" VerticalAlignment="Center" Margin="0,0,10,0"/>
-                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/>
-                                            <TextBlock Text="{Binding Sub}" FontSize="11" Foreground="{StaticResource SubTextBrush}" TextTrimming="CharacterEllipsis"/>
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0">
-                                            <TextBlock Text="{Binding PriceText}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Right" Foreground="{StaticResource TextBrush}"/>
-                                            <TextBlock HorizontalAlignment="Right" FontSize="11.5">
-                                                <Run Text="{Binding ChangeText, Mode=OneWay}" Foreground="{Binding ChangeColor, Mode=OneWay}" FontWeight="SemiBold"/>
-                                                <Run Text="{Binding StatusText, Mode=OneWay}" Foreground="{StaticResource SubTextBrush}"/>
-                                            </TextBlock>
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="3" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding ValueText}" FontSize="14.5" FontWeight="Bold" HorizontalAlignment="Right" Foreground="{StaticResource TextBrush}"/>
-                                            <TextBlock Text="{Binding ProfitText}" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Right" Foreground="{Binding ProfitColor}"/>
-                                        </StackPanel>
-                                    </Grid>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <TextBlock Style="{StaticResource SubText}" FontSize="11" Margin="8,6,0,0" TextWrapping="Wrap" Visibility="{Binding Stocks, Converter={StaticResource Vis}}"
-                               Text="※ 시세는 네이버 증권(실패 시 Yahoo)에서 1분마다 받아와요. 미국 주식은 원/달러 환율로 원화 환산. 투자 판단용이 아닌 참고용입니다."/>
-                </StackPanel>
-            </Border>
-
             <TextBlock Style="{StaticResource EmptyText}" FontSize="14"
                        Text="아직 등록된 계좌가 없어요. [＋ 계좌·자산 추가]로 통장, 예금, 적금, 현금을 등록해 보세요."
                        Visibility="{Binding Groups, Converter={StaticResource Vis}, ConverterParameter=!}"/>
@@ -167,7 +83,7 @@
                                                                 <Run Text="{Binding Title, Mode=OneWay}"/> <Run Text="{Binding StatusText, Mode=OneWay}" Foreground="{StaticResource WarningBrush}" FontSize="11"/>
                                                             </TextBlock>
                                                             <TextBlock FontSize="11" Foreground="{StaticResource SubTextBrush}">
-                                                                <Run Text="{Binding NumberText, Mode=OneWay}"/> <Run Text="{Binding RateText, Mode=OneWay}"/> <Run Text="{Binding DDay, Mode=OneWay}" Foreground="{StaticResource PrimaryBrush}"/>
+                                                                <Run Text="{Binding NumberText, Mode=OneWay}"/> <Run Text="{Binding RateText, Mode=OneWay}"/> <Run Text="{Binding DDay, Mode=OneWay}" Foreground="{StaticResource PrimaryBrush}"/> <Run Text="{Binding BreakdownText, Mode=OneWay}" Foreground="#C27C00"/>
                                                             </TextBlock>
                                                         </StackPanel>
                                                         <TextBlock Grid.Column="2" Text="{Binding BalanceText}" FontSize="14" FontWeight="Bold" VerticalAlignment="Center" Foreground="{StaticResource TextBrush}"/>
@@ -301,6 +217,90 @@
                     </Border>
                 </StackPanel>
             </Grid>
+            <!-- 주식 (변동자산) -->
+            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,6">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Style="{StaticResource SecondaryButton}" Command="{Binding RefreshQuotesCommand}" Margin="0,0,8,0" ToolTip="지금 시세 다시 받기 (1분마다 자동)">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE72C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <TextBlock Text="시세 새로고침"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource PrimaryButton}" Content="＋ 주식 추가" Command="{Binding AddStockCommand}"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border Width="30" Height="30" CornerRadius="9" Background="#FDECEC" Margin="0,0,10,0">
+                                <TextBlock Text="&#xE9D2;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Foreground="#E5484D" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <TextBlock Text="주식 (변동자산)" FontSize="15" FontWeight="Bold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding QuoteTimeText}" Style="{StaticResource SubText}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                        </StackPanel>
+                    </DockPanel>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,10" Visibility="{Binding Stocks, Converter={StaticResource Vis}}">
+                        <StackPanel Margin="0,0,40,0">
+                            <TextBlock Text="평가금액" Style="{StaticResource TileLabel}"/>
+                            <TextBlock Text="{Binding StockTotal, StringFormat={}{0:N0}원}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource TextBrush}"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,40,0" Visibility="{Binding StockCost, Converter={StaticResource Vis}}">
+                            <TextBlock Text="매수금액" Style="{StaticResource TileLabel}"/>
+                            <TextBlock Text="{Binding StockCost, StringFormat={}{0:N0}원}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource SubTextBrush}"/>
+                        </StackPanel>
+                        <StackPanel Visibility="{Binding StockProfitText, Converter={StaticResource Vis}}">
+                            <TextBlock Text="평가손익" Style="{StaticResource TileLabel}"/>
+                            <TextBlock Text="{Binding StockProfitText}" FontSize="22" FontWeight="Bold">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="#3D63DD"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding StockProfitUp}" Value="True"><Setter Property="Foreground" Value="#E5484D"/></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <TextBlock Style="{StaticResource EmptyText}"
+                               Text="갖고 있는 주식을 [＋ 주식 추가]로 넣으면 (종목 + 수량) 실시간 시세로 평가금액과 손익을 보여주고 총 자산에도 반영해요. 국내·미국 주식 모두 돼요."
+                               Visibility="{Binding Stocks, Converter={StaticResource Vis}, ConverterParameter=!}"/>
+                    <ItemsControl ItemsSource="{Binding Stocks}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource RowButton}" ToolTip="눌러서 수량·평단 수정"
+                                        Command="{Binding DataContext.EditStockCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="150"/><ColumnDefinition Width="170"/>
+                                        </Grid.ColumnDefinitions>
+                                        <ContentPresenter Content="{Binding Holding.Owner}" ContentTemplate="{StaticResource OwnerBadge}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/>
+                                            <TextBlock Text="{Binding Sub}" FontSize="11" Foreground="{StaticResource SubTextBrush}" TextTrimming="CharacterEllipsis"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0">
+                                            <TextBlock Text="{Binding PriceText}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Right" Foreground="{StaticResource TextBrush}"/>
+                                            <TextBlock HorizontalAlignment="Right" FontSize="11.5">
+                                                <Run Text="{Binding ChangeText, Mode=OneWay}" Foreground="{Binding ChangeColor, Mode=OneWay}" FontWeight="SemiBold"/>
+                                                <Run Text="{Binding StatusText, Mode=OneWay}" Foreground="{StaticResource SubTextBrush}"/>
+                                            </TextBlock>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="3" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding ValueText}" FontSize="14.5" FontWeight="Bold" HorizontalAlignment="Right" Foreground="{StaticResource TextBrush}"/>
+                                            <TextBlock Text="{Binding ProfitText}" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Right" Foreground="{Binding ProfitColor}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Style="{StaticResource SubText}" FontSize="11" Margin="8,6,0,0" TextWrapping="Wrap" Visibility="{Binding Stocks, Converter={StaticResource Vis}}" x:Name="StockNote"
+                               Text="※ 시세는 네이버 증권(실패 시 Yahoo)에서 1분마다 받아와요. 미국 주식은 원/달러 환율로 원화 환산. 증권 계좌를 고른 종목은 그 계좌 잔액(예수금+주식)에 합쳐져요. 참고용 시세입니다."/>
+                </StackPanel>
+            </Border>
+
         </StackPanel>
     </ScrollViewer>
 </UserControl>

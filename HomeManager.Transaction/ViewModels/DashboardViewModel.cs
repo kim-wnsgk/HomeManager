@@ -83,10 +83,12 @@ namespace HomeManager.Transaction.ViewModels
 
             // 자산
             var accounts = Data.Accounts.Where(a => !a.IsClosed && !a.ExcludeFromTotal && LedgerStore.OwnerMatch(a.Owner, Owner)).ToList();
-            var stocks = Data.Stocks.Where(s => LedgerStore.OwnerMatch(s.Owner, Owner)).ToList();
+            // 계좌에 연결된 주식은 계좌 잔액에 포함, 연결 안 된 주식은 '주식'으로 따로
+            var stocks = Data.Stocks.Where(s => LedgerStore.OwnerMatch(s.Owner, Owner) && Store.IsUnlinkedStock(s)).ToList();
             var stockValue = Math.Round(stocks.Sum(s => StockQuoteService.ValueKrw(s, Data.UsdKrw)), 0);
-            TotalAssets = accounts.Sum(a => Store.AccountBalance(a)) + stockValue;
-            AssetBars = BarItem.From(accounts.GroupBy(a => a.Kind).Select(g => (g.Key, g.Sum(a => Store.AccountBalance(a)), $"{g.Count()}개"))
+            decimal Bal(AccountInfo a) => Store.AccountBalance(a) + Store.StockValueOf(a);
+            TotalAssets = accounts.Sum(Bal) + stockValue;
+            AssetBars = BarItem.From(accounts.GroupBy(a => a.Kind).Select(g => (g.Key, g.Sum(Bal), $"{g.Count()}개"))
                                      .Concat(stocks.Count > 0 ? new[] { ("주식", stockValue, $"{stocks.Count}종목") } : Array.Empty<(string, decimal, string)>()),
                                      TotalAssets, "#1E9E6A");
 
