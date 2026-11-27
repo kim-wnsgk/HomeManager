@@ -50,13 +50,21 @@ namespace HomeManager.Core.Sync
             File.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
         }
 
+        /// <summary>
+        /// 토큰 암호화 방법. 기본은 Windows 계정 암호화(DPAPI).
+        /// 폰 앱은 시작할 때 안드로이드 보안 저장소용으로 바꿔 끼움.
+        /// </summary>
+        public static Func<string, string> Protect { get; set; } = t =>
+            Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(t), null, DataProtectionScope.CurrentUser));
+        public static Func<string, string> Unprotect { get; set; } = p =>
+            Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(p), null, DataProtectionScope.CurrentUser));
+
         public void SetToken(string token) =>
-            TokenProtected = string.IsNullOrWhiteSpace(token) ? "" :
-                Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(token.Trim()), null, DataProtectionScope.CurrentUser));
+            TokenProtected = string.IsNullOrWhiteSpace(token) ? "" : Protect(token.Trim());
 
         public string GetToken()
         {
-            try { return TokenProtected == "" ? "" : Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(TokenProtected), null, DataProtectionScope.CurrentUser)); }
+            try { return TokenProtected == "" ? "" : Unprotect(TokenProtected); }
             catch { return ""; }
         }
     }
