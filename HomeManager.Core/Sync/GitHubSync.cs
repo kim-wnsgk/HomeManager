@@ -16,9 +16,17 @@ namespace HomeManager.Core.Sync
     /// <summary>이 PC의 동기화 설정 (동기화되지 않음, 토큰은 Windows 계정으로 암호화)</summary>
     public class SyncSettings
     {
-        public string Owner { get; set; } = "";
-        public string Repo { get; set; } = "";
+        /// <summary>데이터 저장소 주인 (남편 계정). 두 PC 모두 같은 값</summary>
+        public string Owner { get; set; } = DefaultOwner;
+        public string Repo { get; set; } = DefaultRepo;
         public string Branch { get; set; } = "main";
+        /// <summary>이 PC에서 로그인한 GitHub 아이디</summary>
+        public string Login { get; set; } = "";
+        /// <summary>GitHubAuth.ClientId가 비어 있을 때 쓰는 OAuth App Client ID</summary>
+        public string ClientId { get; set; } = "";
+
+        public const string DefaultOwner = "kim-wnsgk";
+        public const string DefaultRepo = "HomeManager-data";
         public string Folder { get; set; } = "data";
         public string TokenProtected { get; set; } = "";
         public bool AutoOnStart { get; set; } = true;
@@ -94,13 +102,23 @@ namespace HomeManager.Core.Sync
         public static async Task<(bool ok, string message)> TestAsync(SyncSettings s)
         {
             var token = s.GetToken();
-            if (token == "") return (false, "토큰을 넣어주세요.");
+            if (token == "") return (false, "먼저 [GitHub로 로그인]을 해주세요.");
             try
             {
-                using var res = await Http.SendAsync(Req(HttpMethod.Get, $"https://api.github.com/repos/{s.Owner}/{s.Repo}", token));
+                var res = await Http.SendAsync(Req(HttpMethod.Get, $"https://api.github.com/repos/{s.Owner}/{s.Repo}", token));
+                // 초대받은 상태면 자동 수락 후 다시 확인
+                if (res.StatusCode == HttpStatusCode.NotFound && await AcceptInvitationAsync(s, token))
+                {
+                    res.Dispose();
+                    res = await Http.SendAsync(Req(HttpMethod.Get, $"https://api.github.com/repos/{s.Owner}/{s.Repo}", token));
+                }
+                using var _ = res;
                 var body = await res.Content.ReadAsStringAsync();
-                if (res.StatusCode == HttpStatusCode.Unauthorized) return (false, "토큰이 올바르지 않거나 만료됐어요.");
-                if (res.StatusCode == HttpStatusCode.NotFound) return (false, "저장소를 찾을 수 없어요. 계정 이름/저장소 이름과 토큰 권한(이 저장소 선택)을 확인해 주세요.");
+                if (res.StatusCode == HttpStatusCode.Unauthorized) return (false, "로그인이 만료됐어요. 다시 [GitHub로 로그인] 해주세요.");
+                if (res.StatusCode == HttpStatusCode.NotFound)
+                    return (false, string.Equals(s.Login, s.Owner, StringComparison.OrdinalIgnoreCase)
+                        ? $"데이터 저장소 {s.Owner}/{s.Repo}가 아직 없어요. [데이터 저장소 만들기]를 눌러주세요."
+                        : $"{s.Owner}/{s.Repo}에 접근할 수 없어요. {s.Owner} 님 PC에서 이 아이디({s.Login})를 초대해 달라고 해주세요.");
                 if (!res.IsSuccessStatusCode) return (false, $"GitHub 오류 {(int)res.StatusCode}");
                 var j = JsonNode.Parse(body)!;
                 if (j["private"]?.GetValue<bool>() != true)
@@ -110,6 +128,62 @@ namespace HomeManager.Core.Sync
                 return (true, $"연결됨: {s.Owner}/{s.Repo} (비공개)");
             }
             catch (Exception ex) { return (false, $"연결 실패: {ex.Message}"); }
+        }
+
+        /// <summary>남편 계정: 데이터용 비공개 저장소 만들기</summary>
+        public static async Task<(bool ok, string message)> CreateRepoAsync(SyncSettings s)
+        {
+            var token = s.GetToken();
+            try
+            {
+                var req = Req(HttpMethod.Post, "https://api.github.com/user/repos", token);
+                req.Content = new StringContent(new JsonObject
+                {
+                    ["name"] = s.Repo, ["private"] = true, ["auto_init"] = true,
+                    ["description"] = "HomeManager 가계부 데이터 (비공개)"
+                }.ToJsonString(), Encoding.UTF8, "application/json");
+                using var res = await Http.SendAsync(req);
+                if (res.IsSuccessStatusCode) { AppLog.Info($"데이터 저장소 만듦: {s.Owner}/{s.Repo}"); return (true, $"비공개 저장소 {s.Owner}/{s.Repo}를 만들었어요."); }
+                var err = await res.Content.ReadAsStringAsync();
+                return (false, err.Contains("already exists") ? "이미 같은 이름의 저장소가 있어요." : $"만들기 실패 {(int)res.StatusCode}");
+            }
+            catch (Exception ex) { return (false, $"만들기 실패: {ex.Message}"); }
+        }
+
+        /// <summary>남편 계정: 아내 GitHub 아이디를 데이터 저장소에 초대 (쓰기 권한)</summary>
+        public static async Task<(bool ok, string message)> InviteAsync(SyncSettings s, string username)
+        {
+            var token = s.GetToken();
+            try
+            {
+                var req = Req(HttpMethod.Put, $"https://api.github.com/repos/{s.Owner}/{s.Repo}/collaborators/{Uri.EscapeDataString(username.Trim())}", token);
+                req.Content = new StringContent(new JsonObject { ["permission"] = "push" }.ToJsonString(), Encoding.UTF8, "application/json");
+                using var res = await Http.SendAsync(req);
+                if (res.StatusCode == HttpStatusCode.Created) { AppLog.Info($"데이터 저장소 초대: {username}"); return (true, $"{username} 님을 초대했어요. 그 PC에서 로그인 후 동기화하면 초대가 자동으로 수락돼요."); }
+                if (res.StatusCode == HttpStatusCode.NoContent) return (true, $"{username} 님은 이미 함께 쓰고 있어요.");
+                if (res.StatusCode == HttpStatusCode.NotFound) return (false, "그 아이디를 찾을 수 없거나, 이 저장소의 주인 계정으로 로그인하지 않았어요.");
+                return (false, $"초대 실패 {(int)res.StatusCode}");
+            }
+            catch (Exception ex) { return (false, $"초대 실패: {ex.Message}"); }
+        }
+
+        /// <summary>아내 계정: 받은 초대가 있으면 자동 수락</summary>
+        public static async Task<bool> AcceptInvitationAsync(SyncSettings s, string token)
+        {
+            try
+            {
+                using var res = await Http.SendAsync(Req(HttpMethod.Get, "https://api.github.com/user/repository_invitations", token));
+                if (!res.IsSuccessStatusCode) return false;
+                var arr = JsonNode.Parse(await res.Content.ReadAsStringAsync()) as JsonArray;
+                var want = $"{s.Owner}/{s.Repo}";
+                var inv = arr?.FirstOrDefault(i => string.Equals(i?["repository"]?["full_name"]?.GetValue<string>(), want, StringComparison.OrdinalIgnoreCase));
+                if (inv == null) return false;
+                var id = inv["id"]!.GetValue<long>();
+                using var ok = await Http.SendAsync(Req(new HttpMethod("PATCH"), $"https://api.github.com/user/repository_invitations/{id}", token));
+                if (ok.IsSuccessStatusCode) { AppLog.Info($"데이터 저장소 초대 수락: {want}"); return true; }
+            }
+            catch (Exception ex) { AppLog.Warn($"초대 수락 실패: {ex.Message}"); }
+            return false;
         }
 
         private static async Task<(string? text, string? sha)> GetAsync(SyncSettings s, string token, string path)

@@ -35,6 +35,7 @@ namespace HomeManager.Transaction.ViewModels
         [RelayCommand] private Task RefreshQuotes() => Root.RefreshQuotesAsync(true);
 
         [ObservableProperty] private List<StockRow> _stocks = new();
+        [ObservableProperty] private List<StockGroup> _stockGroups = new();
         [ObservableProperty] private decimal _stockTotal;
         [ObservableProperty] private decimal _stockCost;
         [ObservableProperty] private decimal _stockProfit;
@@ -63,6 +64,11 @@ namespace HomeManager.Transaction.ViewModels
             StockProfitText = StockCost > 0 ? $"{(StockProfit >= 0 ? "+" : "")}{StockProfit:N0}원 ({StockProfit / StockCost * 100:+0.00;-0.00}%)" : "";
             var latest = Data.Stocks.Where(s => s.PriceTime.HasValue).Select(s => s.PriceTime!.Value).DefaultIfEmpty().Max();
             QuoteTimeText = Data.Stocks.Count == 0 ? "" : latest == default ? "시세를 아직 못 받았어요" : $"{Root.LastQuoteRefresh:HH:mm} 기준 시세" + (Data.Stocks.Any(s => s.Currency == "USD") && fx > 0 ? $" · 환율 {fx:N1}원/$" : "");
+            // 증권사(계좌)별로 묶기: 평가금액 큰 계좌 먼저, 계좌 미지정은 맨 끝
+            StockGroups = Stocks.GroupBy(r => Store.IsUnlinkedStock(r.Holding) ? "" : r.Holding.AccountId!)
+                .Select(g => new StockGroup(g.Key == "" ? null : Store.FindAccount(g.Key), g.ToList(), Store))
+                .OrderBy(g => g.Account == null).ThenByDescending(g => g.Total).ToList();
+
             // 계좌에 연결된 주식은 이미 그 계좌 잔액에 들어 있으니, 연결 안 된 주식만 더함
             var unlinked = Stocks.Where(r => Store.IsUnlinkedStock(r.Holding)).ToList();
             Total        += unlinked.Sum(r => r.ValueKrw);
@@ -229,7 +235,7 @@ namespace HomeManager.Transaction.ViewModels
         private string Money(decimal v) => Holding.Currency == "KRW" ? $"{v:N0}원" : Holding.Currency == "USD" ? $"${v:N2}" : $"{v:N2} {Holding.Currency}";
         public string Title => Holding.Name;
         public string Sub => string.Join(" · ", new[] { Holding.Code, Holding.Market, $"{Holding.Quantity:0.####}주",
-            Holding.AvgPrice > 0 ? $"평단 {Money(Holding.AvgPrice)}" : "", AccountName }.Where(x => !string.IsNullOrWhiteSpace(x)));
+            Holding.AvgPrice > 0 ? $"평단 {Money(Holding.AvgPrice)}" : "" }.Where(x => !string.IsNullOrWhiteSpace(x)));
         public string PriceText => Holding.LastPrice > 0 ? Money(Holding.LastPrice) : "시세 없음";
         public string ChangeText => Holding.LastPrice > 0 ? $"{Holding.ChangePct:+0.00;-0.00;0.00}%" : "";
         public string ChangeColor => Holding.ChangePct > 0 ? "#E5484D" : Holding.ChangePct < 0 ? "#3D63DD" : "#6B7280";   // 한국식: 상승 빨강, 하락 파랑
@@ -239,5 +245,34 @@ namespace HomeManager.Transaction.ViewModels
             ? $"{(Profit >= 0 ? "+" : "")}{Profit:N0}원 ({(CostKrw == 0 ? 0 : Profit / CostKrw * 100):+0.00;-0.00;0.00}%)" : "";
         public string ProfitColor => Profit > 0 ? "#E5484D" : Profit < 0 ? "#3D63DD" : "#6B7280";
         public string StatusText => Holding.MarketStatus;
+    }
+
+    /// <summary>증권사(계좌)별 주식 묶음</summary>
+    public class StockGroup
+    {
+        public AccountInfo? Account { get; }
+        public List<StockRow> Rows { get; }
+        public decimal Total { get; }
+        public decimal Cost { get; }
+        public decimal Cash { get; }
+        public StockGroup(AccountInfo? account, List<StockRow> rows, LedgerStore store)
+        {
+            Account = account;
+            Rows = rows.OrderByDescending(r => r.ValueKrw).ToList();
+            Total = Rows.Sum(r => r.ValueKrw);
+            Cost = Rows.Where(r => r.Holding.AvgPrice > 0).Sum(r => r.CostKrw);
+            Profit = Rows.Where(r => r.Holding.AvgPrice > 0).Sum(r => r.ValueKrw - r.CostKrw);
+            if (account != null) Cash = store.AccountBalance(account);
+        }
+        public decimal Profit { get; }
+        public string Title => Account == null ? "계좌 미지정" : string.IsNullOrWhiteSpace(Account.Bank) ? Account.Name : Account.Bank;
+        public string Sub => Account == null
+            ? "증권 계좌를 고르면 그 계좌 잔액에 합쳐져요"
+            : string.Join(" · ", new[] { Account.Bank == "" ? "" : Account.Name, Account.Number, $"{Rows.Count}종목", $"예수금 {Cash:N0}원" }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        public string Owner => Account?.Owner ?? "";
+        public bool HasOwner => Account != null;
+        public string TotalText => $"{Total:N0}원";
+        public string ProfitText => Cost > 0 ? $"{(Profit >= 0 ? "+" : "")}{Profit:N0}원 ({Profit / Cost * 100:+0.00;-0.00;0.00}%)" : "";
+        public string ProfitColor => Profit > 0 ? "#E5484D" : Profit < 0 ? "#3D63DD" : "#6B7280";
     }
 }

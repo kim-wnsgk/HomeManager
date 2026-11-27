@@ -90,6 +90,35 @@
                 <!-- 하단 상태 -->
                 <Border DockPanel.Dock="Bottom" Padding="12,8,12,14">
                     <StackPanel>
+                        <!-- 업데이트 준비됨 -->
+                        <Button Command="{Binding RestartForUpdateCommand}" Cursor="Hand" Margin="0,0,0,8"
+                                ToolTip="누르면 동기화하고 새 버전으로 다시 켜요. 그냥 두면 다음에 켤 때 적용돼요.">
+                            <Button.Style>
+                                <Style TargetType="Button">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding UpdateReady}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="bd" Background="#2E7D5B" CornerRadius="10" Padding="12,8">
+                                        <ContentPresenter/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="#38976E"/></Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE896;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Foreground="White" VerticalAlignment="Center"/>
+                                <StackPanel Margin="10,0,0,0">
+                                    <TextBlock Text="{Binding UpdateText}" Foreground="White" FontSize="12" FontWeight="SemiBold"/>
+                                    <TextBlock Text="눌러서 다시 시작" Foreground="#CDEBDD" FontSize="10.5"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Button>
                         <!-- 동기화 버튼 -->
                         <Button Command="{Binding SyncCommand}" Cursor="Hand" ToolTip="GitHub 비공개 저장소로 두 PC 데이터 합치기" Margin="0,0,0,10">
                             <Button.Template>

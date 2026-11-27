@@ -1,0 +1,44 @@
+# master에 코드가 올라오면 자동으로 HomeManager.exe를 빌드해서 GitHub Releases에 올립니다.
+# 각 PC의 HomeManager는 켜질 때 새 Release를 확인하고 알아서 업데이트합니다.
+name: release
+
+on:
+  push:
+    branches: [master]
+    paths-ignore:
+      - '**.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Publish single exe
+        shell: pwsh
+        run: |
+          $ver = "1.0.${{ github.run_number }}"
+          dotnet publish HomeManager.Shell/HomeManager.Shell.csproj -c Release -r win-x64 --self-contained `
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true `
+            -p:Version=$ver -o out
+          "VERSION=$ver" >> $env:GITHUB_ENV
+
+      - name: Create release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $msg = git log -1 --pretty=%B
+          gh release create "v$env:VERSION" out/HomeManager.exe --title "HomeManager $env:VERSION" --notes "$msg" --target "${{ github.sha }}"

@@ -74,11 +74,35 @@ namespace HomeManager.Shell.ViewModels
             await HomeManager.Core.Sync.SyncCenter.RunAsync();
         }
 
-        /// <summary>앱 시작 때 자동 동기화</summary>
+        /// <summary>앱 시작 때 자동 동기화 + 업데이트 확인</summary>
         public async Task AutoSyncOnStartAsync()
         {
             var s = HomeManager.Core.Sync.SyncSettings.Load();
             if (s.IsConfigured && s.AutoOnStart) await HomeManager.Core.Sync.SyncCenter.RunAsync();
+            await CheckUpdateAsync();
+            var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromHours(3) };
+            t.Tick += async (_, _) => await CheckUpdateAsync();
+            t.Start();
+        }
+
+        // ── 자동 업데이트 ──
+        [ObservableProperty] private bool _updateReady;
+        [ObservableProperty] private string _updateText = "";
+
+        public async Task CheckUpdateAsync()
+        {
+            if (UpdateReady || !HomeManager.Core.Update.AppUpdater.IsPublishedBuild) return;
+            var info = await HomeManager.Core.Update.AppUpdater.CheckAsync();
+            if (info == null || !await HomeManager.Core.Update.AppUpdater.DownloadAsync(info)) return;
+            UpdateText = $"새 버전 {info.VersionText} 준비됨";
+            UpdateReady = true;
+        }
+
+        [RelayCommand]
+        private void RestartForUpdate()
+        {
+            HomeManager.Core.Update.AppUpdater.RestartRequested = true;
+            Application.Current.MainWindow?.Close();   // 닫을 때 동기화 → 새 버전으로 다시 켜짐
         }
 
         public ShellViewModel()

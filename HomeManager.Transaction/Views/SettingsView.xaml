@@ -210,61 +210,80 @@
                 <StackPanel Margin="0,0,8,0">
                     <TextBlock Text="두 PC 동기화 (GitHub 비공개 저장소)" Style="{StaticResource CardTitle}" Margin="0"/>
                     <TextBlock Style="{StaticResource SubText}" Margin="0,4,0,14" TextWrapping="Wrap"
-                               Text="각자 PC에서 따로 쓰다가 [동기화]를 누르면 GitHub 비공개 저장소를 통해 서로의 내용을 합쳐요. 같은 내역을 양쪽에서 고쳤으면 칸(필드) 단위로 합치고, 같은 칸을 둘 다 고쳤으면 동기화를 누른 PC 기준이에요. 동기화 전 상태는 backup 폴더에 자동 보관돼요."/>
+                               Text="각자 PC에서 따로 쓰다가 [동기화]를 누르면 GitHub 비공개 저장소에서 받아와(풀) 합치고 다시 올려요(푸시). 같은 내역을 양쪽에서 고쳤으면 칸 단위로 합치고, 같은 칸을 둘 다 고쳤으면 동기화를 누른 PC 기준이에요. 동기화 전 상태는 backup 폴더에 자동 보관돼요."/>
 
-                    <Grid>
-                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="110"/></Grid.ColumnDefinitions>
+                    <!-- ① 로그인 -->
+                    <Border Background="#F7F8FA" CornerRadius="10" Padding="16,14">
                         <StackPanel>
-                            <TextBlock Text="GitHub 계정 이름" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
-                            <TextBox Style="{StaticResource InputBox}" Text="{Binding SyncOwner, UpdateSourceTrigger=PropertyChanged}"/>
-                        </StackPanel>
-                        <StackPanel Grid.Column="2">
-                            <TextBlock Text="데이터 저장소 이름 (비공개)" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
-                            <TextBox Style="{StaticResource InputBox}" Text="{Binding SyncRepo, UpdateSourceTrigger=PropertyChanged}"/>
-                        </StackPanel>
-                        <StackPanel Grid.Column="4">
-                            <TextBlock Text="브랜치" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
-                            <TextBox Style="{StaticResource InputBox}" Text="{Binding SyncBranch, UpdateSourceTrigger=PropertyChanged}"/>
-                        </StackPanel>
-                    </Grid>
-
-                    <TextBlock Text="접근 토큰 (Fine-grained personal access token)" Style="{StaticResource FieldLabel}"/>
-                    <DockPanel>
-                        <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="이 PC에서 토큰 지우기" Command="{Binding ForgetTokenCommand}"
-                                Visibility="{Binding HasToken, Converter={StaticResource BoolVis}}" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                        <Border Background="White" BorderBrush="#D7DCE4" BorderThickness="1" CornerRadius="8" MinHeight="34">
-                            <Grid>
-                                <PasswordBox x:Name="TokenBox" BorderThickness="0" Background="Transparent" Padding="8,0" VerticalContentAlignment="Center"
-                                             PasswordChanged="OnTokenChanged" FontSize="13"/>
-                                <TextBlock x:Name="TokenHint" IsHitTestVisible="False" Margin="10,0,0,0" VerticalAlignment="Center" FontSize="12.5" Foreground="#9CA3AF">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Text" Value="github_pat_로 시작하는 토큰을 붙여넣기"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding HasToken}" Value="True">
-                                                    <Setter Property="Text" Value="저장된 토큰 있음 (암호화됨) · 바꾸려면 새로 붙여넣기"/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
+                            <TextBlock Text="① GitHub 로그인 (PC마다 한 번)" FontWeight="Bold" FontSize="13.5"/>
+                            <!-- 로그인 안 됨 -->
+                            <StackPanel Visibility="{Binding HasToken, Converter={StaticResource Vis}, ConverterParameter=!}" Margin="0,8,0,0">
+                                <TextBlock Style="{StaticResource SubText}" TextWrapping="Wrap"
+                                           Text="버튼을 누르면 브라우저가 열려요. 화면에 나온 코드를 붙여넣고(자동 복사됨) Authorize를 누르면 끝. 비밀번호는 브라우저에서만 입력하고 이 프로그램은 몰라요."/>
+                                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                    <Button Style="{StaticResource PrimaryButton}" Command="{Binding LoginGitHubCommand}" Margin="0,0,8,0">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE77B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                            <TextBlock Text="GitHub로 로그인"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource LinkButton}" Content="취소" Command="{Binding CancelLoginCommand}" VerticalAlignment="Center"
+                                            Visibility="{Binding LoginWaiting, Converter={StaticResource Vis}}"/>
+                                </StackPanel>
+                                <Border Background="White" BorderBrush="#D7DCE4" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,10,0,0" HorizontalAlignment="Left"
+                                        Visibility="{Binding LoginWaiting, Converter={StaticResource Vis}}">
+                                    <StackPanel>
+                                        <TextBlock Text="브라우저에 넣을 코드" Style="{StaticResource SubText}"/>
+                                        <TextBlock Text="{Binding LoginCode}" FontFamily="Consolas" FontSize="26" FontWeight="Bold" Foreground="{StaticResource PrimaryBrush}"/>
+                                        <TextBlock Text="승인하면 자동으로 다음 단계로 넘어가요..." Style="{StaticResource SubText}"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                            <!-- 로그인 됨 -->
+                            <DockPanel Visibility="{Binding HasToken, Converter={StaticResource Vis}}" Margin="0,8,0,0">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="로그아웃" Command="{Binding LogoutCommand}" VerticalAlignment="Center"/>
+                                <TextBlock VerticalAlignment="Center" FontSize="13">
+                                    <Run Text="&#xE73E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="{StaticResource SuccessBrush}"/>
+                                    <Run Text=" 로그인됨:"/> <Run Text="{Binding Login, Mode=OneWay}" FontWeight="Bold"/>
+                                    <Run Text=" (이 PC에 암호화돼 저장)" Foreground="#8A94A6" FontSize="12"/>
                                 </TextBlock>
-                            </Grid>
-                        </Border>
-                    </DockPanel>
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
 
+                    <!-- ② 데이터 저장소 -->
+                    <Border Background="#F7F8FA" CornerRadius="10" Padding="16,14" Margin="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock Text="② 함께 쓰는 데이터 저장소" FontWeight="Bold" FontSize="13.5"/>
+                            <TextBlock Style="{StaticResource SubText}" TextWrapping="Wrap" Margin="0,4,0,8">
+                                <Run Text="두 PC 모두 같은 저장소를 써요:"/> <Run Text="{Binding SyncOwner, Mode=OneWay}" FontWeight="SemiBold"/><Run Text="/"/><Run Text="{Binding SyncRepo, Mode=OneWay}" FontWeight="SemiBold"/>
+                                <Run Text=" · 주인 계정으로 로그인하면 없을 때 자동으로 비공개로 만들어요. 다른 사람은 주인이 초대해야 들어올 수 있고, 초대는 로그인하면 자동 수락돼요."/>
+                            </TextBlock>
+                            <!-- 주인: 초대 -->
+                            <StackPanel Visibility="{Binding IsOwner, Converter={StaticResource Vis}}">
+                                <TextBlock Text="함께 쓸 사람 초대 (아내 GitHub 아이디)" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBox Style="{StaticResource InputBox}" Width="220" Text="{Binding InviteName, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0"/>
+                                    <Button Style="{StaticResource SecondaryButton}" Content="초대하기" Command="{Binding InviteCommand}" Margin="0,0,8,0"/>
+                                    <Button Style="{StaticResource LinkButton}" Content="저장소 만들기" Command="{Binding CreateDataRepoCommand}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- ③ 동기화 -->
+                    <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                        <Button Style="{StaticResource PrimaryButton}" Command="{Binding SyncNowCommand}" Margin="0,0,8,0">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE895;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <TextBlock Text="지금 동기화 (받기 + 올리기)"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource SecondaryButton}" Content="연결 확인" Command="{Binding SaveAndTestSyncCommand}"/>
+                    </StackPanel>
                     <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                         <CheckBox Content="앱을 켤 때 자동 동기화" IsChecked="{Binding SyncAutoStart}" Margin="0,0,20,0"/>
                         <CheckBox Content="앱을 끌 때 자동 동기화" IsChecked="{Binding SyncAutoExit}"/>
-                    </StackPanel>
-
-                    <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
-                        <Button Style="{StaticResource SecondaryButton}" Content="저장하고 연결 확인" Command="{Binding SaveAndTestSyncCommand}" Margin="0,0,8,0"/>
-                        <Button Style="{StaticResource PrimaryButton}" Command="{Binding SyncNowCommand}">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="&#xE895;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                <TextBlock Text="지금 동기화"/>
-                            </StackPanel>
-                        </Button>
                     </StackPanel>
                     <Border CornerRadius="8" Padding="12,8" Margin="0,12,0,0" Visibility="{Binding SyncStatus, Converter={StaticResource Vis}}">
                         <Border.Style>
@@ -279,28 +298,56 @@
                     </Border>
                     <TextBlock Text="{Binding SyncLast}" Style="{StaticResource SubText}" Margin="0,8,0,0"/>
 
-                    <!-- 설정 방법 -->
+                    <!-- 프로그램 업데이트 -->
                     <Border Background="{StaticResource PrimaryLightBrush}" CornerRadius="10" Padding="16,12" Margin="0,20,0,0">
                         <StackPanel>
-                            <TextBlock Text="처음 설정하는 방법 (한 번만)" FontWeight="Bold" FontSize="13.5" Foreground="{StaticResource TextBrush}" Margin="0,0,0,8"/>
-                            <TextBlock TextWrapping="Wrap" FontSize="12.5" LineHeight="21" Foreground="{StaticResource TextBrush}">
-                                <Run FontWeight="SemiBold" Text="① 데이터 전용 비공개 저장소 만들기"/><LineBreak/>
-                                <Run Text="   GitHub → New repository → 이름 예: HomeManager-data → 반드시 Private 선택 → Create."/><LineBreak/>
-                                <Run Text="   ※ 앱 코드 저장소(HomeManager)는 공개라서 쓰면 안 돼요. 공개 저장소면 앱이 동기화를 거부해요."/><LineBreak/>
-                                <Run FontWeight="SemiBold" Text="② 토큰 만들기"/><LineBreak/>
-                                <Run Text="   GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token"/><LineBreak/>
-                                <Run Text="   · Repository access: Only select repositories → 위에서 만든 저장소만 선택"/><LineBreak/>
-                                <Run Text="   · Permissions → Contents: Read and write  · 만료일: 1년 정도"/><LineBreak/>
-                                <Run FontWeight="SemiBold" Text="③ 이 화면에 계정 이름·저장소 이름·토큰을 넣고 [저장하고 연결 확인]"/><LineBreak/>
-                                <Run FontWeight="SemiBold" Text="④ 아내 PC에서도 같은 저장소·토큰으로 똑같이 설정"/><LineBreak/>
-                                <Run Text="   처음 동기화하면 두 PC의 기존 데이터가 합쳐져요. 토큰은 각 PC에 Windows 계정으로 암호화돼 저장돼요."/>
+                            <TextBlock FontWeight="Bold" FontSize="13.5">
+                                <Run Text="프로그램 업데이트 · 현재 버전"/> <Run Text="{Binding AppVersion, Mode=OneWay}"/>
                             </TextBlock>
-                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                <Button Style="{StaticResource SmallButton}" Content="저장소 만들기 페이지" Command="{Binding OpenUrlCommand}" CommandParameter="https://github.com/new" Margin="0,0,6,0"/>
-                                <Button Style="{StaticResource SmallButton}" Content="토큰 만들기 페이지" Command="{Binding OpenUrlCommand}" CommandParameter="https://github.com/settings/personal-access-tokens/new"/>
+                            <TextBlock Style="{StaticResource SubText}" TextWrapping="Wrap" Margin="0,4,0,8"
+                                       Text="프로그램이 고쳐지면 켤 때 자동으로 새 버전을 받아두고, 다음에 켤 때 바뀌어요(왼쪽 아래 초록 버튼을 누르면 바로). 따로 할 일은 없어요."/>
+                            <StackPanel Orientation="Horizontal">
+                                <Button Style="{StaticResource SmallButton}" Content="지금 업데이트 확인" Command="{Binding CheckUpdateCommand}" Margin="0,0,10,0"/>
+                                <TextBlock Text="{Binding UpdateStatus}" VerticalAlignment="Center" FontSize="12.5"/>
                             </StackPanel>
                         </StackPanel>
                     </Border>
+
+                    <!-- 고급 -->
+                    <CheckBox Content="고급 설정 보기" IsChecked="{Binding ShowAdvanced}" Margin="0,18,0,0"/>
+                    <StackPanel Visibility="{Binding ShowAdvanced, Converter={StaticResource Vis}}" Margin="0,8,0,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="110"/></Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="저장소 주인 (GitHub 아이디)" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
+                                <TextBox Style="{StaticResource InputBox}" Text="{Binding SyncOwner, UpdateSourceTrigger=PropertyChanged}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="데이터 저장소 이름 (비공개)" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
+                                <TextBox Style="{StaticResource InputBox}" Text="{Binding SyncRepo, UpdateSourceTrigger=PropertyChanged}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="브랜치" Style="{StaticResource FieldLabel}" Margin="0,0,0,4"/>
+                                <TextBox Style="{StaticResource InputBox}" Text="{Binding SyncBranch, UpdateSourceTrigger=PropertyChanged}"/>
+                            </StackPanel>
+                        </Grid>
+                        <StackPanel Visibility="{Binding NeedsClientId, Converter={StaticResource Vis}}">
+                            <TextBlock Text="OAuth App Client ID (로그인용, 공개값)" Style="{StaticResource FieldLabel}"/>
+                            <TextBox Style="{StaticResource InputBox}" Text="{Binding ClientIdInput, UpdateSourceTrigger=PropertyChanged}"/>
+                        </StackPanel>
+                        <TextBlock Text="또는 직접 만든 토큰 붙여넣기 (Fine-grained personal access token)" Style="{StaticResource FieldLabel}"/>
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="저장" Command="{Binding SaveAndTestSyncCommand}" Margin="8,0,0,0"/>
+                            <Border Background="White" BorderBrush="#D7DCE4" BorderThickness="1" CornerRadius="8" MinHeight="34">
+                                <Grid>
+                                    <PasswordBox x:Name="TokenBox" BorderThickness="0" Background="Transparent" Padding="8,0" VerticalContentAlignment="Center"
+                                                 PasswordChanged="OnTokenChanged" FontSize="13"/>
+                                    <TextBlock x:Name="TokenHint" IsHitTestVisible="False" Margin="10,0,0,0" VerticalAlignment="Center" FontSize="12.5" Foreground="#9CA3AF"
+                                               Text="github_pat_로 시작하는 토큰"/>
+                                </Grid>
+                            </Border>
+                        </DockPanel>
+                    </StackPanel>
                 </StackPanel>
             </ScrollViewer>
         </Border>

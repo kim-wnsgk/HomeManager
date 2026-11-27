@@ -33,19 +33,132 @@ namespace HomeManager.Transaction.ViewModels
         public string TokenInput { get; set; } = "";
         public event Action? ClearTokenBox;
 
+        // 로그인 상태
+        [ObservableProperty] private string _login = "";
+        [ObservableProperty] private bool _isOwner;
+        [ObservableProperty] private bool _loginWaiting;
+        [ObservableProperty] private string _loginCode = "";
+        [ObservableProperty] private string _clientIdInput = "";
+        [ObservableProperty] private string _inviteName = "";
+        [ObservableProperty] private bool _showAdvanced;
+        public bool NeedsClientId => string.IsNullOrWhiteSpace(HomeManager.Core.Sync.GitHubAuth.ClientId);
+        private CancellationTokenSource? _loginCts;
+
+        // 프로그램 업데이트
+        public string AppVersion => HomeManager.Core.Update.AppUpdater.CurrentText;
+        public bool IsPublishedBuild => HomeManager.Core.Update.AppUpdater.IsPublishedBuild;
+        [ObservableProperty] private string _updateStatus = "";
+
         private void LoadSync()
         {
             var s = HomeManager.Core.Sync.SyncSettings.Load();
             SyncOwner = s.Owner; SyncRepo = s.Repo; SyncBranch = s.Branch; SyncAutoStart = s.AutoOnStart; SyncAutoExit = s.AutoOnExit;
             HasToken = s.TokenProtected != "";
+            Login = HasToken ? s.Login : "";
+            IsOwner = HasToken && string.Equals(s.Login, s.Owner, StringComparison.OrdinalIgnoreCase);
+            ClientIdInput = s.ClientId;
             SyncLast = s.LastSync is { } t ? $"마지막 동기화: {t:yyyy.MM.dd HH:mm} · {s.LastResult}" : "아직 동기화한 적 없어요";
+        }
+
+        /// <summary>GitHub로 로그인: 코드를 보여주고 브라우저에서 승인하면 토큰을 암호화해 저장 (PC마다 한 번)</summary>
+        [RelayCommand]
+        private async Task LoginGitHub()
+        {
+            var s = SaveSyncSettings();
+            var clientId = HomeManager.Core.Sync.GitHubAuth.EffectiveClientId(s);
+            if (clientId == "")
+            {
+                ShowAdvanced = true;
+                SyncStatus = "아래 '고급'에 OAuth App Client ID를 먼저 넣어주세요."; SyncStatusOk = false; return;
+            }
+            _loginCts?.Cancel();
+            _loginCts = new CancellationTokenSource();
+            try
+            {
+                SyncBusy = true; SyncStatus = "GitHub에 연결 중..."; SyncStatusOk = true;
+                var dc = await HomeManager.Core.Sync.GitHubAuth.StartAsync(clientId);
+                LoginCode = dc.UserCode; LoginWaiting = true;
+                try { Clipboard.SetText(dc.UserCode); } catch { }
+                OpenUrl(dc.VerifyUrl);
+                SyncStatus = $"열린 브라우저에 코드 {dc.UserCode} 를 붙여넣고(이미 복사됨) [Authorize]를 눌러주세요.";
+                var token = await HomeManager.Core.Sync.GitHubAuth.WaitForTokenAsync(clientId, dc, _loginCts.Token);
+                var login = await HomeManager.Core.Sync.GitHubAuth.GetLoginAsync(token) ?? "";
+                s = HomeManager.Core.Sync.SyncSettings.Load();
+                s.SetToken(token); s.Login = login; s.Save();
+                LoginWaiting = false; LoginCode = "";
+                AppLog.Info($"GitHub 로그인: {login}");
+                LoadSync();
+                await ConnectAsync(s);
+            }
+            catch (OperationCanceledException) { SyncStatus = "로그인을 취소했어요."; SyncStatusOk = true; }
+            catch (Exception ex) { SyncStatus = $"로그인 실패: {ex.Message}"; SyncStatusOk = false; AppLog.Warn($"GitHub 로그인 실패: {ex.Message}"); }
+            finally { LoginWaiting = false; SyncBusy = false; }
+        }
+
+        [RelayCommand] private void CancelLogin() => _loginCts?.Cancel();
+
+        /// <summary>로그인 직후: 연결 확인 → (주인이면 저장소가 없을 때 자동으로 만듦) → 첫 동기화</summary>
+        private async Task ConnectAsync(HomeManager.Core.Sync.SyncSettings s)
+        {
+            SyncBusy = true; SyncStatus = "데이터 저장소 확인 중..."; SyncStatusOk = true;
+            var (ok, msg) = await HomeManager.Core.Sync.GitHubSync.TestAsync(s);
+            if (!ok && IsOwner && msg.Contains("아직 없어요"))
+            {
+                var (made, m2) = await HomeManager.Core.Sync.GitHubSync.CreateRepoAsync(s);
+                if (made) (ok, msg) = await HomeManager.Core.Sync.GitHubSync.TestAsync(s);
+                else msg = m2;
+            }
+            SyncBusy = false; SyncStatus = msg; SyncStatusOk = ok;
+            if (ok) await SyncNow();
+        }
+
+        [RelayCommand]
+        private void Logout()
+        {
+            var s = HomeManager.Core.Sync.SyncSettings.Load();
+            s.TokenProtected = ""; s.Login = ""; s.Save();
+            LoadSync();
+            SyncStatus = "이 PC에서 로그아웃했어요. (데이터는 그대로 있어요)"; SyncStatusOk = true;
+        }
+
+        [RelayCommand]
+        private async Task CreateDataRepo()
+        {
+            var s = SaveSyncSettings();
+            SyncBusy = true; SyncStatus = "저장소 만드는 중...";
+            var (ok, msg) = await HomeManager.Core.Sync.GitHubSync.CreateRepoAsync(s);
+            SyncBusy = false; SyncStatus = msg; SyncStatusOk = ok;
+        }
+
+        [RelayCommand]
+        private async Task Invite()
+        {
+            if (string.IsNullOrWhiteSpace(InviteName)) { SyncStatus = "초대할 GitHub 아이디를 넣어주세요."; SyncStatusOk = false; return; }
+            var s = SaveSyncSettings();
+            SyncBusy = true; SyncStatus = "초대 중...";
+            var (ok, msg) = await HomeManager.Core.Sync.GitHubSync.InviteAsync(s, InviteName);
+            SyncBusy = false; SyncStatus = msg; SyncStatusOk = ok;
+            if (ok) InviteName = "";
+        }
+
+        [RelayCommand]
+        private async Task CheckUpdate()
+        {
+            if (!IsPublishedBuild) { UpdateStatus = "개발용 실행이라 자동 업데이트를 하지 않아요."; return; }
+            UpdateStatus = "확인 중...";
+            var info = await HomeManager.Core.Update.AppUpdater.CheckAsync();
+            if (info == null) { UpdateStatus = $"최신 버전이에요 ({AppVersion})."; return; }
+            UpdateStatus = $"새 버전 {info.VersionText} 받는 중...";
+            UpdateStatus = await HomeManager.Core.Update.AppUpdater.DownloadAsync(info)
+                ? $"새 버전 {info.VersionText}을 받아뒀어요. 프로그램을 껐다 켜면 적용돼요."
+                : "받기에 실패했어요. 잠시 후 다시 해주세요.";
         }
 
         private HomeManager.Core.Sync.SyncSettings SaveSyncSettings()
         {
             var s = HomeManager.Core.Sync.SyncSettings.Load();
             s.Owner = SyncOwner.Trim(); s.Repo = SyncRepo.Trim(); s.Branch = string.IsNullOrWhiteSpace(SyncBranch) ? "main" : SyncBranch.Trim();
-            s.AutoOnStart = SyncAutoStart; s.AutoOnExit = SyncAutoExit;
+            s.AutoOnStart = SyncAutoStart; s.AutoOnExit = SyncAutoExit; s.ClientId = ClientIdInput.Trim();
             if (!string.IsNullOrWhiteSpace(TokenInput)) { s.SetToken(TokenInput); TokenInput = ""; ClearTokenBox?.Invoke(); }
             s.Save();
             HasToken = s.TokenProtected != "";
@@ -56,7 +169,8 @@ namespace HomeManager.Transaction.ViewModels
         private async Task SaveAndTestSync()
         {
             var s = SaveSyncSettings();
-            if (!s.IsConfigured) { SyncStatus = "계정 이름, 저장소 이름, 토큰을 모두 넣어주세요."; SyncStatusOk = false; return; }
+            if (!s.IsConfigured) { SyncStatus = "먼저 [GitHub로 로그인]을 해주세요."; SyncStatusOk = false; return; }
+            if (s.Login == "") { s.Login = await HomeManager.Core.Sync.GitHubAuth.GetLoginAsync(s.GetToken()) ?? ""; s.Save(); LoadSync(); }
             SyncBusy = true; SyncStatus = "연결 확인 중...";
             var (ok, msg) = await HomeManager.Core.Sync.GitHubSync.TestAsync(s);
             SyncBusy = false; SyncStatus = msg; SyncStatusOk = ok;
@@ -77,7 +191,7 @@ namespace HomeManager.Transaction.ViewModels
         private void ForgetToken()
         {
             var s = HomeManager.Core.Sync.SyncSettings.Load();
-            s.TokenProtected = ""; s.Save(); HasToken = false;
+            s.TokenProtected = ""; s.Login = ""; s.Save(); LoadSync();
             SyncStatus = "이 PC에서 토큰을 지웠어요."; SyncStatusOk = true;
         }
 

@@ -266,10 +266,36 @@
                     <TextBlock Style="{StaticResource EmptyText}"
                                Text="갖고 있는 주식을 [＋ 주식 추가]로 넣으면 (종목 + 수량) 실시간 시세로 평가금액과 손익을 보여주고 총 자산에도 반영해요. 국내·미국 주식 모두 돼요."
                                Visibility="{Binding Stocks, Converter={StaticResource Vis}, ConverterParameter=!}"/>
-                    <ItemsControl ItemsSource="{Binding Stocks}">
+                    <ItemsControl ItemsSource="{Binding StockGroups}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Button Style="{StaticResource RowButton}" ToolTip="눌러서 수량·평단 수정"
+                                <Border BorderBrush="#E5E8EE" BorderThickness="1" CornerRadius="10" Margin="0,0,0,10" Padding="0,0,0,4">
+                                <StackPanel>
+                                    <!-- 증권사(계좌) 머리줄 -->
+                                    <Border Background="#F7F8FA" CornerRadius="10,10,0,0" Padding="14,9">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <Border Width="26" Height="26" CornerRadius="7" Background="#FFF1E0" Margin="0,0,10,0" VerticalAlignment="Center">
+                                                <TextBlock Text="&#xE825;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12.5" Foreground="#C27C00" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="{Binding Title}" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center"/>
+                                                    <ContentPresenter Content="{Binding Owner}" ContentTemplate="{StaticResource OwnerBadge}" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                                      Visibility="{Binding Converter={StaticResource Vis}}"/>
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding Sub}" FontSize="11" Foreground="{StaticResource SubTextBrush}" TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding TotalText}" FontSize="15" FontWeight="Bold" HorizontalAlignment="Right" Foreground="{StaticResource TextBrush}"/>
+                                                <TextBlock Text="{Binding ProfitText}" FontSize="11.5" FontWeight="SemiBold" HorizontalAlignment="Right" Foreground="{Binding ProfitColor}"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                    <ItemsControl ItemsSource="{Binding Rows}" Margin="4,4,4,0">
+                                    <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                <Button Style="{StaticResource RowButton}" ToolTip="눌러서 수량·평단·계좌 수정"
                                         Command="{Binding DataContext.EditStockCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -293,6 +319,11 @@
                                         </StackPanel>
                                     </Grid>
                                 </Button>
+                                    </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                                </Border>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>

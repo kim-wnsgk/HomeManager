@@ -9,6 +9,7 @@
     <RootNamespace>HomeManager.Shell</RootNamespace>
     <ApplicationIcon>Resources\app.ico</ApplicationIcon>
     <Product>HomeManager</Product>
+    <Version>1.0.0</Version>
     <AssemblyTitle>HomeManager - 우리집 가계부</AssemblyTitle>
   </PropertyGroup>
   <ItemGroup>
