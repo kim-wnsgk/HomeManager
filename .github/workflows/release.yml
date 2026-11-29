@@ -126,7 +126,9 @@ jobs:
           dotnet publish HomeManager.Mobile/HomeManager.Mobile.csproj -f net9.0-maccatalyst -c Release -p:MacOnly=true \
             -p:ApplicationDisplayVersion=$VERSION -p:ApplicationVersion=${{ github.run_number }} \
             -p:CreatePackage=false
-          APP=$(find HomeManager.Mobile/bin/Release/net9.0-maccatalyst -maxdepth 2 -name "*.app" -type d | head -1)
+          # 두 칩(arm64+x86_64)을 합친 앱은 RID 폴더 밖(net9.0-maccatalyst/)에 생김 → 그걸 우선
+          APP=$(find HomeManager.Mobile/bin/Release/net9.0-maccatalyst -maxdepth 1 -name "*.app" -type d | head -1)
+          [ -z "$APP" ] && APP=$(find HomeManager.Mobile/bin/Release/net9.0-maccatalyst -maxdepth 2 -name "*.app" -type d | grep arm64 | head -1)
           if [ -z "$APP" ]; then echo "앱(.app)을 못 찾음"; exit 1; fi
           echo "빌드된 앱: $APP"
           mkdir -p macout
@@ -135,6 +137,7 @@ jobs:
           # ad-hoc 서명 (이름을 바꿨으니 다시 서명)
           codesign --force --deep --sign - macout/HomeManager.app
           codesign --verify --deep --strict macout/HomeManager.app
+          lipo -archs macout/HomeManager.app/Contents/MacOS/*
           (cd macout && ditto -c -k --sequesterRsrc --keepParent HomeManager.app HomeManager-mac.zip)
           ls -la macout
 
