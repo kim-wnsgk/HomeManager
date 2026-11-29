@@ -7,7 +7,9 @@
              Shell.TabBarIsVisible="False">
     <Grid RowDefinitions="*,Auto">
         <ScrollView>
-            <VerticalStackLayout Padding="16,8,16,16">
+            <!-- 폰은 위아래 한 줄, 맥 넓은 창은 두 칸 (PageCode.cs의 Desktop.TwoColumns) -->
+            <Grid x:Name="Form" Padding="16,8,16,16">
+                <VerticalStackLayout x:Name="LeftCol">
                 <!-- 종류 -->
                 <FlexLayout Wrap="Wrap" BindableLayout.ItemsSource="{Binding TypeChips}">
                     <BindableLayout.ItemTemplate>
@@ -75,6 +77,8 @@
                     </FlexLayout>
                 </VerticalStackLayout>
 
+                </VerticalStackLayout>
+                <VerticalStackLayout x:Name="RightCol">
                 <!-- 분류 -->
                 <Label Text="분류" Style="{StaticResource Field}" />
                 <FlexLayout Wrap="Wrap" BindableLayout.ItemsSource="{Binding CategoryChips}">
@@ -161,7 +165,8 @@
                 <Label Text="{Binding Error}" TextColor="#E5484D" FontSize="13" Margin="0,10,0,0" IsVisible="{Binding Error, Converter={StaticResource HasValue}}" />
                 <Button Text="이 내역 지우기" Style="{StaticResource Small}" BackgroundColor="#FDECEC" TextColor="#E5484D" HorizontalOptions="Start" Margin="0,18,0,0"
                         Command="{Binding DeleteCommand}" IsVisible="{Binding IsEdit}" />
-            </VerticalStackLayout>
+                </VerticalStackLayout>
+            </Grid>
         </ScrollView>
 
         <!-- 저장 버튼 -->

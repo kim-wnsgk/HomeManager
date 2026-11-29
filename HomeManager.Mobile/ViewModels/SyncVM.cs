@@ -1,4 +1,4 @@
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using HomeManager.Core.Infrastructure.Logging;
 using HomeManager.Core.Sync;
@@ -120,7 +120,7 @@ public partial class SyncVM : ObservableObject
 		if (!await Shell.Current.DisplayAlert("로그아웃", "이 폰에서 GitHub 연결을 끊을까요? (폰에 있는 데이터는 그대로예요)", "끊기", "취소")) return;
 		var s = SyncSettings.Load();
 		s.TokenProtected = ""; s.Login = ""; s.Save();
-		SecureStorage.Default.Remove("github_token");
+		TokenStore.Clear();
 		Load();
 		Status = "연결을 끊었어요."; StatusOk = true;
 	}
@@ -161,7 +161,7 @@ public partial class MoreVM : ObservableObject
 		Toast.Show("새 버전 확인 중...");
 		var info = await MobileUpdater.CheckAsync();
 		if (info == null) { Toast.Show($"최신 버전이에요 ({AppInfo.Current.VersionString})"); return; }
-		if (await Shell.Current.DisplayAlert("새 버전", $"새 버전 {info.VersionText}을 설치할까요?", "설치", "취소"))
+		if (await Shell.Current.DisplayAlert("새 버전", $"새 버전 {info.VersionText}이 나왔어요.", MobileUpdater.ActionText, "취소"))
 			await MobileUpdater.InstallAsync(info);
 	}
 	public record Tile(string Icon, string Title, string Key, string Bg);

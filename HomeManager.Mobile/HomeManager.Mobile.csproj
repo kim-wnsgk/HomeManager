@@ -1,7 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
-	<!-- HomeManager 안드로이드 앱. 계산/동기화는 PC와 같은 HomeManager.Shared를 씀 -->
+	<!-- HomeManager 안드로이드 앱 + 맥 앱(Mac Catalyst). 계산/동기화는 PC와 같은 HomeManager.Shared를 씀 -->
 	<PropertyGroup>
-		<TargetFramework>net9.0-android</TargetFramework>
+		<TargetFrameworks>net9.0-android</TargetFrameworks>
+		<!-- 맥 앱은 맥에서만 빌드 (윈도우에서는 maccatalyst 워크로드가 없어 복원이 깨지지 않게) -->
+		<TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('osx'))">$(TargetFrameworks);net9.0-maccatalyst</TargetFrameworks>
+		<!-- 맥 앱만 빌드할 때 (-p:MacOnly=true): 안드로이드 워크로드 없이도 복원되게 -->
+		<TargetFrameworks Condition="'$(MacOnly)' == 'true'">net9.0-maccatalyst</TargetFrameworks>
 		<OutputType>Exe</OutputType>
 		<RootNamespace>HomeManager.Mobile</RootNamespace>
 		<UseMaui>true</UseMaui>
@@ -14,13 +18,24 @@
 		<ApplicationId>com.kimwnsgk.homemanager</ApplicationId>
 		<ApplicationDisplayVersion>1.0.0</ApplicationDisplayVersion>
 		<ApplicationVersion>1</ApplicationVersion>
-		<SupportedOSPlatformVersion>24.0</SupportedOSPlatformVersion>
+		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">24.0</SupportedOSPlatformVersion>
+		<SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">15.0</SupportedOSPlatformVersion>
 
 		<!-- 설치 파일 하나로 (스토어 없이 직접 설치) -->
 		<AndroidPackageFormat>apk</AndroidPackageFormat>
 	</PropertyGroup>
 
-	<PropertyGroup Condition="'$(Configuration)' == 'Release'">
+	<!-- 맥: 애플 개발자 등록 없이 ad-hoc 서명. 앱 샌드박스 없음(Entitlements 비어 있음) -->
+	<PropertyGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'maccatalyst'">
+		<CodesignKey>-</CodesignKey>
+		<CodesignEntitlements>Platforms/MacCatalyst/Entitlements.plist</CodesignEntitlements>
+		<EnableCodeSigning>true</EnableCodeSigning>
+		<CreatePackage>false</CreatePackage>
+		<RuntimeIdentifiers>maccatalyst-arm64;maccatalyst-x64</RuntimeIdentifiers>
+		<MtouchLink>SdkOnly</MtouchLink>
+	</PropertyGroup>
+
+	<PropertyGroup Condition="'$(Configuration)' == 'Release' And $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
 		<AndroidLinkMode>SdkOnly</AndroidLinkMode>
 		<RunAOTCompilation>false</RunAOTCompilation>
 	</PropertyGroup>

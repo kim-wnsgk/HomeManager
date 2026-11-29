@@ -272,6 +272,7 @@ public class VmPage : ContentPage
 		Title = title; BindingContext = vm; _refresh = refresh;
 		Shell.SetNavBarIsVisible(this, navBar);
 		Shell.SetTabBarIsVisible(this, false);
+		Desktop.Fit(this);
 	}
 	protected override void OnAppearing() { base.OnAppearing(); AppState.Changed += OnChanged; _refresh?.Invoke(); }
 	protected override void OnDisappearing() { AppState.Changed -= OnChanged; base.OnDisappearing(); }

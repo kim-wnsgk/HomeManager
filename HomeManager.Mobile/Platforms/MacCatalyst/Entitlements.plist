@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<!-- ad-hoc 서명이라 샌드박스·키체인 그룹 권한 없음. 토큰은 키체인이 막히면 TokenStore가 암호화 파일로 대신 저장 -->
+<dict>
+</dict>
+</plist>

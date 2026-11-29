@@ -8,7 +8,7 @@ namespace HomeManager.Mobile.Pages;
 public partial class HomePage : ContentPage
 {
 	private readonly HomeVM _vm = new();
-	public HomePage() { InitializeComponent(); BindingContext = _vm; }
+	public HomePage() { InitializeComponent(); BindingContext = _vm; Desktop.Fit(this); }
 	protected override void OnAppearing() { base.OnAppearing(); AppState.Changed += OnChanged; AppState.SyncStateChanged += OnChanged; _vm.RefreshAll(); }
 	protected override void OnDisappearing() { AppState.Changed -= OnChanged; AppState.SyncStateChanged -= OnChanged; base.OnDisappearing(); }
 	private void OnChanged() => MainThread.BeginInvokeOnMainThread(_vm.RefreshAll);
@@ -17,7 +17,21 @@ public partial class HomePage : ContentPage
 public partial class HistoryPage : ContentPage
 {
 	private readonly HistoryVM _vm = new();
-	public HistoryPage() { InitializeComponent(); BindingContext = _vm; }
+	public HistoryPage()
+	{
+		InitializeComponent(); BindingContext = _vm;
+		// 맥 넓은 창: 내역을 두 줄씩 나란히
+		if (Desktop.IsDesktop)
+		{
+			Desktop.Fit(this, 1300);
+			EntryList.SizeChanged += (_, _) =>
+			{
+				var span = EntryList.Width >= Desktop.TwoColumnWidth ? 2 : 1;
+				if (EntryList.ItemsLayout is GridItemsLayout g && g.Span == span) return;
+				EntryList.ItemsLayout = new GridItemsLayout(span, ItemsLayoutOrientation.Vertical);
+			};
+		}
+	}
 	protected override void OnAppearing() { base.OnAppearing(); AppState.Changed += OnChanged; _vm.RefreshAll(); }
 	protected override void OnDisappearing() { AppState.Changed -= OnChanged; base.OnDisappearing(); }
 	private void OnChanged() => _vm.RefreshAll();
@@ -26,7 +40,7 @@ public partial class HistoryPage : ContentPage
 public partial class CalendarPage : ContentPage
 {
 	private readonly CalendarVM _vm = new();
-	public CalendarPage() { InitializeComponent(); BindingContext = _vm; }
+	public CalendarPage() { InitializeComponent(); BindingContext = _vm; Desktop.Fit(this, 1100); }
 	protected override void OnAppearing() { base.OnAppearing(); AppState.Changed += OnChanged; _vm.RefreshAll(); }
 	protected override void OnDisappearing() { AppState.Changed -= OnChanged; base.OnDisappearing(); }
 	private void OnChanged() => _vm.RefreshAll();
@@ -35,7 +49,7 @@ public partial class CalendarPage : ContentPage
 public partial class AssetsPage : ContentPage
 {
 	private readonly AssetsVM _vm = new();
-	public AssetsPage() { InitializeComponent(); BindingContext = _vm; }
+	public AssetsPage() { InitializeComponent(); BindingContext = _vm; Desktop.Fit(this); }
 	protected override async void OnAppearing()
 	{
 		base.OnAppearing(); AppState.Changed += OnChanged; _vm.RefreshAll();
@@ -48,7 +62,7 @@ public partial class AssetsPage : ContentPage
 public partial class UpcomingPage : ContentPage
 {
 	private readonly UpcomingVM _vm = new();
-	public UpcomingPage() { InitializeComponent(); BindingContext = _vm; }
+	public UpcomingPage() { InitializeComponent(); BindingContext = _vm; Desktop.Fit(this); }
 	protected override void OnAppearing() { base.OnAppearing(); AppState.Changed += OnChanged; _vm.RefreshAll(); }
 	protected override void OnDisappearing() { AppState.Changed -= OnChanged; base.OnDisappearing(); }
 	private void OnChanged() => _vm.RefreshAll();
@@ -57,7 +71,7 @@ public partial class UpcomingPage : ContentPage
 public partial class MorePage : ContentPage
 {
 	private readonly MoreVM _vm = new();
-	public MorePage() { InitializeComponent(); BindingContext = _vm; }
+	public MorePage() { InitializeComponent(); BindingContext = _vm; Desktop.Fit(this); }
 	protected override void OnAppearing() { base.OnAppearing(); AppState.Changed += OnChanged; _vm.Refresh(); }
 	protected override void OnDisappearing() { AppState.Changed -= OnChanged; base.OnDisappearing(); }
 	private void OnChanged() => _vm.Refresh();
@@ -65,7 +79,7 @@ public partial class MorePage : ContentPage
 
 public partial class SyncPage : ContentPage
 {
-	public SyncPage() { InitializeComponent(); BindingContext = new SyncVM(); }
+	public SyncPage() { InitializeComponent(); BindingContext = new SyncVM(); Desktop.Fit(this, 760); }
 }
 
 public partial class EntryPage : ContentPage
@@ -75,6 +89,9 @@ public partial class EntryPage : ContentPage
 		InitializeComponent();
 		BindingContext = vm;
 		Title = vm.Title;
+		// 폰: 위아래로 한 줄 / 맥 넓은 창: 왼쪽(금액·날짜·누가·내용) 오른쪽(분류·결제·메모) 두 칸
+		Desktop.TwoColumns(Form, LeftCol, RightCol);
+		Desktop.Fit(this, 1100);
 		vm.CloseRequested += async () => await Navigation.PopAsync();
 	}
 

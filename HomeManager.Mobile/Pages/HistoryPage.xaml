@@ -34,7 +34,7 @@
             <Label Text="{Binding Summary}" Style="{StaticResource SubText}" Margin="4,6,0,0" />
         </VerticalStackLayout>
 
-        <CollectionView Grid.Row="4" ItemsSource="{Binding Groups}" IsGrouped="True" SelectionMode="None">
+        <CollectionView x:Name="EntryList" Grid.Row="4" ItemsSource="{Binding Groups}" IsGrouped="True" SelectionMode="None">
             <CollectionView.EmptyView>
                 <Label Text="이 달에는 내역이 없어요." Style="{StaticResource SubText}" HorizontalOptions="Center" Margin="0,40" />
             </CollectionView.EmptyView>

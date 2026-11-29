@@ -1,4 +1,8 @@
-﻿using HomeManager.Mobile.Pages;
+﻿using HomeManager.Core.Sync;
+using HomeManager.Mobile.Pages;
+using HomeManager.Mobile.Services;
+using Microsoft.Maui.Controls.Shapes;
+using static HomeManager.Mobile.Services.Desktop;
 
 namespace HomeManager.Mobile;
 
@@ -10,5 +14,167 @@ public partial class AppShell : Shell
 		Routing.RegisterRoute("entry", typeof(EntryPage));
 		Routing.RegisterRoute("sync", typeof(SyncPage));
 		Routing.RegisterRoute("upcoming", typeof(UpcomingPage));
+		// 폰은 XAML의 하단 탭 그대로, 맥(넓은 창)은 PC 프로그램과 같은 왼쪽 메뉴로 바꿈
+		if (IsDesktop) UseSideMenu();
+	}
+
+	private record Screen(string Route, Func<Page> Create);
+	private record NavEntry(string Title, string Icon, string Route, string[] ActiveFor);
+
+	private readonly List<(NavEntry Nav, Border View)> _navViews = new();
+	private Label? _syncText;
+
+	/// <summary>맥: 하단 탭 대신 PC(WPF)와 같은 어두운 왼쪽 메뉴 + 가계부 안의 탭</summary>
+	private void UseSideMenu()
+	{
+		var ledgerKeys = LedgerTabs.Select(t => t.Key).ToArray();
+		Page L(Page p, string tab) => Frame(p, "가계부", Icons.Wallet, tab, AddEntry);
+
+		var screens = new[]
+		{
+			new Screen("home", () => L(new HomePage(), "home")),
+			new Screen("calendar", () => L(new CalendarPage(), "calendar")),
+			new Screen("history", () => L(new HistoryPage(), "history")),
+			new Screen("cards", () => L(CardsPage.Create(), "cards")),
+			new Screen("assets", () => L(new AssetsPage(), "assets")),
+			new Screen("upcoming", () => L(new UpcomingPage(), "upcoming")),
+			new Screen("stats", () => L(StatsPage.Create(), "stats")),
+			new Screen("settings", () => L(new MorePage(), "settings")),
+			new Screen("car", () => Frame(CarPage.Create(), "차계부", Icons.Car, null, null)),
+			new Screen("memo", () => Frame(MemoListPage.Create(), "메모", Icons.Memo, null, null)),
+			new Screen("diary", () => Frame(DiaryPageBuilder.Create(), "일기", Icons.Diary, null, null)),
+			new Screen("shopping", () => Frame(ShoppingPage.Create(), "쇼핑 리스트", Icons.Cart, null, null)),
+			new Screen("schedule", () => Frame(SchedulePage.Create(), "일정", Icons.Calendar, null, null)),
+		};
+
+		Items.Clear();
+		foreach (var s in screens)
+		{
+			var item = new FlyoutItem { Title = s.Route, Route = s.Route };
+			item.Items.Add(new ShellContent { Route = s.Route + "_page", ContentTemplate = new DataTemplate(s.Create) });
+			Items.Add(item);
+		}
+
+		FlyoutBehavior = FlyoutBehavior.Locked;
+		FlyoutWidth = 212;
+		FlyoutBackgroundColor = Sidebar;
+		SetBackgroundColor(this, Colors.White);
+		SetNavBarHasShadow(this, false);
+
+		// ── 사이드바 (HomeManager.Shell/Views/MainWindow.xaml 과 같은 구성) ──
+		var menu = new VerticalStackLayout();
+		menu.Add(Logo());
+		menu.Add(SectionTitle("돈 관리", 0));
+		menu.Add(Nav(new NavEntry("가계부", Icons.Wallet, "home", ledgerKeys)));
+		menu.Add(Nav(new NavEntry("차계부", Icons.Car, "car", new[] { "car" })));
+		menu.Add(SectionTitle("생활", 18));
+		menu.Add(Nav(new NavEntry("메모", Icons.Memo, "memo", new[] { "memo" })));
+		menu.Add(Nav(new NavEntry("일기", Icons.Diary, "diary", new[] { "diary" })));
+		menu.Add(Nav(new NavEntry("쇼핑 리스트", Icons.Cart, "shopping", new[] { "shopping" })));
+		menu.Add(Nav(new NavEntry("일정", Icons.Calendar, "schedule", new[] { "schedule" })));
+
+		var root = new Grid { RowDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, BackgroundColor = Sidebar };
+		root.Add(menu, 0, 0);
+		root.Add(Bottom(), 0, 1);
+		FlyoutContent = root;
+
+		Navigated += (_, _) => UpdateActive();
+		AppState.SyncStateChanged += () => MainThread.BeginInvokeOnMainThread(UpdateSyncText);
+		AppState.Changed += UpdateSyncText;
+		UpdateActive(); UpdateSyncText();
+	}
+
+	private static View Logo() => new HorizontalStackLayout
+	{
+		Margin = new Thickness(18, 24, 16, 22), Spacing = 10,
+		Children =
+		{
+			new Border
+			{
+				WidthRequest = 38, HeightRequest = 38, StrokeThickness = 0, BackgroundColor = Primary, StrokeShape = new RoundRectangle { CornerRadius = 10 },
+				Content = new Grid { Children = { new Label { Text = "H", FontSize = 20, FontAttributes = FontAttributes.Bold, TextColor = Colors.White, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center } } },
+			},
+			new VerticalStackLayout
+			{
+				VerticalOptions = LayoutOptions.Center,
+				Children =
+				{
+					new Label { Text = "HomeManager", FontSize = 17, FontAttributes = FontAttributes.Bold, TextColor = Colors.White },
+					new Label { Text = "우리 둘만의 생활관리", FontSize = 11, TextColor = Color.FromArgb("#8A9BB4"), Margin = new Thickness(0, 2, 0, 0) },
+				}
+			}
+		}
+	};
+
+	private static View SectionTitle(string text, double top) =>
+		new Label { Text = text, TextColor = SidebarSub, FontSize = 11, FontAttributes = FontAttributes.Bold, Margin = new Thickness(22, top, 0, 6) };
+
+	private View Nav(NavEntry n)
+	{
+		var b = new Border { StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = 10 }, Padding = new Thickness(12, 11), Margin = new Thickness(10, 2) };
+		_navViews.Add((n, b));
+		Tap(b, () => GoTo(n.Route), null);
+		var p = new PointerGestureRecognizer();
+		p.PointerEntered += (_, _) => { if (!IsActive(n)) b.BackgroundColor = SidebarHover; };
+		p.PointerExited += (_, _) => { if (!IsActive(n)) b.BackgroundColor = Colors.Transparent; };
+		b.GestureRecognizers.Add(p);
+		return b;
+	}
+
+	private bool IsActive(NavEntry n) => n.ActiveFor.Contains(CurrentItem?.Route ?? "");
+
+	/// <summary>지금 화면에 맞춰 메뉴 강조 (PC: 파란 배경 + 흰 글씨)</summary>
+	private void UpdateActive()
+	{
+		foreach (var (n, b) in _navViews)
+		{
+			var on = IsActive(n);
+			var fg = on ? Colors.White : SidebarText;
+			b.BackgroundColor = on ? Primary : Colors.Transparent;
+			b.Shadow = on ? new Shadow { Brush = Primary, Opacity = 0.35f, Radius = 12, Offset = new Point(0, 2) } : null!;
+			b.Content = new HorizontalStackLayout
+			{
+				Spacing = 10,
+				Children =
+				{
+					new Grid { WidthRequest = 22, Children = { Icon(n.Icon, fg, 16) } },
+					new Label { Text = n.Title, FontSize = 14, TextColor = fg, FontAttributes = on ? FontAttributes.Bold : FontAttributes.None, VerticalOptions = LayoutOptions.Center },
+				}
+			};
+		}
+	}
+
+	/// <summary>아래쪽: 동기화 버튼 + 상태 (PC와 같음)</summary>
+	private View Bottom()
+	{
+		_syncText = new Label { FontSize = 10.5, TextColor = Color.FromArgb("#8A9BB4"), LineBreakMode = LineBreakMode.TailTruncation };
+		var sync = new Border
+		{
+			BackgroundColor = Color.FromRgba(255, 255, 255, 0x26), StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = 10 },
+			Padding = new Thickness(12, 9), Margin = new Thickness(0, 0, 0, 10),
+			Content = new HorizontalStackLayout
+			{
+				Spacing = 10,
+				Children =
+				{
+					Icon(Icons.Sync, Color.FromArgb("#9DB7FF"), 15),
+					new VerticalStackLayout { Children = { new Label { Text = "동기화", TextColor = Colors.White, FontSize = 13, FontAttributes = FontAttributes.Bold }, _syncText } },
+				}
+			}
+		};
+		Tap(sync, async () =>
+		{
+			if (!SyncSettings.Load().IsConfigured) { await Navigation.PushAsync(new SyncPage()); return; }
+			await AppState.SyncAsync(quiet: false);
+		}, Color.FromRgba(255, 255, 255, 0x3D));
+		var version = new Label { Text = $"● 버전 {AppInfo.Current.VersionString}", TextColor = SidebarSub, FontSize = 11, Margin = new Thickness(8, 0, 0, 0) };
+		return new VerticalStackLayout { Padding = new Thickness(12, 8, 12, 14), Children = { sync, version } };
+	}
+
+	private void UpdateSyncText()
+	{
+		if (_syncText == null) return;
+		var s = SyncSettings.Load();
+		_syncText.Text = AppState.Syncing ? "동기화 중..." : !s.IsConfigured ? "연결 안 됨 — 눌러서 설정" : s.LastSync is { } t ? $"마지막 {t:M.d HH:mm}" : "아직 안 함";
 	}
 }

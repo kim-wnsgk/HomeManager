@@ -1,5 +1,5 @@
-# master에 코드가 올라오면 자동으로 PC 프로그램(HomeManager.exe)과 폰 앱(HomeManager.apk)을 빌드해서
-# GitHub Releases에 같은 버전으로 올립니다. 각 PC·폰의 HomeManager는 새 Release를 보고 알아서 업데이트합니다.
+# master에 코드가 올라오면 자동으로 PC 프로그램(HomeManager.exe), 폰 앱(HomeManager.apk), 맥 앱(HomeManager-mac.zip)을 빌드해서
+# GitHub Releases에 같은 버전으로 올립니다. 각 PC·폰·맥의 HomeManager는 새 Release를 보고 알아서 업데이트합니다.
 name: release
 
 on:
@@ -87,3 +87,52 @@ jobs:
           $files = @("out/HomeManager.exe")
           if (Test-Path out/HomeManager.apk) { $files += "out/HomeManager.apk" }
           gh release create "v$env:VERSION" @files --title "HomeManager $env:VERSION" --notes "$msg" --target "${{ github.sha }}"
+
+  # ── 맥 앱 (Mac Catalyst) ──
+  # 위 build job이 Release를 만든 뒤, 같은 Release에 HomeManager-mac.zip 을 덧붙임.
+  # 애플 개발자 등록이 없으므로 ad-hoc 서명(-). 맥 빌드가 실패해도 PC·폰 배포에는 영향 없음.
+  mac:
+    needs: build
+    # .NET 9 맥 워크로드(26.5)는 Xcode 26.5가 필요 → macOS 26 러너
+    runs-on: macos-26
+    env:
+      VERSION: 1.0.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode 26.5
+        run: |
+          X=$(ls -d /Applications/Xcode_26.5*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$X" ]; then sudo xcode-select -s "$X"; fi
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Show SDK / Xcode
+        run: |
+          dotnet --version
+          xcodebuild -version
+
+      - name: Publish Mac app
+        run: |
+          dotnet workload install maui-maccatalyst
+          dotnet publish HomeManager.Mobile/HomeManager.Mobile.csproj -f net9.0-maccatalyst -c Release -p:MacOnly=true \
+            -p:ApplicationDisplayVersion=$VERSION -p:ApplicationVersion=${{ github.run_number }} \
+            -p:CreatePackage=false
+          APP=$(find HomeManager.Mobile/bin/Release/net9.0-maccatalyst -maxdepth 2 -name "*.app" -type d | head -1)
+          if [ -z "$APP" ]; then echo "앱(.app)을 못 찾음"; exit 1; fi
+          echo "빌드된 앱: $APP"
+          mkdir -p macout
+          rm -rf macout/HomeManager.app
+          ditto "$APP" macout/HomeManager.app
+          # ad-hoc 서명 (이름을 바꿨으니 다시 서명)
+          codesign --force --deep --sign - macout/HomeManager.app
+          codesign --verify --deep --strict macout/HomeManager.app
+          (cd macout && ditto -c -k --sequesterRsrc --keepParent HomeManager.app HomeManager-mac.zip)
+          ls -la macout
+
+      - name: Upload to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "v$VERSION" macout/HomeManager-mac.zip --clobber
