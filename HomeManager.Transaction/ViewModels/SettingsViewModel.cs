@@ -299,7 +299,7 @@ namespace HomeManager.Transaction.ViewModels
                     MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
             Data.ExpenseCategories = new(Defaults.ExpenseCategories);
             Data.IncomeCategories = new(Defaults.IncomeCategories);
-            Store.Save("예산 변경");
+            Store.Save("분류 기본값으로");
         }
 
         // ── 예산 ──
@@ -310,7 +310,7 @@ namespace HomeManager.Transaction.ViewModels
             Data.Budgets = Budgets.Select(b => new BudgetItem { Owner = b.Owner, Category = b.Category, Amount = Money.Parse(b.AmountText) ?? 0 })
                                   .Where(b => b.Amount > 0)
                                   .GroupBy(b => (b.Owner, b.Category)).Select(g => g.Last()).ToList();
-            Store.Save("분류 기본값으로");
+            Store.Save("예산 변경");
             BudgetMessage = $"예산 {Data.Budgets.Count}개를 저장했어요 ✔";
         }
 
