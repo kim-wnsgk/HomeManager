@@ -65,10 +65,7 @@ namespace HomeManager.Shopping.ViewModels
         public override void Refresh()
         {
             var todo = _store.Data.Items.Where(i => !i.IsDone).ToList();
-            Groups = todo.GroupBy(i => i.Category)
-                .OrderBy(g => Array.IndexOf(Categories, g.Key) is var x && x < 0 ? 99 : x)
-                .Select(g => new ShopGroup(g.Key, g.OrderByDescending(i => i.Urgent).ThenBy(i => i.AddedDate).Select(i => new ShopRow(i)).ToList()))
-                .ToList();
+            Groups = MakeGroups(UrgentOnly ? todo.Where(i => i.Urgent) : todo);
             DoneRows = _store.Data.Items.Where(i => i.IsDone).OrderByDescending(i => i.DoneAt).Select(i => new ShopRow(i)).ToList();
             TodoTotal = todo.Sum(i => i.Price);
             DoneUnrecorded = _store.Data.Items.Where(i => i.IsDone && string.IsNullOrEmpty(i.LedgerEntryId)).Sum(i => i.Price);
@@ -77,6 +74,11 @@ namespace HomeManager.Shopping.ViewModels
             Frequent = _store.Data.History.Where(h => !inList.Contains(h.Name)).OrderByDescending(h => h.Count).ThenByDescending(h => h.Last).Take(14).ToList();
             OnPropertyChanged(nameof(Suggestions)); OnPropertyChanged(nameof(HasDone)); OnPropertyChanged(nameof(HasUnrecorded));
         }
+
+        private static List<ShopGroup> MakeGroups(IEnumerable<ShopItem> items) => items.GroupBy(i => i.Category)
+                .OrderBy(g => Array.IndexOf(Categories, g.Key) is var x && x < 0 ? 99 : x)
+                .Select(g => new ShopGroup(g.Key, g.OrderByDescending(i => i.Urgent).ThenBy(i => i.AddedDate).Select(i => new ShopRow(i)).ToList()))
+                .ToList();
 
         partial void OnInNameChanged(string value)
         {
@@ -97,6 +99,29 @@ namespace HomeManager.Shopping.ViewModels
         {
             var name = InName.Trim();
             if (name == "") { FocusName?.Invoke(); return; }
+
+            // "우유, 계란, 두부" 처럼 쉼표로 여러 개를 한 번에
+            var names = name.Split(new[] { ',', '，', '、', '/' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().ToList();
+            if (Editing == null && names.Count > 1)
+            {
+                foreach (var n in names)
+                {
+                    var h = _store.Data.History.FirstOrDefault(x => x.Name == n);
+                    var item = new ShopItem
+                    {
+                        Id = Guid.NewGuid().ToString("N"), AddedDate = DateTime.Now, Name = n, AddedBy = InBy, Urgent = InUrgent,
+                        Category = h?.Category ?? InCategory, Price = h?.Price ?? 0
+                    };
+                    _store.Data.Items.Add(item);
+                    Remember(item);
+                }
+                _store.Save($"쇼핑 추가 {names.Count}개: {string.Join(", ", names)}");
+                InName = ""; InQty = ""; InPrice = ""; InMemo = ""; InUrgent = false;
+                Refresh();
+                ShowToast($"{names.Count}개를 한 번에 추가했어요");
+                FocusName?.Invoke();
+                return;
+            }
             var it = Editing ?? new ShopItem { Id = Guid.NewGuid().ToString("N"), AddedDate = DateTime.Now };
             it.Name = name; it.Qty = InQty.Trim(); it.Category = InCategory; it.Price = ParsePrice(InPrice); it.Memo = InMemo.Trim();
             it.AddedBy = InBy; it.Urgent = InUrgent;
@@ -171,6 +196,30 @@ namespace HomeManager.Shopping.ViewModels
             Refresh();
             ShowToast($"산 것 {done.Count}개를 정리했어요", () => { _store.Data.Items.AddRange(done); _store.Save("산 것 정리 취소"); Refresh(); });
         }
+
+        /// <summary>살 것 목록을 글자로 복사 (카톡으로 보내기 좋게)</summary>
+        [RelayCommand]
+        private void CopyList()
+        {
+            var todo = _store.Data.Items.Where(i => !i.IsDone).ToList();
+            if (todo.Count == 0) { ShowToast("복사할 살 것이 없어요"); return; }
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine($"🛒 장볼 것 ({DateTime.Today:M/d}) · {todo.Count}개");
+            foreach (var g in MakeGroups(todo))
+            {
+                sb.AppendLine();
+                sb.AppendLine($"[{g.Category}]");
+                foreach (var r in g.Items)
+                    sb.AppendLine($"☐ {r.Name}" + (r.Item.Urgent ? " ‼급함" : "") + (r.HasMemo ? $" ({r.Item.Memo})" : "") + (r.Item.Price > 0 ? $" · {r.Item.Price:N0}원" : ""));
+            }
+            if (TodoTotal > 0) { sb.AppendLine(); sb.AppendLine($"예상 {TodoTotal:N0}원"); }
+            try { System.Windows.Clipboard.SetText(sb.ToString().TrimEnd()); ShowToast("목록을 복사했어요. 카톡에 붙여넣기(Ctrl+V) 하세요"); }
+            catch { ShowToast("복사하지 못했어요. 잠시 뒤 다시 눌러주세요"); }
+        }
+
+        /// <summary>급한 것만 / 전체 보기</summary>
+        [ObservableProperty] private bool _urgentOnly;
+        partial void OnUrgentOnlyChanged(bool value) => Refresh();
 
         [RelayCommand]
         private void ForgetFrequent(ShopHistory? h)

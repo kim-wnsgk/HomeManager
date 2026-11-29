@@ -36,6 +36,15 @@
         <DockPanel>
             <!-- 헤더 -->
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <CheckBox Content="급한 것만 보기" IsChecked="{Binding UrgentOnly}" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                    <Button Style="{StaticResource SecondaryButton}" Command="{Binding CopyListCommand}" ToolTip="살 것 목록을 글자로 복사 → 카톡 등에 붙여넣기">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE8C8;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock Text="목록 복사 (카톡 공유)"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Border Width="40" Height="40" CornerRadius="12" Background="#E3F6EC">
                         <TextBlock Text="&#xE7BF;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="19" Foreground="#12A26B" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -97,7 +106,7 @@
                         <RadioButton Style="{StaticResource OwnerRadio}" Content="아내" IsChecked="{Binding InBy, Converter={StaticResource Eq}, ConverterParameter=아내}"/>
                         <RadioButton Style="{StaticResource OwnerRadio}" Content="공동" IsChecked="{Binding InBy, Converter={StaticResource Eq}, ConverterParameter=공동}"/>
                         <CheckBox Content="급해요" IsChecked="{Binding InUrgent}" Margin="12,0,0,0" VerticalAlignment="Center"/>
-                        <TextBlock Text="Enter로 바로 추가 · 예전에 산 물건은 분류·가격이 자동으로 채워져요" Style="{StaticResource SubText}" VerticalAlignment="Center" Margin="16,0,0,0"/>
+                        <TextBlock Text="Enter로 바로 추가 · 쉼표로 여러 개 한 번에 (우유, 계란, 두부) · 예전에 산 물건은 분류·가격 자동" Style="{StaticResource SubText}" VerticalAlignment="Center" Margin="16,0,0,0"/>
                     </StackPanel>
                 </StackPanel>
             </Border>

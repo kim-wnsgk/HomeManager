@@ -33,17 +33,21 @@
                 <!-- 왼쪽: 검색 + 목록 -->
                 <DockPanel>
                     <Grid DockPanel.Dock="Top" Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                        <ComboBox Grid.Column="1" ItemsSource="{Binding SortList}" SelectedItem="{Binding Sort}" Width="108" Margin="8,0,0,0" VerticalAlignment="Center" ToolTip="정렬"/>
                         <TextBox Style="{StaticResource InputBox}" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=200}" Padding="32,0,10,0"/>
                         <TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Foreground="#9CA3AF" Margin="11,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
                         <TextBlock Text="메모 검색" FontSize="13" Foreground="#9CA3AF" Margin="33,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"
                                    Visibility="{Binding Search, Converter={StaticResource Vis}, ConverterParameter=!}"/>
                     </Grid>
-                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,12">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                    <StackPanel Orientation="Horizontal">
                         <RadioButton Style="{StaticResource OwnerRadio}" Content="전체" IsChecked="{Binding AuthorFilter, Converter={StaticResource Eq}, ConverterParameter=전체}"/>
                         <RadioButton Style="{StaticResource OwnerRadio}" Content="남편" IsChecked="{Binding AuthorFilter, Converter={StaticResource Eq}, ConverterParameter=남편}"/>
                         <RadioButton Style="{StaticResource OwnerRadio}" Content="아내" IsChecked="{Binding AuthorFilter, Converter={StaticResource Eq}, ConverterParameter=아내}"/>
                         <RadioButton Style="{StaticResource OwnerRadio}" Content="공동" IsChecked="{Binding AuthorFilter, Converter={StaticResource Eq}, ConverterParameter=공동}"/>
                     </StackPanel>
+                    </DockPanel>
                     <Grid>
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <ItemsControl ItemsSource="{Binding Cards}" Margin="0,0,6,0">
@@ -71,6 +75,9 @@
                                                 <TextBlock Text="{Binding Preview}" FontSize="12" Foreground="#4B5563" TextWrapping="Wrap" MaxHeight="34" TextTrimming="CharacterEllipsis" Margin="0,4,0,6"/>
                                                 <DockPanel>
                                                     <ContentPresenter DockPanel.Dock="Left" Content="{Binding Item.Author}" ContentTemplate="{StaticResource OwnerBadge}"/>
+                                                    <Border DockPanel.Dock="Left" CornerRadius="8" Padding="7,1" Margin="6,0,0,0" Background="#80FFFFFF" VerticalAlignment="Center" Visibility="{Binding CheckText, Converter={StaticResource Vis}}">
+                                                        <TextBlock Text="{Binding CheckText}" FontSize="10.5" FontWeight="SemiBold" Foreground="{Binding Accent}"/>
+                                                    </Border>
                                                     <TextBlock Text="{Binding DateText}" FontSize="11" Foreground="{StaticResource SubTextBrush}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                                                 </DockPanel>
                                             </StackPanel>
@@ -92,6 +99,12 @@
                         <!-- 도구 모음 -->
                         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Style="{StaticResource IconButton}" Command="{Binding MakeChecklistCommand}" ToolTip="체크리스트 (줄마다 체크 상자) — 이미 있으면 항목 하나 추가" Margin="0,0,4,0">
+                                    <TextBlock Text="&#xE73E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Foreground="#4B5563"/>
+                                </Button>
+                                <Button Style="{StaticResource IconButton}" Command="{Binding DuplicateCommand}" ToolTip="복제" Margin="0,0,4,0">
+                                    <TextBlock Text="&#xE8C8;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Foreground="#4B5563"/>
+                                </Button>
                                 <Button Style="{StaticResource IconButton}" Command="{Binding TogglePinCommand}" ToolTip="맨 위에 고정">
                                     <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15">
                                         <TextBlock.Style>
@@ -153,7 +166,7 @@
                             </StackPanel>
                         </DockPanel>
 
-                        <TextBlock DockPanel.Dock="Bottom" Text="{Binding SavedText}" FontSize="11" Foreground="{StaticResource SubTextBrush}" HorizontalAlignment="Right" Margin="0,8,0,0"/>
+                        <TextBlock DockPanel.Dock="Bottom" FontSize="11" Foreground="{StaticResource SubTextBrush}" HorizontalAlignment="Right" Margin="0,8,0,0"><Run Text="{Binding CountText, Mode=OneWay}"/><Run Text="   "/><Run Text="{Binding SavedText, Mode=OneWay}"/></TextBlock>
 
                         <!-- 제목 -->
                         <Grid DockPanel.Dock="Top">
@@ -164,12 +177,46 @@
                         </Grid>
                         <Rectangle DockPanel.Dock="Top" Height="1" Fill="#1A000000" Margin="0,8,0,10"/>
 
+                        <!-- 체크리스트 -->
+                        <Border DockPanel.Dock="Top" Background="#80FFFFFF" CornerRadius="10" Padding="12,8" Margin="0,0,0,10" Visibility="{Binding HasChecks, Converter={StaticResource BoolVis}}">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,4">
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="체크한 것 지우기" Command="{Binding ClearCheckedCommand}" Padding="0"/>
+                                    <TextBlock Text="{Binding ChecksText}" FontSize="12" FontWeight="Bold" Foreground="{StaticResource SubTextBrush}"/>
+                                </DockPanel>
+                                <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto">
+                                    <ItemsControl ItemsSource="{Binding Checks}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <CheckBox IsChecked="{Binding Done, Mode=OneWay}" Margin="0,3" Cursor="Hand"
+                                                          Command="{Binding DataContext.ToggleCheckCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
+                                                    <TextBlock Text="{Binding Text}" FontSize="13.5" TextWrapping="Wrap">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding Done}" Value="True">
+                                                                        <Setter Property="TextDecorations" Value="Strikethrough"/>
+                                                                        <Setter Property="Foreground" Value="#9CA3AF"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </CheckBox>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </StackPanel>
+                        </Border>
+
                         <!-- 내용 -->
                         <Grid>
-                            <TextBox Text="{Binding EditContent, UpdateSourceTrigger=PropertyChanged}" FontSize="14.5" AcceptsReturn="True" AcceptsTab="True"
+                            <TextBox x:Name="ContentBox" PreviewKeyDown="ContentBox_PreviewKeyDown" Text="{Binding EditContent, UpdateSourceTrigger=PropertyChanged}" FontSize="14.5" AcceptsReturn="True" AcceptsTab="True"
                                      TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="Transparent" BorderThickness="0"
                                      Foreground="{StaticResource TextBrush}" CaretBrush="{StaticResource PrimaryBrush}" VerticalContentAlignment="Top"/>
-                            <TextBlock Text="내용을 입력하세요" FontSize="14.5" Foreground="#B8BEC8" IsHitTestVisible="False" Margin="2,1,0,0"
+                            <TextBlock Text="내용을 입력하세요 (체크리스트는 위 ✓ 버튼 또는 줄 앞에 [ ] )" FontSize="14.5" Foreground="#B8BEC8" IsHitTestVisible="False" Margin="2,1,0,0"
                                        Visibility="{Binding EditContent, Converter={StaticResource Vis}, ConverterParameter=!}"/>
                         </Grid>
                     </DockPanel>

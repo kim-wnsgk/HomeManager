@@ -27,6 +27,11 @@ namespace HomeManager.Schedule.ViewModels
         [ObservableProperty] private List<Occurrence> _dayEvents = new();
         [ObservableProperty] private List<Occurrence> _upcoming = new();
         [ObservableProperty] private string _ownerFilter = "전체";
+        [ObservableProperty] private string _search = "";
+        [ObservableProperty] private List<Occurrence> _searchResults = new();
+        [ObservableProperty] private string _summaryText = "";
+        public bool IsSearching => !string.IsNullOrWhiteSpace(Search);
+        partial void OnSearchChanged(string value) { OnPropertyChanged(nameof(IsSearching)); Refresh(); }
 
         // 편집
         [ObservableProperty] private bool _isEditing;
@@ -107,6 +112,24 @@ namespace HomeManager.Schedule.ViewModels
                 .OrderBy(o => o.Item.IsAllDay ? 0 : 1).ThenBy(o => o.Item.StartTime).ToList();
             Upcoming = Expand(Filtered, DateTime.Today, DateTime.Today.AddDays(60))
                 .Where(o => !o.IsDone).OrderBy(o => o.Start).ThenBy(o => o.Item.StartTime).Take(15).ToList();
+
+            // 검색: 제목·장소·메모·분류 (반복 일정은 다가오는 회차, 없으면 마지막 회차)
+            var q = Search.Trim();
+            SearchResults = q == "" ? new() : Filtered
+                .Where(i => i.Title.Contains(q, StringComparison.OrdinalIgnoreCase) || i.Place.Contains(q, StringComparison.OrdinalIgnoreCase)
+                         || i.Memo.Contains(q, StringComparison.OrdinalIgnoreCase) || i.Category.Contains(q, StringComparison.OrdinalIgnoreCase))
+                .Select(i => Expand(new[] { i }, DateTime.Today, DateTime.Today.AddYears(2)).FirstOrDefault()
+                          ?? Expand(new[] { i }, i.StartDate.Date, DateTime.Today).LastOrDefault())
+                .OfType<Occurrence>()
+                .OrderBy(o => o.End < DateTime.Today ? 1 : 0).ThenBy(o => o.End < DateTime.Today ? -o.Start.Ticks : o.Start.Ticks)
+                .Take(80).ToList();
+
+            // 요약: 오늘 · 이번 주
+            var t = DateTime.Today;
+            var weekEnd = t.AddDays(6 - (int)t.DayOfWeek);
+            var todayN = Expand(Filtered, t, t).Count(o => !o.IsDone);
+            var weekN = Expand(Filtered, t, weekEnd).Count(o => !o.IsDone);
+            SummaryText = (todayN > 0 ? $"오늘 일정 {todayN}개" : "오늘은 일정이 없어요") + (weekN > todayN ? $" · 이번 주 {weekN}개" : "");
             OnPropertyChanged(nameof(SelectedLabel));
         }
 
@@ -135,6 +158,18 @@ namespace HomeManager.Schedule.ViewModels
         }
 
         [RelayCommand] private void CancelEdit() { IsEditing = false; EditItem = null; }
+
+        /// <summary>보고 있는 일정을 그대로 복사해 새 일정으로 (날짜만 바꿔 저장)</summary>
+        [RelayCommand]
+        private void CopyEdit()
+        {
+            if (EditItem == null) return;
+            EditItem = null;
+            EError = "복사본이에요. 날짜를 바꾸고 저장하세요.";
+            FocusTitle?.Invoke();
+        }
+
+        [RelayCommand] private void ClearSearch() => Search = "";
 
         private static bool ValidTime(string t) => string.IsNullOrWhiteSpace(t) || SmartInput.ParseTime(t) != null;
         private static string NormTime(string t) => SmartInput.ParseTime(t) ?? "";
@@ -178,7 +213,7 @@ namespace HomeManager.Schedule.ViewModels
             Refresh();
         }
 
-        [RelayCommand] private void Jump(Occurrence? o) { if (o != null) SelectedDate = o.Start; }
+        [RelayCommand] private void Jump(Occurrence? o) { if (o != null) { Search = ""; SelectedDate = o.Start; } }
 
         /// <summary>앱 시작 때 알림: 오늘·알림 기간 안에 든 일정</summary>
         public static List<string> Alerts() => ScheduleLogic.Alerts(new LifeStore<ScheduleData>("schedule.json").Data);

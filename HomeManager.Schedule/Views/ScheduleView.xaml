@@ -49,13 +49,19 @@
                     <RadioButton Style="{StaticResource OwnerRadio}" Content="남편" IsChecked="{Binding OwnerFilter, Converter={StaticResource Eq}, ConverterParameter=남편}"/>
                     <RadioButton Style="{StaticResource OwnerRadio}" Content="아내" IsChecked="{Binding OwnerFilter, Converter={StaticResource Eq}, ConverterParameter=아내}"/>
                 </StackPanel>
+                <Grid DockPanel.Dock="Right" Width="220" VerticalAlignment="Center" Margin="0,0,14,0">
+                    <TextBox Style="{StaticResource InputBox}" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=250}" Padding="32,0,10,0"/>
+                    <TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Foreground="#9CA3AF" Margin="11,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                    <TextBlock Text="일정 검색 (이름·장소·메모)" FontSize="13" Foreground="#9CA3AF" Margin="33,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                               Visibility="{Binding Search, Converter={StaticResource Vis}, ConverterParameter=!}"/>
+                </Grid>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Border Width="40" Height="40" CornerRadius="12" Background="#EEF2FD">
                         <TextBlock Text="&#xE787;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="19" Foreground="#3D63DD" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
                     <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
                         <TextBlock Text="일정" FontSize="22" FontWeight="Bold" Foreground="{StaticResource TextBrush}"/>
-                        <TextBlock Text="기념일·병원·약속을 함께 관리해요 (공휴일 표시)" FontSize="12" Foreground="{StaticResource SubTextBrush}"/>
+                        <TextBlock Text="{Binding SummaryText}" FontSize="12" Foreground="{StaticResource SubTextBrush}"/>
                     </StackPanel>
                 </StackPanel>
             </DockPanel>
@@ -143,8 +149,68 @@
 
                 <!-- 오른쪽 -->
                 <Grid Grid.Column="2">
+                    <!-- 검색 결과 -->
+                    <Border>
+                        <Border.Style>
+                            <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding IsSearching}" Value="True"/>
+                                            <Condition Binding="{Binding IsEditing}" Value="False"/>
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="닫기" Command="{Binding ClearSearchCommand}" Padding="0"/>
+                                <TextBlock FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextBrush}">
+                                    <Run Text="검색 결과"/> <Run Text="{Binding SearchResults.Count, Mode=OneWay, StringFormat={}{0}건}" Foreground="{StaticResource SubTextBrush}" FontWeight="Normal"/>
+                                </TextBlock>
+                            </DockPanel>
+                            <TextBlock DockPanel.Dock="Top" Style="{StaticResource SubText}" FontSize="11" Margin="0,0,0,6" Text="누르면 그 날짜로 가요 · 반복 일정은 다음 회차"/>
+                            <Grid>
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <ItemsControl ItemsSource="{Binding SearchResults}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Style="{StaticResource RowButton}" Command="{Binding DataContext.JumpCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions><ColumnDefinition Width="96"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding DDay}" FontSize="12.5" FontWeight="Bold" Foreground="{Binding Color}"/>
+                                                            <TextBlock Text="{Binding Start, StringFormat=yyyy.M.d (ddd)}" FontSize="10.5" Foreground="{StaticResource SubTextBrush}"/>
+                                                        </StackPanel>
+                                                        <StackPanel Grid.Column="1">
+                                                            <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                                                            <TextBlock Text="{Binding Sub}" FontSize="11" Foreground="{StaticResource SubTextBrush}" TextTrimming="CharacterEllipsis"/>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                                <TextBlock Style="{StaticResource EmptyText}" Text="찾는 일정이 없어요." VerticalAlignment="Top"
+                                           Visibility="{Binding SearchResults, Converter={StaticResource Vis}, ConverterParameter=!}"/>
+                            </Grid>
+                        </DockPanel>
+                    </Border>
+
                     <!-- 보기 -->
-                    <DockPanel Visibility="{Binding IsEditing, Converter={StaticResource Vis}, ConverterParameter=!}">
+                    <DockPanel>
+                        <DockPanel.Style>
+                            <Style TargetType="DockPanel">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsEditing}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                    <DataTrigger Binding="{Binding IsSearching}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DockPanel.Style>
                         <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Margin="0,0,0,14">
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,8">
@@ -253,6 +319,9 @@
                                 <TextBlock Text="{Binding EError}" Foreground="{StaticResource ErrorBrush}" Margin="0,10,0,0" Visibility="{Binding EError, Converter={StaticResource Vis}}"/>
                                 <DockPanel Margin="0,16,0,0" LastChildFill="False">
                                     <Button DockPanel.Dock="Left" Style="{StaticResource DangerButton}" Content="삭제" Command="{Binding DeleteEditCommand}"
+                                            Visibility="{Binding IsNew, Converter={StaticResource Vis}, ConverterParameter=!}"/>
+                                    <Button DockPanel.Dock="Left" Style="{StaticResource SecondaryButton}" Content="복사" Command="{Binding CopyEditCommand}" Margin="6,0,0,0"
+                                            ToolTip="이 일정을 그대로 복사해서 다른 날짜로 저장"
                                             Visibility="{Binding IsNew, Converter={StaticResource Vis}, ConverterParameter=!}"/>
                                     <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="저장" Command="{Binding SaveEditCommand}" Margin="8,0,0,0" Padding="20,8"/>
                                     <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="취소" Command="{Binding CancelEditCommand}"/>

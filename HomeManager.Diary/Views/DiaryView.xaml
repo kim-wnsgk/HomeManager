@@ -26,7 +26,7 @@
                                 <TextBlock Text="&#xE74D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Foreground="#E5484D"/>
                             </Button>
                             <ContentPresenter DockPanel.Dock="Left" Content="{Binding Author}" ContentTemplate="{StaticResource OwnerBadge}" VerticalAlignment="Center"/>
-                            <TextBlock Text="{Binding SavedText}" FontSize="11" Foreground="{StaticResource SubTextBrush}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,8,0"/>
+                            <TextBlock FontSize="11" Foreground="{StaticResource SubTextBrush}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,8,0"><Run Text="{Binding CountText, Mode=OneWay}"/><Run Text="   "/><Run Text="{Binding SavedText, Mode=OneWay}"/></TextBlock>
                         </DockPanel>
                         <!-- 기분 -->
                         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
@@ -73,7 +73,7 @@
                             <TextBox Text="{Binding Body, UpdateSourceTrigger=PropertyChanged}" FontSize="14" AcceptsReturn="True" TextWrapping="Wrap"
                                      VerticalScrollBarVisibility="Auto" Background="Transparent" BorderThickness="0" Foreground="{StaticResource TextBrush}"
                                      CaretBrush="{StaticResource PrimaryBrush}" VerticalContentAlignment="Top"/>
-                            <TextBlock Text="오늘 있었던 일을 적어보세요" FontSize="14" Foreground="#B8BEC8" IsHitTestVisible="False" Margin="2,1,0,0"
+                            <TextBlock Text="{Binding Prompt}" FontSize="14" Foreground="#B8BEC8" IsHitTestVisible="False" Margin="2,1,0,0"
                                        Visibility="{Binding Body, Converter={StaticResource Vis}, ConverterParameter=!}"/>
                         </Grid>
                     </DockPanel>
@@ -98,7 +98,7 @@
                     </Border>
                     <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
                         <TextBlock Text="일기" FontSize="22" FontWeight="Bold" Foreground="{StaticResource TextBrush}"/>
-                        <TextBlock Text="{Binding MonthSummary}" FontSize="12" Foreground="{StaticResource SubTextBrush}"/>
+                        <TextBlock FontSize="12"><Run Text="{Binding MonthSummary, Mode=OneWay}" Foreground="{StaticResource SubTextBrush}"/><Run Text="  ·  "/><Run Text="{Binding StreakText, Mode=OneWay}" Foreground="#C27C00" FontWeight="SemiBold"/></TextBlock>
                     </StackPanel>
                 </StackPanel>
             </DockPanel>
@@ -176,6 +176,33 @@
                             </ItemsControl>
                             <TextBlock Style="{StaticResource SubText}" FontSize="11" Margin="4,8,0,0" TextWrapping="Wrap"
                                        Text="점 = 그날 쓴 일기 (왼쪽 남편, 오른쪽 아내) · 점 색 = 그날 기분"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- N년 전 오늘 -->
+                    <Border Style="{StaticResource Card}" Margin="0,14,0,0" Padding="16,12" Visibility="{Binding HasMemories, Converter={StaticResource BoolVis}}">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <TextBlock Text="&#xE81C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Foreground="#DB5C8A" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <TextBlock Text="{Binding MemoriesTitle}" FontSize="13" FontWeight="Bold" Foreground="{StaticResource TextBrush}"/>
+                            </StackPanel>
+                            <ItemsControl ItemsSource="{Binding Memories}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Style="{StaticResource RowButton}" ToolTip="그 날 일기 보기"
+                                                Command="{Binding DataContext.OpenResultCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
+                                            <DockPanel>
+                                                <Ellipse DockPanel.Dock="Left" Width="9" Height="9" Fill="{Binding MoodColor}" VerticalAlignment="Top" Margin="0,5,8,0"/>
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding YearsAgoText}" FontSize="11" Foreground="#DB5C8A" FontWeight="SemiBold"/>
+                                                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Text="{Binding Snippet}" FontSize="11.5" Foreground="#4B5563" TextTrimming="CharacterEllipsis"/>
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                         </StackPanel>
                     </Border>
 

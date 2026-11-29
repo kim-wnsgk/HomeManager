@@ -26,6 +26,11 @@ namespace HomeManager.Diary.ViewModels
         [ObservableProperty] private List<DiaryResult> _results = new();
         [ObservableProperty] private string _monthSummary = "";
         [ObservableProperty] private List<MoodBar> _moodBars = new();
+        [ObservableProperty] private List<DiaryResult> _memories = new();
+        [ObservableProperty] private string _streakText = "";
+        public bool HasMemories => Memories.Count > 0;
+        public string MemoriesTitle => $"{SelectedDate:M월 d일}의 지난 일기";
+        partial void OnMemoriesChanged(List<DiaryResult> value) { OnPropertyChanged(nameof(HasMemories)); OnPropertyChanged(nameof(MemoriesTitle)); }
 
         public string MonthLabel => Month.ToString("yyyy년 M월");
         public string SelectedLabel => SelectedDate.ToString("yyyy년 M월 d일 dddd") + (KoreanHolidays.Name(SelectedDate) is { } h ? $" · {h}" : "");
@@ -109,6 +114,17 @@ namespace HomeManager.Diary.ViewModels
             var max = Math.Max(1, Moods.List.Max(m => inMonth.Count(x => x.Mood == m.Name)));
             MoodBars = Moods.List.Select(m => new MoodBar(m.Name, m.Color, inMonth.Count(x => x.Mood == m.Name), max)).ToList();
 
+            // 지난 해 같은 날 일기 (N년 전 오늘)
+            var sel = SelectedDate.Date;
+            Memories = items.Where(x => x.Date.Year < sel.Year && x.Date.Month == sel.Month && x.Date.Day == sel.Day)
+                            .OrderByDescending(x => x.Date).Select(x => new DiaryResult(x, "")).ToList();
+            // 연속 작성 (오늘 또는 어제까지 끊기지 않은 날 수)
+            var dates = items.Select(x => x.Date.Date).ToHashSet();
+            var d0 = dates.Contains(DateTime.Today) ? DateTime.Today : DateTime.Today.AddDays(-1);
+            int streak = 0;
+            while (dates.Contains(d0.AddDays(-streak))) streak++;
+            StreakText = streak >= 2 ? $"🔥 {streak}일 연속으로 쓰고 있어요" : dates.Contains(DateTime.Today) ? "오늘 일기 썼어요 ✔" : "오늘 일기를 아직 안 썼어요";
+
             Husband.Load(); Wife.Load();
             OnPropertyChanged(nameof(SelectedLabel));
         }
@@ -148,6 +164,16 @@ namespace HomeManager.Diary.ViewModels
         public string MoodColor => Moods.ColorOf(Mood);
         public string WriteText => $"{Author}의 일기 쓰기";
 
+        private static readonly string[] Prompts =
+        {
+            "오늘 있었던 일을 적어보세요", "오늘 가장 고마웠던 일은?", "오늘 웃었던 순간은?", "오늘 먹은 것 중 제일 맛있었던 건?",
+            "요즘 가장 신경 쓰이는 일은?", "오늘 배우자에게 하고 싶은 말은?", "이번 주에 꼭 하고 싶은 것은?", "오늘 나를 칭찬한다면?",
+            "오늘 하루를 한 단어로 표현하면?", "내일의 나에게 한마디", "최근에 새로 알게 된 것은?", "오늘 힘들었던 일과, 그래도 버틴 나에게",
+        };
+        /// <summary>날짜마다 바뀌는 오늘의 질문 (빈 일기에 흐리게 보임)</summary>
+        public string Prompt => Prompts[Math.Abs(_vm.SelectedDate.DayOfYear * 7 + _vm.SelectedDate.Year + (Author == "아내" ? 5 : 0)) % Prompts.Length];
+        public string CountText => Body.Length == 0 ? "" : $"{Body.Replace("\r", "").Replace("\n", "").Length:N0}자";
+
         public DiaryPage(DiaryViewModel vm, string author)
         {
             _vm = vm; Author = author;
@@ -163,13 +189,13 @@ namespace HomeManager.Diary.ViewModels
             Title = _item?.Title ?? ""; Body = _item?.Body ?? ""; Mood = _item?.Mood ?? "보통"; Weather = _item?.Weather ?? "";
             SavedText = _item == null ? "" : $"{_item.UpdatedAt:M.d HH:mm} 저장됨";
             _loading = false;
-            OnPropertyChanged(nameof(MoodColor));
+            OnPropertyChanged(nameof(MoodColor)); OnPropertyChanged(nameof(Prompt)); OnPropertyChanged(nameof(CountText));
         }
 
         public void Flush() { if (_autoSave.IsEnabled) { _autoSave.Stop(); Save(); } }
 
         partial void OnTitleChanged(string value) => Touch();
-        partial void OnBodyChanged(string value) => Touch();
+        partial void OnBodyChanged(string value) { OnPropertyChanged(nameof(CountText)); Touch(); }
         partial void OnMoodChanged(string value) { OnPropertyChanged(nameof(MoodColor)); Touch(true); }
         partial void OnWeatherChanged(string value) => Touch(true);
 
@@ -243,6 +269,7 @@ namespace HomeManager.Diary.ViewModels
             Snippet = s.Length > 80 ? s[..80] + "…" : s;
         }
         public string DateText => Item.Date.ToString("yyyy.M.d (ddd)");
+        public string YearsAgoText => $"{Math.Max(1, DateTime.Today.Year - Item.Date.Year)}년 전 · {Item.Date:yyyy.M.d} · {Item.Author}";
         public string Title => string.IsNullOrWhiteSpace(Item.Title) ? "(제목 없음)" : Item.Title;
         public string MoodColor => Moods.ColorOf(Item.Mood);
     }
