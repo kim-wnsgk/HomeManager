@@ -14,6 +14,8 @@
 - **공개 저장소**: 실제 가계부 데이터, 토큰, 개인 정보(이메일·이름·계좌 등)를 절대 커밋하지 않기.
 - 테스트할 때 실제 데이터 폴더를 쓰지 말고 환경변수 `HOMEMANAGER_DATA`로 임시 폴더를 지정.
 - master에 푸시하면 `release.yml`이 PC(exe)·폰(apk)·맥(zip)을 빌드해 Release로 배포함 → 모든 기기에 업데이트 알림이 감. `.md`만 바꾼 커밋은 배포 안 됨.
+- **버전은 한 곳에서만**: `release.yml`의 `VERSION: 1.0.${{ github.run_number }}` 하나로 세 기기 모두 같은 버전·같은 Release. 프로젝트 파일에 버전을 따로 올리지 말 것.
+- **화면은 PC와 맥을 똑같이**: 맥 화면은 `HomeManager.Mobile/Pages/Desk/*`(WPF 화면을 옮긴 것) + `Services/DesktopKit.cs`(WPF 스타일 부품). PC 화면(WPF)을 바꾸면 같은 커밋 또는 `HANDOFF.md` 부탁으로 맥 쪽 `Pages/Desk`도 맞추기. 폰 화면(`Pages/*.xaml` 등)은 별개.
 
 ## 프로젝트 구조
 - `HomeManager.Shell` 등 WPF 프로젝트: PC 프로그램 (윈도우에서만 빌드)

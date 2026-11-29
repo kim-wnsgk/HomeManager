@@ -1,6 +1,7 @@
 using Microsoft.Maui.Controls.Shapes;
 using HomeManager.Mobile.Pages;
 using HomeManager.Mobile.ViewModels;
+using HomeManager.Transaction.Models;
 
 namespace HomeManager.Mobile.Services;
 
@@ -141,7 +142,7 @@ public static class Desktop
 
 		var original = page.Content;
 		var root = new Grid { RowDefinitions = { new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star) } };
-		root.Add(Header(title, icon, add, addText), 0, 0);
+		root.Add(Header(title, icon, add, addText, ownerFilter: activeTab != null), 0, 0);
 		if (activeTab != null) root.Add(TabBar(activeTab), 0, 1);
 		else root.Add(new ContentView { HeightRequest = 16 }, 0, 1);
 		if (original != null)
@@ -155,7 +156,7 @@ public static class Desktop
 		return page;
 	}
 
-	private static View Header(string title, string icon, Func<Task>? add, string addText)
+	private static View Header(string title, string icon, Func<Task>? add, string addText, bool ownerFilter = false)
 	{
 		var g = new Grid
 		{
@@ -180,6 +181,14 @@ public static class Desktop
 		}, 1);
 
 		var right = new HorizontalStackLayout { Spacing = 6, VerticalOptions = LayoutOptions.Center };
+		if (ownerFilter)
+		{
+			// PC LedgerView 머리글: 보는 사람 (전체/남편/아내/공동)
+			var (owners, select) = Pages.Desk.LifeKit.OwnerRadio(new[] { Owners.All, Owners.Husband, Owners.Wife, Owners.Joint }, AppState.Owner, o => AppState.Owner = o);
+			owners.Margin = new Thickness(0, 0, 12, 0);
+			AppState.Changed += () => select(AppState.Owner);
+			right.Add(owners);
+		}
 		right.Add(SecondaryButton("되돌리기", Icons.Undo, () =>
 		{
 			var l = AppState.Store.Undo();

@@ -96,5 +96,7 @@ public partial class EntryPage : ContentPage
 	}
 
 	/// <summary>내역 입력 화면 열기</summary>
-	public static Task OpenAsync(EntryEditorVM vm) => Shell.Current.Navigation.PushAsync(new EntryPage(vm));
+	public static Task OpenAsync(EntryEditorVM vm) =>
+		// 맥: PC와 같은 입력 대화상자 / 폰: 입력 화면
+		Desktop.IsDesktop ? Desk.EntryDesk.OpenAsync(vm) : Shell.Current.Navigation.PushAsync(new EntryPage(vm));
 }

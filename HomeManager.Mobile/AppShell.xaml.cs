@@ -32,19 +32,19 @@ public partial class AppShell : Shell
 
 		var screens = new[]
 		{
-			new Screen("home", () => L(new HomePage(), "home")),
-			new Screen("calendar", () => L(new CalendarPage(), "calendar")),
-			new Screen("history", () => L(new HistoryPage(), "history")),
-			new Screen("cards", () => L(CardsPage.Create(), "cards")),
-			new Screen("assets", () => L(new AssetsPage(), "assets")),
-			new Screen("upcoming", () => L(new UpcomingPage(), "upcoming")),
-			new Screen("stats", () => L(StatsPage.Create(), "stats")),
-			new Screen("settings", () => L(new MorePage(), "settings")),
-			new Screen("car", () => Frame(CarPage.Create(), "차계부", Icons.Car, null, null)),
-			new Screen("memo", () => Frame(MemoListPage.Create(), "메모", Icons.Memo, null, null)),
-			new Screen("diary", () => Frame(DiaryPageBuilder.Create(), "일기", Icons.Diary, null, null)),
-			new Screen("shopping", () => Frame(ShoppingPage.Create(), "쇼핑 리스트", Icons.Cart, null, null)),
-			new Screen("schedule", () => Frame(SchedulePage.Create(), "일정", Icons.Calendar, null, null)),
+			new Screen("home", () => L(Pages.Desk.DashboardDesk.Create(), "home")),
+			new Screen("calendar", () => L(Pages.Desk.CalendarDesk.Create(), "calendar")),
+			new Screen("history", () => L(Pages.Desk.HistoryDesk.Create(), "history")),
+			new Screen("cards", () => L(Pages.Desk.CardsDesk.Create(), "cards")),
+			new Screen("assets", () => L(Pages.Desk.AssetsDesk.Create(), "assets")),
+			new Screen("upcoming", () => L(Pages.Desk.RecurringDesk.Create(), "upcoming")),
+			new Screen("stats", () => L(Pages.Desk.StatsDesk.Create(), "stats")),
+			new Screen("settings", () => L(Pages.Desk.SettingsDesk.Create(), "settings")),
+			new Screen("car", () => Frame(Pages.Desk.CarDesk.Create(), "차계부", Icons.Car, null, null)),
+			new Screen("memo", () => Frame(Pages.Desk.MemoDesk.Create(), "메모", Icons.Memo, null, null)),
+			new Screen("diary", () => Frame(Pages.Desk.DiaryDesk.Create(), "일기", Icons.Diary, null, null)),
+			new Screen("shopping", () => Frame(Pages.Desk.ShoppingDesk.Create(), "쇼핑 리스트", Icons.Cart, null, null)),
+			new Screen("schedule", () => Frame(Pages.Desk.ScheduleDesk.Create(), "일정", Icons.Calendar, null, null)),
 		};
 
 		Items.Clear();
@@ -61,6 +61,7 @@ public partial class AppShell : Shell
 		SetBackgroundColor(this, Colors.White);
 		SetNavBarHasShadow(this, false);
 
+		// 맥 화면은 모두 Pages/Desk (PC WPF 화면을 옮긴 것). 폰 화면은 위 XAML 탭 그대로
 		// ── 사이드바 (HomeManager.Shell/Views/MainWindow.xaml 과 같은 구성) ──
 		var menu = new VerticalStackLayout();
 		menu.Add(Logo());

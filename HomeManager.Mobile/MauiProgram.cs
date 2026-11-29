@@ -33,6 +33,12 @@ public static class MauiProgram
 		AppLog.Cleanup();
 		AppLog.Info($"===== {kind} 앱 시작 (버전 {AppInfo.Current.VersionString}, {DeviceInfo.Current.Manufacturer} {DeviceInfo.Current.Model}) =====");
 
+#if MACCATALYST
+		// 맥: 입력칸은 DesktopKit 테두리(PC 모양)만 쓰도록 기본 테두리·포커스 링을 없앰
+		Microsoft.Maui.Handlers.EntryHandler.Mapper.AppendToMapping("HmNoBorder", (h, _) => { h.PlatformView.BorderStyle = UIKit.UITextBorderStyle.None; h.PlatformView.FocusEffect = null; });
+		Microsoft.Maui.Handlers.PickerHandler.Mapper.AppendToMapping("HmNoBorder", (h, _) => { h.PlatformView.BorderStyle = UIKit.UITextBorderStyle.None; h.PlatformView.FocusEffect = null; });
+		Microsoft.Maui.Handlers.EditorHandler.Mapper.AppendToMapping("HmNoBorder", (h, _) => { h.PlatformView.FocusEffect = null; });
+#endif
 		var builder = MauiApp.CreateBuilder();
 		builder.UseMauiApp<App>();
 		return builder.Build();
