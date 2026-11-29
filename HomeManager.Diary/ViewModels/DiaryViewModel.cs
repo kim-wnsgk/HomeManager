@@ -98,7 +98,7 @@ namespace HomeManager.Diary.ViewModels
                 return new DiaryDayCell
                 {
                     Date = d, InMonth = d.Month == first.Month, IsToday = d == DateTime.Today, IsSelected = d == SelectedDate.Date,
-                    HusbandColor = h == null ? null : Moods.ColorOf(h.Mood), WifeColor = w == null ? null : Moods.ColorOf(w.Mood),
+                    HusbandColor = h == null ? DiaryDayCell.NoColor : Moods.ColorOf(h.Mood), WifeColor = w == null ? DiaryDayCell.NoColor : Moods.ColorOf(w.Mood),
                     Holiday = KoreanHolidays.Name(d) ?? "", IsSunday = d.DayOfWeek == DayOfWeek.Sunday, IsSaturday = d.DayOfWeek == DayOfWeek.Saturday
                 };
             }).ToList();
@@ -223,10 +223,11 @@ namespace HomeManager.Diary.ViewModels
         public bool IsSaturday { get; set; }
         public string Holiday { get; set; } = "";
         public bool IsRedDay => IsSunday || Holiday != "";
-        public string? HusbandColor { get; set; }
-        public string? WifeColor { get; set; }
-        public bool HasHusband => HusbandColor != null;
-        public bool HasWife => WifeColor != null;
+        public const string NoColor = "Transparent";   // 빈 날 (null이면 화면 색 변환에서 경고가 남)
+        public string HusbandColor { get; set; } = NoColor;
+        public string WifeColor { get; set; } = NoColor;
+        public bool HasHusband => HusbandColor != NoColor;
+        public bool HasWife => WifeColor != NoColor;
     }
 
     public class DiaryResult

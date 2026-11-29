@@ -1,5 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:h="clr-namespace:HomeManager.Core.Helpers;assembly=HomeManager.Core">
     <!-- 기본 컨트롤(콤보박스, 스크롤바, 날짜선택, 체크박스, 툴팁) 새 디자인 -->
 
     <SolidColorBrush x:Key="FieldBorderBrush"  Color="#D7DCE4"/>
@@ -196,6 +197,7 @@
 
     <!-- ═════════ 날짜 선택 ═════════ -->
     <Style TargetType="DatePickerTextBox">
+        <Setter Property="h:SmartInputBehavior.DateTextBox" Value="True"/>
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="VerticalContentAlignment" Value="Center"/>
@@ -241,6 +243,9 @@
         <Setter Property="MinHeight" Value="34"/>
         <Setter Property="IsTodayHighlighted" Value="True"/>
         <Setter Property="SelectedDateFormat" Value="Short"/>
+        <!-- 20261129, 1129, 29, 오늘, 어제, +3 처럼 써도 날짜로 바꿔줌 -->
+        <Setter Property="h:SmartInputBehavior.Date" Value="True"/>
+        <Setter Property="ToolTip" Value="달력을 누르거나 20261129 · 1129 · 오늘 · 어제 · +3 처럼 입력하세요"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="DatePicker">

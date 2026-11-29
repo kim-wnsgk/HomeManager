@@ -86,10 +86,12 @@
         <DockPanel>
             <!-- 헤더 -->
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,16">
-                <TextBox DockPanel.Dock="Right" Style="{StaticResource InputBox}" Width="240" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=250}"
-                         VerticalAlignment="Center" ToolTip="일기 검색"/>
-                <TextBlock DockPanel.Dock="Right" Text="&#xE721;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Foreground="{StaticResource SubTextBrush}"
-                           VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <Grid DockPanel.Dock="Right" Width="240" VerticalAlignment="Center">
+                    <TextBox Style="{StaticResource InputBox}" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=250}" Padding="32,0,10,0"/>
+                    <TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Foreground="#9CA3AF" Margin="11,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                    <TextBlock Text="일기 검색 (제목·내용)" FontSize="13" Foreground="#9CA3AF" Margin="33,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                               Visibility="{Binding Search, Converter={StaticResource Vis}, ConverterParameter=!}"/>
+                </Grid>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Border Width="40" Height="40" CornerRadius="12" Background="#FCE8EF">
                         <TextBlock Text="&#xE736;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="19" Foreground="#DB5C8A" HorizontalAlignment="Center" VerticalAlignment="Center"/>

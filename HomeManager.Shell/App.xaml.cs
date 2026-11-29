@@ -11,14 +11,8 @@ namespace HomeManager.Shell
     {
         protected override void OnStartup(StartupEventArgs e)
         {
-            // 날짜/요일/숫자를 항상 한국어 형식으로
-            var ko = new CultureInfo("ko-KR");
-            CultureInfo.DefaultThreadCurrentCulture = ko;
-            CultureInfo.DefaultThreadCurrentUICulture = ko;
-            Thread.CurrentThread.CurrentCulture = ko;
-            Thread.CurrentThread.CurrentUICulture = ko;
-            FrameworkElement.LanguageProperty.OverrideMetadata(typeof(FrameworkElement),
-                new FrameworkPropertyMetadata(XmlLanguage.GetLanguage(ko.IetfLanguageTag)));
+            // 날짜/요일/숫자를 항상 한국어 형식으로 (날짜칸은 2026.11.29 (일))
+            HomeManager.Core.Helpers.AppCulture.Apply();
 
             DispatcherUnhandledException += OnUnhandled;
             AppDomain.CurrentDomain.UnhandledException += (_, ev) => AppLog.Error($"치명적 오류: {ev.ExceptionObject}");

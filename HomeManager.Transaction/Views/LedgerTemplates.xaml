@@ -163,11 +163,11 @@
                 </StackPanel>
                 <TextBlock Grid.Column="2" Text="{Binding AmountText}" FontWeight="Bold" FontSize="13" VerticalAlignment="Center" Margin="8,0"
                            Foreground="{Binding Type, Converter={StaticResource TypeBrush}}"/>
-                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center"
+                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Width="122"
                             Visibility="{Binding CanRecord, Converter={StaticResource BoolVis}}">
                     <Button Style="{StaticResource SmallButton}" Content="{Binding RecordText}" ToolTip="가계부에 기록 (잘못 누르면 위의 되돌리기)"
                             Command="{Binding DataContext.RecordCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"/>
-                    <Button Style="{StaticResource LinkButton}" Content="건너뛰기" Foreground="{StaticResource SubTextBrush}" ToolTip="이번 회차는 기록하지 않음"
+                    <Button Style="{StaticResource SmallButton}" Content="건너뛰기" Foreground="{StaticResource SubTextBrush}" Background="#F1F3F6" Margin="4,0,0,0" ToolTip="이번 회차는 기록하지 않음"
                             Visibility="{Binding CanSkip, Converter={StaticResource BoolVis}}"
                             Command="{Binding DataContext.SkipCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"/>
                 </StackPanel>

@@ -136,14 +136,14 @@ namespace HomeManager.Schedule.ViewModels
 
         [RelayCommand] private void CancelEdit() { IsEditing = false; EditItem = null; }
 
-        private static bool ValidTime(string t) => string.IsNullOrWhiteSpace(t) || TimeSpan.TryParse(t, out var ts) && ts < TimeSpan.FromDays(1);
-        private static string NormTime(string t) => TimeSpan.TryParse(t, out var ts) ? $"{ts.Hours:00}:{ts.Minutes:00}" : "";
+        private static bool ValidTime(string t) => string.IsNullOrWhiteSpace(t) || SmartInput.ParseTime(t) != null;
+        private static string NormTime(string t) => SmartInput.ParseTime(t) ?? "";
 
         [RelayCommand]
         private void SaveEdit()
         {
             if (string.IsNullOrWhiteSpace(ETitle)) { EError = "일정 이름을 넣어주세요."; return; }
-            if (!EAllDay && (!ValidTime(EStartTime) || !ValidTime(EEndTime) || string.IsNullOrWhiteSpace(EStartTime))) { EError = "시간은 14:30 처럼 넣어주세요."; return; }
+            if (!EAllDay && (!ValidTime(EStartTime) || !ValidTime(EEndTime) || string.IsNullOrWhiteSpace(EStartTime))) { EError = "시간을 알아볼 수 없어요. 1430, 14:30, 오후 2시 처럼 넣어주세요."; return; }
             var it = EditItem ?? new ScheduleItem { Id = Guid.NewGuid().ToString("N") };
             it.Title = ETitle.Trim(); it.Memo = EMemo.Trim(); it.Place = EPlace.Trim(); it.Owner = EOwner; it.Category = ECategory;
             it.StartDate = EStart.Date; it.EndDate = EEnd.Date < EStart.Date ? EStart.Date : EEnd.Date; it.IsAllDay = EAllDay;

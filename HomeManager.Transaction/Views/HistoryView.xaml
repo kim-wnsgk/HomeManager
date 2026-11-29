@@ -67,7 +67,7 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="구분" Width="55" SortMemberPath="Type">
+                        <DataGridTemplateColumn Header="구분" Width="72" SortMemberPath="Type">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding Type}" Foreground="{Binding Type, Converter={StaticResource TypeBrush}}" FontWeight="SemiBold"/>
@@ -85,7 +85,15 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="결제수단 / 계좌" Binding="{Binding MethodText}" Width="210"/>
+                        <DataGridTextColumn Header="결제수단 / 계좌" Binding="{Binding MethodText}" Width="250">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                    <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                    <Setter Property="ToolTip" Value="{Binding MethodText}"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
                         <DataGridTemplateColumn Header="금액" Width="120" SortMemberPath="Amount">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
