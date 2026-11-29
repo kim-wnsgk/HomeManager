@@ -102,8 +102,14 @@ jobs:
 
       - name: Select Xcode 26.5
         run: |
-          X=$(ls -d /Applications/Xcode_26.5*.app 2>/dev/null | sort -V | tail -1)
-          if [ -n "$X" ]; then sudo xcode-select -s "$X"; fi
+          # 바로가기(Xcode_26.5.0.app 등)가 아니라 실제 앱 경로를 고름 (바로가기를 고르면 SDK를 못 찾음)
+          if xcodebuild -version | grep -q "^Xcode 26.5"; then echo "기본 Xcode가 26.5"; exit 0; fi
+          for X in /Applications/Xcode_26.5.app /Applications/Xcode_26.5*.app; do
+            [ -d "$X" ] || continue
+            R=$(cd "$X" && pwd -P)
+            if [ -d "$R/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk" ]; then sudo xcode-select -s "$R"; break; fi
+          done
+          xcode-select -p
 
       - uses: actions/setup-dotnet@v4
         with:
