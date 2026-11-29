@@ -312,7 +312,7 @@ namespace HomeManager.Transaction.ViewModels
         private readonly AccountInfo? _original;
         public bool IsEdit => _original != null;
         public string Title => IsEdit ? "계좌·자산 수정" : "계좌·자산 추가";
-        public string[] KindList => AccountKinds.List;
+        public string[] KindList => AccountKinds.AssetList;
         public string[] BankList => Defaults.Banks;
 
         [ObservableProperty] private string _owner;

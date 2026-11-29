@@ -119,6 +119,7 @@ public class AccountLine
 		A.InterestRate > 0 ? $"연 {A.InterestRate:0.###}%" : "",
 		A.MaturityDate is { } md ? $"{md:yy.M.d} 만기 ({DDay})" : "",
 		_interestAfter > 0 ? $"세후 이자 {_interestAfter:N0}" : "",
+		AccountKinds.IsLoan(A.Kind) && AppState.Store.LoanNextPayment(A) is { } n ? $"{n.date:M.d} 납입 약 {n.principal + n.interest:N0}" : "",
 		A.ExcludeFromTotal ? "합계 제외" : ""
 	}.Where(s => !string.IsNullOrWhiteSpace(s)));
 	private string DDay

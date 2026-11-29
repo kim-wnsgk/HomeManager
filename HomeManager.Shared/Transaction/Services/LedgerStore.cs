@@ -104,6 +104,8 @@ namespace HomeManager.Transaction.Services
                 fixedUp = true;
             }
             foreach (var c in Data.Cards.Where(c => c.CycleStartDay < 1 || c.CycleStartDay > 31)) { c.CycleStartDay = 1; fixedUp = true; }
+            // 대출 잔액은 마이너스로 저장 (폰 등에서 양수로 넣은 경우 바로잡음)
+            foreach (var a in Data.Accounts.Where(a => AccountKinds.IsLoan(a.Kind) && a.OpeningBalance > 0)) { a.OpeningBalance = -a.OpeningBalance; fixedUp = true; }
 
             foreach (var r in Data.Recurrings)
             {
@@ -504,8 +506,30 @@ namespace HomeManager.Transaction.Services
                 }
             }
 
+            // 대출 납입 (납입일을 정한 대출만, 이번 달 납입 기록이 없으면)
+            foreach (var a in Data.Accounts.Where(a => !a.IsClosed && IsLoan(a) && a.PaymentDay > 0 && OwnerMatch(a.Owner, ownerFilter)))
+            {
+                for (var m = new DateTime(today.Year, today.Month, 1).AddMonths(-1); m <= until; m = m.AddMonths(1))
+                {
+                    var pd = LoanPayDate(a, m);
+                    if (pd > until || pd < today.AddDays(-7)) continue;
+                    if (a.StartDate.HasValue && pd <= a.StartDate.Value.Date) continue;
+                    if (a.MaturityDate.HasValue && m > new DateTime(a.MaturityDate.Value.Year, a.MaturityDate.Value.Month, 1)) continue;
+                    if (IsLoanPaid(a, m)) continue;
+                    var (principal, interest) = LoanPaymentEstimate(a, pd);
+                    if (principal + interest <= 0) continue;
+                    list.Add(new UpcomingItem
+                    {
+                        Date = pd, Name = $"{a.Display} 납입", Amount = principal + interest, Type = "대출상환", Owner = a.Owner,
+                        Source = principal > 0 ? $"원금 {principal:N0} + 이자 {interest:N0} (예상)" : $"이자 {interest:N0} (예상)",
+                        Method = string.IsNullOrEmpty(a.RepayAccountId) ? "출금 통장 미지정" : $"{AccountName(a.RepayAccountId)}에서 출금",
+                        IsLoan = true, Loan = a, IsOverdue = pd < today
+                    });
+                }
+            }
+
             // 예적금 만기
-            foreach (var a in Data.Accounts.Where(a => !a.IsClosed && a.MaturityDate.HasValue && OwnerMatch(a.Owner, ownerFilter)))
+            foreach (var a in Data.Accounts.Where(a => !a.IsClosed && a.MaturityDate.HasValue && AccountKinds.HasMaturity(a.Kind) && OwnerMatch(a.Owner, ownerFilter)))
             {
                 var d = a.MaturityDate!.Value.Date;
                 if (d < today || d > until) continue;
@@ -601,6 +625,136 @@ namespace HomeManager.Transaction.Services
             return (interest, Math.Round(interest * (1 - 0.154m), 0));
         }
 
+        // ── 대출 ─────────────────────────────────────────────────────
+        public static bool IsLoan(AccountInfo a) => AccountKinds.IsLoan(a.Kind);
+
+        /// <summary>남은 대출 잔액 (양수 = 갚아야 할 돈)</summary>
+        public decimal LoanRemaining(AccountInfo a, DateTime? asOf = null) => Math.Max(0, -AccountBalance(a, asOf));
+
+        public static DateTime LoanPayDate(AccountInfo a, DateTime month) =>
+            new(month.Year, month.Month, Math.Min(Math.Clamp(a.PaymentDay, 1, 31), DateTime.DaysInMonth(month.Year, month.Month)));
+
+        /// <summary>이번 회차 포함 남은 납입 횟수 (만기일이 없으면 0)</summary>
+        public static int LoanPaymentsLeft(AccountInfo a, DateTime payDate)
+        {
+            if (a.MaturityDate is not { } m) return 0;
+            return Math.Max(1, (m.Year - payDate.Year) * 12 + m.Month - payDate.Month + 1);
+        }
+
+        /// <summary>이 납입일에 낼 원금·이자 예상 (상환 방식 · 금리 · 남은 잔액 기준)</summary>
+        public (decimal principal, decimal interest) LoanPaymentEstimate(AccountInfo a, DateTime payDate)
+        {
+            var bal = LoanRemaining(a, payDate.Date.AddDays(-1));
+            if (bal <= 0) return (0, 0);
+            var r = a.InterestRate / 100m / 12m;
+            var interest = Math.Round(bal * r, 0);
+            int n = LoanPaymentsLeft(a, payDate);
+            decimal principal = 0;
+            switch (a.RepayMethod)
+            {
+                case RepayMethods.Annuity when n > 0:
+                    if (r == 0) principal = bal / n;
+                    else
+                    {
+                        var pay = bal * r / (1m - (decimal)Math.Pow(1 + (double)r, -n));
+                        principal = pay - bal * r;
+                    }
+                    break;
+                case RepayMethods.Principal when n > 0:
+                    principal = bal / n;
+                    break;
+                case RepayMethods.Bullet when n == 1:
+                    principal = bal;
+                    break;
+            }
+            return (Math.Round(Math.Clamp(principal, 0, bal), 0), interest);
+        }
+
+        /// <summary>그 달 납입을 이미 기록했는지 (납입 기록 또는 그 달에 이 대출로 이체한 내역)</summary>
+        public bool IsLoanPaid(AccountInfo a, DateTime month)
+        {
+            var ym = month.ToString("yyyy-MM");
+            return Data.Entries.Any(e => (e.LoanId == a.Id && e.ForBill == ym)
+                || (e.Type == EntryTypes.Transfer && e.ToAccountId == a.Id && e.Date.Year == month.Year && e.Date.Month == month.Month));
+        }
+
+        /// <summary>다음 납입 (아직 기록 안 한 가장 가까운 달)</summary>
+        public (DateTime date, decimal principal, decimal interest)? LoanNextPayment(AccountInfo a)
+        {
+            if (a.PaymentDay <= 0 || LoanRemaining(a) <= 0) return null;
+            var today = DateTime.Today;
+            var m = new DateTime(today.Year, today.Month, 1);
+            if (LoanPayDate(a, m) < today.AddDays(-7) || IsLoanPaid(a, m)) m = m.AddMonths(1);
+            if (IsLoanPaid(a, m)) m = m.AddMonths(1);
+            if (a.MaturityDate is { } md && m > new DateTime(md.Year, md.Month, 1)) return null;
+            var d = LoanPayDate(a, m);
+            var (p, i) = LoanPaymentEstimate(a, d);
+            return (d, p, i);
+        }
+
+        /// <summary>만기까지 남은 이자 합계 예상 (만기·상환방식이 있을 때)</summary>
+        public decimal LoanFutureInterest(AccountInfo a)
+        {
+            var bal = LoanRemaining(a);
+            if (bal <= 0 || a.MaturityDate == null || a.InterestRate <= 0) return 0;
+            var r = a.InterestRate / 100m / 12m;
+            var today = DateTime.Today;
+            int n = Math.Max(1, (a.MaturityDate.Value.Year - today.Year) * 12 + a.MaturityDate.Value.Month - today.Month);
+            decimal total = 0;
+            for (int k = 0; k < n && bal > 0; k++)
+            {
+                var interest = bal * r;
+                int left = n - k;
+                decimal principal = a.RepayMethod switch
+                {
+                    RepayMethods.Annuity => bal * r / (1m - (decimal)Math.Pow(1 + (double)r, -left)) - interest,
+                    RepayMethods.Principal => bal / left,
+                    _ => left == 1 ? bal : 0,
+                };
+                total += interest;
+                bal -= Math.Clamp(principal, 0, bal);
+            }
+            return Math.Round(total, 0);
+        }
+
+        /// <summary>대출 납입 기록: 원금은 통장 → 대출 '이체'(지출 아님), 이자는 '대출이자' 지출</summary>
+        public void RecordLoanPayment(AccountInfo loan, DateTime date, decimal principal, decimal interest, string fromAccountId, DateTime forMonth)
+        {
+            var ym = forMonth.ToString("yyyy-MM");
+            if (principal > 0)
+                Data.Entries.Add(new LedgerEntry
+                {
+                    Type = EntryTypes.Transfer, Date = date.Date, Owner = loan.Owner, Amount = principal, Category = "대출상환",
+                    Description = $"{loan.Display} 원금 상환", AccountId = fromAccountId, ToAccountId = loan.Id, LoanId = loan.Id, ForBill = ym, Method = ""
+                });
+            if (interest > 0)
+            {
+                if (!Data.ExpenseCategories.Contains("대출이자")) Data.ExpenseCategories.Add("대출이자");
+                Data.Entries.Add(new LedgerEntry
+                {
+                    Type = EntryTypes.Expense, Date = date.Date, Owner = loan.Owner, Amount = interest, Category = "대출이자",
+                    Description = $"{loan.Display} 이자", Method = PayMethods.Auto, AccountId = fromAccountId, LoanId = loan.Id, ForBill = ym
+                });
+            }
+            Save($"대출 납입: {loan.Display} {principal + interest:N0}원 ({forMonth.Month}월분)");
+        }
+
+        /// <summary>순자산 = 자산(대출 제외 계좌 + 계좌 미연결 주식) − 대출 잔액</summary>
+        public (decimal assets, decimal debt) NetWorth(string ownerFilter, DateTime? asOf = null, bool includeStocks = true)
+        {
+            decimal assets = 0, debt = 0;
+            // 과거 시점이면 그때 아직 등록 전(기준일 이후)인 계좌는 뺌
+            foreach (var a in Data.Accounts.Where(a => !a.IsClosed && !a.ExcludeFromTotal && OwnerMatch(a.Owner, ownerFilter) && (asOf == null || a.OpeningDate.Date <= asOf.Value.Date)))
+            {
+                if (IsLoan(a)) debt += LoanRemaining(a, asOf);
+                else assets += AccountBalance(a, asOf) + (includeStocks ? StockValueOf(a) : 0);
+            }
+            if (includeStocks)
+                assets += Math.Round(Data.Stocks.Where(s => OwnerMatch(s.Owner, ownerFilter) && IsUnlinkedStock(s))
+                                                .Sum(s => StockQuoteService.ValueKrw(s, Data.UsdKrw)), 0);
+            return (assets, debt);
+        }
+
         public decimal CardUsage(string cardId, DateTime from, DateTime to) =>
             Data.Entries.Where(e => e.Type == EntryTypes.Expense && e.CardId == cardId && e.Date.Date >= from.Date && e.Date.Date <= to.Date)
                         .Sum(e => e.Amount);
@@ -646,12 +800,14 @@ namespace HomeManager.Transaction.Services
         public bool     IsOverdue  { get; set; }
         public bool     IsCardBill { get; set; }
         public bool     IsMaturity { get; set; }
+        public bool     IsLoan     { get; set; }
+        public AccountInfo? Loan { get; set; }
         public RecurringItem? Recurring { get; set; }
         public CardInfo? Card { get; set; }
 
-        public bool   CanRecord => Recurring != null || IsCardBill;
+        public bool   CanRecord => Recurring != null || IsCardBill || IsLoan;
         public bool   CanSkip   => Recurring != null;
-        public string RecordText => IsCardBill ? "납부" : "기록";
+        public string RecordText => IsCardBill || IsLoan ? "납부" : "기록";
         public string DateText  => Date.ToString("MM.dd (ddd)");
         public string DDay
         {
@@ -661,7 +817,7 @@ namespace HomeManager.Transaction.Services
                 return d == 0 ? "오늘" : d > 0 ? $"D-{d}" : $"{-d}일 지남";
             }
         }
-        public string AmountText => (Type == EntryTypes.Income ? "+" : Type == EntryTypes.Expense ? "-" : "") + $"{Amount:N0}원";
-        public string Badge => IsMaturity ? "만기" : IsCardBill ? "카드대금" : Type == EntryTypes.Income ? "수입" : Type == EntryTypes.Transfer ? "이체" : "고정";
+        public string AmountText => (Type == EntryTypes.Income ? "+" : Type == EntryTypes.Expense || IsLoan ? "-" : "") + $"{Amount:N0}원";
+        public string Badge => IsMaturity ? "만기" : IsLoan ? "대출" : IsCardBill ? "카드대금" : Type == EntryTypes.Income ? "수입" : Type == EntryTypes.Transfer ? "이체" : "고정";
     }
 }

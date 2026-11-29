@@ -49,7 +49,7 @@
             <DockPanel>
                 <!-- 로고 -->
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="18,24,16,22">
-                    <Image Source="pack://application:,,,/HomeManager;component/Resources/app.ico" Width="38" Height="38" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <Image Source="pack://application:,,,/HomeManager;component/Resources/app.png" Width="40" Height="40" RenderOptions.BitmapScalingMode="HighQuality"/>
                     <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
                         <TextBlock Text="HomeManager" FontSize="17" FontWeight="Bold" Foreground="White"/>
                         <TextBlock Text="우리 둘만의 생활관리" FontSize="11" Foreground="#8A9BB4" Margin="0,2,0,0"/>

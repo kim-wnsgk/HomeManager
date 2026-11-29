@@ -28,13 +28,15 @@
                             <Run Text="신용 "/><Run Text="{Binding CardThisMonth, StringFormat={}{0:N0}, Mode=OneWay}"/><Run Text=" · 체크 "/><Run Text="{Binding CheckThisMonth, StringFormat={}{0:N0}, Mode=OneWay}"/>
                         </TextBlock>
                         <TextBlock Style="{StaticResource SubText}" FontSize="11" Margin="0,2,0,0" Text="{Binding CardPaidThisMonth, StringFormat=카드대금 납부 {0:N0}원 (지출 미포함)}"/>
+                        <TextBlock Style="{StaticResource SubText}" FontSize="11" Margin="0,2,0,0" Text="{Binding PaceText}" Foreground="#C27C00" Visibility="{Binding PaceText, Converter={StaticResource Vis}}"/>
                     </StackPanel>
                 </Border>
                 <Border Style="{StaticResource Card}" Margin="6">
                     <StackPanel>
                         <StackPanel Orientation="Horizontal"><Border Width="28" Height="28" CornerRadius="8" Background="#EEF2FD" Margin="0,0,8,0"><TextBlock Text="&#xE8EF;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Foreground="#3D63DD" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><TextBlock Text="수입 - 지출" Style="{StaticResource TileLabel}" VerticalAlignment="Center"/></StackPanel>
                         <TextBlock Text="{Binding Net, StringFormat={}{0:N0}원}" Style="{StaticResource TileValue}"/>
-                        <TextBlock Style="{StaticResource SubText}" Margin="0,4,0,0" Text="{Binding FixedRemaining, StringFormat=이번 달 남은 고정지출 {0:N0}원}"/>
+                        <TextBlock Style="{StaticResource SubText}" Margin="0,4,0,0" Text="{Binding SavingRateText}" Foreground="{StaticResource IncomeBrush}" FontWeight="SemiBold" Visibility="{Binding SavingRateText, Converter={StaticResource Vis}}"/>
+                        <TextBlock Style="{StaticResource SubText}" Margin="0,4,0,0" Text="{Binding FixedRemaining, StringFormat=이번 달 남은 고정지출·대출 {0:N0}원}"/>
                     </StackPanel>
                 </Border>
                 <Border Style="{StaticResource Card}" Margin="6" Cursor="Hand">
@@ -42,9 +44,9 @@
                         <MouseBinding MouseAction="LeftClick" Command="{Binding GoTabCommand}" CommandParameter="Assets"/>
                     </Border.InputBindings>
                     <StackPanel>
-                        <StackPanel Orientation="Horizontal"><Border Width="28" Height="28" CornerRadius="8" Background="#F1ECFC" Margin="0,0,8,0"><TextBlock Text="&#xE825;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Foreground="#7C5CD6" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><TextBlock Text="총 자산 (현재)" Style="{StaticResource TileLabel}" VerticalAlignment="Center"/></StackPanel>
+                        <StackPanel Orientation="Horizontal"><Border Width="28" Height="28" CornerRadius="8" Background="#F1ECFC" Margin="0,0,8,0"><TextBlock Text="&#xE825;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Foreground="#7C5CD6" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><TextBlock Text="순자산 (현재)" Style="{StaticResource TileLabel}" VerticalAlignment="Center"/></StackPanel>
                         <TextBlock Text="{Binding TotalAssets, StringFormat={}{0:N0}원}" Style="{StaticResource TileValue}" Foreground="{StaticResource PrimaryBrush}"/>
-                        <TextBlock Style="{StaticResource SubText}" Margin="0,4,0,0" Text="자세히 보기 ›"/>
+                        <TextBlock Style="{StaticResource SubText}" Margin="0,4,0,0" Text="{Binding AssetSubText}"/>
                     </StackPanel>
                 </Border>
             </UniformGrid>
@@ -111,7 +113,7 @@
                         <StackPanel>
                             <DockPanel>
                                 <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="전체 보기 ›" Command="{Binding GoTabCommand}" CommandParameter="Recurring"/>
-                                <TextBlock Text="⏰ 나갈 예정 (30일)" Style="{StaticResource CardTitle}"/>
+                                <TextBlock Text="나갈 예정 (30일)" Style="{StaticResource CardTitle}"/>
                             </DockPanel>
                             <TextBlock Style="{StaticResource EmptyText}" Text="예정된 항목이 없어요. 매달 나가는 돈은 [고정·예정] 탭에 등록하세요."
                                        Visibility="{Binding Upcoming, Converter={StaticResource Vis}, ConverterParameter=!}"/>

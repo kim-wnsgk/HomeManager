@@ -153,7 +153,7 @@ public partial class UpcomingVM : PageVM
 		var up = Store.GetUpcoming(DateTime.Today.AddDays(60), Owner);
 		Items = up.Select(u => new UpItem(u)).ToList();
 		var monthEnd = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(1).AddDays(-1);
-		Summary = $"이번 달 남은 고정지출 {up.Where(u => u.Date <= monthEnd && u.Type == EntryTypes.Expense && !u.IsCardBill).Sum(u => u.Amount):N0}원 · " +
+		Summary = $"이번 달 남은 고정지출 {up.Where(u => u.Date <= monthEnd && (u.Type == EntryTypes.Expense && !u.IsCardBill || u.IsLoan)).Sum(u => u.Amount):N0}원 · " +
 				  $"카드대금 {up.Where(u => u.Date <= monthEnd && u.IsCardBill).Sum(u => u.Amount):N0}원";
 		Recurrings = Data.Recurrings.Where(r => r.IsActive && LedgerStore.OwnerMatch(r.Owner, Owner))
 			.OrderBy(r => r.Type).ThenByDescending(r => r.Amount).Select(r => new RecurringLine(r)).ToList();

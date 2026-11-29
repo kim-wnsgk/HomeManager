@@ -17,7 +17,7 @@
 
             <Border Style="{StaticResource Card}" BackgroundColor="{StaticResource Brand}">
                 <VerticalStackLayout>
-                    <Label Text="총 자산" FontSize="13" TextColor="#CDD8FF" />
+                    <Label Text="순자산 (자산 − 대출)" FontSize="13" TextColor="#CDD8FF" />
                     <Label Text="{Binding Total, StringFormat='{0:N0}원'}" FontSize="26" FontAttributes="Bold" TextColor="White" />
                     <Label Text="{Binding OwnerTotals}" FontSize="12" TextColor="#CDD8FF" IsVisible="{Binding OwnerTotals, Converter={StaticResource HasValue}}" />
                 </VerticalStackLayout>

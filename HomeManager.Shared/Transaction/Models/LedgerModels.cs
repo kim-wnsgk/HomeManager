@@ -65,8 +65,43 @@ namespace HomeManager.Transaction.Models
         public const string Cash     = "현금";
         public const string Pension  = "연금/보험";
         public const string Etc      = "기타";
-        public static readonly string[] List = { Checking, Deposit, Savings, Invest, Cash, Pension, Etc };
+        public const string Loan     = "대출";        // 잔액이 마이너스(갚아야 할 돈)인 계좌
+        public static readonly string[] List = { Checking, Deposit, Savings, Invest, Cash, Pension, Etc, Loan };
+        /// <summary>일반 계좌·자산 종류 (대출 제외) — 계좌 추가 창에서 고르는 목록</summary>
+        public static readonly string[] AssetList = { Checking, Deposit, Savings, Invest, Cash, Pension, Etc };
         public static bool HasMaturity(string k) => k == Deposit || k == Savings;
+        public static bool IsLoan(string k) => k == Loan;
+
+        /// <summary>자산 화면 묶음: 통장·현금 / 예금·적금 / 투자 / 연금·보험 / 대출</summary>
+        public static string GroupOf(string k) => k switch
+        {
+            Deposit or Savings => "예금·적금",
+            Invest => "투자·주식",
+            Pension => "연금·보험",
+            Loan => "대출",
+            _ => "통장·현금",
+        };
+    }
+
+    public static class LoanTypes
+    {
+        public static readonly string[] List = { "주택담보", "전세자금", "신용대출", "마이너스통장", "자동차", "학자금", "보험약관", "기타" };
+    }
+
+    public static class RepayMethods
+    {
+        public const string Annuity   = "원리금균등";   // 매달 같은 금액 (원금+이자)
+        public const string Principal = "원금균등";     // 매달 같은 원금 + 남은 잔액 이자
+        public const string Bullet    = "만기일시";     // 매달 이자만, 만기에 원금
+        public const string Free      = "자유상환";     // 마이너스통장 등: 이자만, 원금은 아무 때나
+        public static readonly string[] List = { Annuity, Principal, Bullet, Free };
+        public static string Hint(string m) => m switch
+        {
+            Annuity   => "매달 같은 금액(원금+이자)을 내요. 처음엔 이자 비중이 크고 갈수록 원금 비중이 커져요.",
+            Principal => "매달 같은 원금 + 남은 잔액에 대한 이자. 처음에 많이 내고 갈수록 줄어요.",
+            Bullet    => "매달 이자만 내고 만기에 원금을 한 번에 갚아요.",
+            _         => "매달 이자만 나가고 원금은 여유 있을 때 갚아요 (마이너스통장 등).",
+        };
     }
 
     public static class Defaults
@@ -122,6 +157,13 @@ namespace HomeManager.Transaction.Models
         public bool     IsClosed       { get; set; }
         public bool     ExcludeFromTotal { get; set; }
 
+        // ── 대출 (Kind == 대출) : 잔액은 마이너스로 저장 (갚을 때 '이체'로 이 계좌에 넣으면 줄어듦) ──
+        public string   LoanType       { get; set; } = "";   // 주택담보, 신용대출 ...
+        public decimal  LoanAmount     { get; set; }          // 처음 빌린 금액 (상환률 계산)
+        public string   RepayMethod    { get; set; } = "";   // 원리금균등/원금균등/만기일시/자유상환
+        public int      PaymentDay     { get; set; }          // 매달 납입일 (0 = 없음)
+        public string   RepayAccountId { get; set; } = "";   // 납입금이 빠져나가는 통장
+
         public string Display => string.IsNullOrWhiteSpace(Name) ? $"{Bank} {Kind}" : $"{Bank} {Name}";
     }
 
@@ -161,7 +203,8 @@ namespace HomeManager.Transaction.Models
         public string   Memo        { get; set; } = "";
         public string   RecurringId { get; set; } = "";
         public string   PaidForEntryId { get; set; } = "";  // 카드대금: 즉시결제한 카드 사용 내역
-        public string   ForBill     { get; set; } = "";   // 카드대금: 어느 결제월 청구서에 대한 납부인지 (yyyy-MM)
+        public string   ForBill     { get; set; } = "";   // 카드대금/대출: 어느 달 청구(납입)분인지 (yyyy-MM)
+        public string   LoanId      { get; set; } = "";   // 대출 납입 (원금 이체 + 이자 지출)이 어느 대출 것인지
         public DateTime CreatedAt   { get; set; } = DateTime.Now;
     }
 

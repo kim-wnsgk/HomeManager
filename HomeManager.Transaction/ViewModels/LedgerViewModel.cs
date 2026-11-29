@@ -171,6 +171,7 @@ namespace HomeManager.Transaction.ViewModels
         public void RecordUpcoming(UpcomingItem? u)
         {
             if (u == null) return;
+            if (u.IsLoan && u.Loan != null) { Dialogs.RecordLoanPayment(u.Loan, u.Date); return; }
             if (u.IsCardBill && u.Card != null)
             {
                 // 결제일이 지났으면 결제일, 미리 내는 거면 오늘 날짜로
@@ -197,7 +198,8 @@ namespace HomeManager.Transaction.ViewModels
         public void OpenUpcoming(UpcomingItem? u)
         {
             if (u == null) return;
-            if (u.Card != null) Dialogs.ShowCardStatement(u.Card);
+            if (u.Loan != null) Dialogs.EditLoan(u.Loan, u.Loan.Owner);
+            else if (u.Card != null) Dialogs.ShowCardStatement(u.Card);
             else if (u.Recurring != null) Dialogs.EditRecurring(u.Recurring, u.Recurring.Owner);
             else if (u.IsMaturity) Tab = "Assets";
         }
@@ -249,11 +251,15 @@ namespace HomeManager.Transaction.ViewModels
                                    $"{who}{b.Category} 예산 {r:P0} 사용 (남은 {b.Amount - spent:N0}원)");
             }
 
-            foreach (var a in Store.Data.Accounts.Where(a => !a.IsClosed && a.MaturityDate.HasValue))
+            foreach (var a in Store.Data.Accounts.Where(a => !a.IsClosed && a.MaturityDate.HasValue && AccountKinds.HasMaturity(a.Kind)))
             {
                 var d = (a.MaturityDate!.Value.Date - today).Days;
                 if (d >= 0 && d <= 14) Raise($"mat|{a.Id}", AlarmLevel.Info, $"{a.Display} 만기 D-{d} ({a.MaturityDate:yyyy.MM.dd})");
             }
+
+            // 대출 납입일 임박 (3일 이내, 아직 기록 안 함)
+            foreach (var u in Store.GetUpcoming(today.AddDays(3), Owners.All).Where(u => u.IsLoan))
+                Raise($"loan|{u.Loan!.Id}|{u.Date:yyyyMMdd}", AlarmLevel.Info, $"{u.Name} {u.DDay} · 예상 {u.Amount:N0}원");
 
             var overdue = Store.GetUpcoming(today.AddDays(-1), Owners.All).Count(u => u.IsOverdue && u.Recurring != null);
             if (overdue > 0) Raise($"overdue|{today:yyyyMMdd}|{overdue}", AlarmLevel.Info, $"기록 안 된 고정지출 {overdue}건이 있어요 (고정지출 탭)");

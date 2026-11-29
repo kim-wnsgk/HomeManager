@@ -81,7 +81,14 @@ public partial class AccountEditVM : ObservableObject
 	public bool IsEdit => _original != null;
 	public bool HasMaturity => AccountKinds.HasMaturity(Kind);
 	public bool IsSavings => Kind == AccountKinds.Savings;
-	public string BalanceLabel => IsSavings ? "현재까지 납입한 금액" : Kind == AccountKinds.Deposit ? "예치 금액(원금)" : "기준일 잔액";
+	public bool IsLoan => AccountKinds.IsLoan(Kind);
+	public bool ShowDates => HasMaturity || IsLoan;
+	[ObservableProperty] private string _paymentDay = "";
+	[ObservableProperty] private string _repayMethod = RepayMethods.Annuity;
+	public List<Chip> RepayChips => RepayMethods.List.Select(k => new Chip(k, k == RepayMethod)).ToList();
+	partial void OnRepayMethodChanged(string value) => OnPropertyChanged(nameof(RepayChips));
+	[RelayCommand] private void SetRepay(string k) => RepayMethod = k;
+	public string BalanceLabel => IsLoan ? "남은 대출 잔액 (갚을 돈)" : IsSavings ? "현재까지 납입한 금액" : Kind == AccountKinds.Deposit ? "예치 금액(원금)" : "기준일 잔액";
 	public string CurrentText => _original == null ? "" : $"기록을 반영한 지금 잔액: {M.Store.AccountBalance(_original):N0}원 (아래 기준일 잔액 + 그 뒤 내역)";
 	public List<Chip> OwnerChips => M.OwnerChips(Owner);
 	public List<Chip> KindChips => AccountKinds.List.Select(k => new Chip(k, k == Kind)).ToList();
@@ -90,7 +97,7 @@ public partial class AccountEditVM : ObservableObject
 	partial void OnBankChanged(string value) => OnPropertyChanged(nameof(BankChips));
 	partial void OnKindChanged(string value)
 	{
-		foreach (var p in new[] { nameof(KindChips), nameof(HasMaturity), nameof(IsSavings), nameof(BalanceLabel) }) OnPropertyChanged(p);
+		foreach (var p in new[] { nameof(KindChips), nameof(HasMaturity), nameof(IsSavings), nameof(BalanceLabel), nameof(IsLoan), nameof(ShowDates) }) OnPropertyChanged(p);
 		if (value == AccountKinds.Cash && string.IsNullOrEmpty(Bank)) Bank = "현금";
 	}
 
@@ -99,7 +106,8 @@ public partial class AccountEditVM : ObservableObject
 		_original = a;
 		if (a == null) return;
 		_owner = a.Owner; _kind = a.Kind; _bank = a.Bank; _name = a.Name; _number = a.Number;
-		_balance = a.OpeningBalance.ToString("N0"); _openingDate = a.OpeningDate;
+		_balance = (AccountKinds.IsLoan(a.Kind) ? Math.Abs(a.OpeningBalance) : a.OpeningBalance).ToString("N0");
+		_paymentDay = a.PaymentDay > 0 ? a.PaymentDay.ToString() : ""; _repayMethod = string.IsNullOrEmpty(a.RepayMethod) ? RepayMethods.Annuity : a.RepayMethod; _openingDate = a.OpeningDate;
 		_rate = a.InterestRate == 0 ? "" : a.InterestRate.ToString("0.###");
 		_startDate = a.StartDate ?? a.OpeningDate; _maturityDate = a.MaturityDate ?? DateTime.Today.AddYears(1);
 		_monthly = a.MonthlyDeposit > 0 ? a.MonthlyDeposit.ToString("N0") : "";
@@ -117,8 +125,15 @@ public partial class AccountEditVM : ObservableObject
 		var a = _original ?? new AccountInfo();
 		a.Owner = Owner; a.Kind = Kind; a.Bank = Bank.Trim(); a.Name = Name.Trim(); a.Number = Number.Trim();
 		a.OpeningBalance = MoneyText.Parse(Balance) ?? 0; a.OpeningDate = OpeningDate.Date;
+		if (IsLoan)
+		{
+			a.OpeningBalance = -Math.Abs(a.OpeningBalance);   // 대출은 마이너스로 저장
+			if (a.LoanAmount == 0) a.LoanAmount = Math.Abs(a.OpeningBalance);
+			a.RepayMethod = RepayMethod; a.PaymentDay = int.TryParse(PaymentDay?.Replace("일", "").Trim(), out var pd) ? Math.Clamp(pd, 0, 31) : 0;
+			if (string.IsNullOrEmpty(a.LoanType)) a.LoanType = "기타";
+		}
 		a.InterestRate = decimal.TryParse(Rate?.Replace("%", ""), out var r) ? r : 0;
-		a.StartDate = HasMaturity ? StartDate.Date : null; a.MaturityDate = HasMaturity ? MaturityDate.Date : null;
+		a.StartDate = ShowDates ? StartDate.Date : null; a.MaturityDate = ShowDates ? MaturityDate.Date : null;
 		a.MonthlyDeposit = IsSavings ? MoneyText.Parse(Monthly) ?? 0 : 0;
 		a.Memo = Memo.Trim(); a.IsClosed = IsClosed; a.ExcludeFromTotal = ExcludeFromTotal;
 		if (_original == null) M.Data.Accounts.Add(a);
@@ -154,7 +169,15 @@ public static class AccountEditPage
 				Field("만기일", Date(nameof(AccountEditVM.MaturityDate))),
 				Field("월 납입액 (적금)", Money(nameof(AccountEditVM.Monthly))).Visible(nameof(AccountEditVM.IsSavings))
 			}
-		}.Visible(nameof(AccountEditVM.HasMaturity));
+		}.Visible(nameof(AccountEditVM.ShowDates));
+		var loan = new VerticalStackLayout
+		{
+			Children =
+			{
+				new Label { Text = "상환 방식", Style = Sty("Field") }, Chips(vm, nameof(AccountEditVM.RepayChips), nameof(AccountEditVM.SetRepayCommand)),
+				Field("매달 납입일 (선택)", Entry(nameof(AccountEditVM.PaymentDay), "예: 25", Keyboard.Numeric)),
+			}
+		}.Visible(nameof(AccountEditVM.IsLoan));
 		page.Content = WithBottomBar(new VerticalStackLayout
 		{
 			Padding = new Thickness(16, 8, 16, 20),
@@ -171,6 +194,7 @@ public static class AccountEditPage
 				BoundHint(nameof(AccountEditVM.CurrentText)),
 				Field("연 이율 % (선택)", Entry(nameof(AccountEditVM.Rate), "예: 3.5", Keyboard.Numeric)),
 				maturity,
+				loan,
 				Field("메모 (선택)", Entry(nameof(AccountEditVM.Memo))),
 				SwitchRow("해지함", nameof(AccountEditVM.IsClosed)),
 				SwitchRow("총 자산 합계에서 빼기", nameof(AccountEditVM.ExcludeFromTotal)),

@@ -6,25 +6,64 @@ using HomeManager.Transaction.Views;
 
 namespace HomeManager.Transaction.ViewModels
 {
+    /// <summary>자산 화면: 순자산 요약 + 종류별(통장·현금 / 예금·적금 / 투자·주식 / 연금·보험 / 대출 / 카드) 보기</summary>
     public partial class AssetsViewModel : LedgerPageBase
     {
         public AssetsViewModel(LedgerViewModel root) : base(root) { }
 
-        [ObservableProperty] private decimal _total;
+        public const string All = "전체";
+        public const string CatCash = "통장·현금", CatSaving = "예금·적금", CatInvest = "투자·주식", CatPension = "연금·보험", CatLoan = "대출", CatCard = "카드";
+
+        // ── 요약 ──
+        [ObservableProperty] private decimal _netWorth;
+        [ObservableProperty] private decimal _assetTotal;
+        [ObservableProperty] private decimal _debtTotal;
         [ObservableProperty] private decimal _husbandTotal;
         [ObservableProperty] private decimal _wifeTotal;
         [ObservableProperty] private decimal _jointTotal;
+        [ObservableProperty] private string _netWorthChangeText = "";
+        [ObservableProperty] private bool _netWorthUp = true;
         [ObservableProperty] private decimal _cardUnpaid;
-        [ObservableProperty] private List<AccountGroup> _groups = new();
-        [ObservableProperty] private List<AccountRow> _maturityRows = new();
+        [ObservableProperty] private decimal _nextBillTotal;
+        [ObservableProperty] private bool _showClosed;
+        [ObservableProperty] private List<AssetCategory> _categories = new();
+        [ObservableProperty] private List<AssetCategory> _composition = new();
+        [ObservableProperty] private List<NetWorthPoint> _trend = new();
+
+        // ── 종류별 목록 ──
+        [ObservableProperty] private List<AccountRow> _cashRows = new();
+        [ObservableProperty] private List<AccountRow> _savingRows = new();
+        [ObservableProperty] private List<AccountRow> _investRows = new();
+        [ObservableProperty] private List<AccountRow> _pensionRows = new();
+        [ObservableProperty] private List<LoanRow> _loanRows = new();
         [ObservableProperty] private List<CardRow> _cards = new();
         [ObservableProperty] private List<CardRow> _creditCards = new();
         [ObservableProperty] private List<CardRow> _checkCards = new();
-        [ObservableProperty] private decimal _nextBillTotal;
-        [ObservableProperty] private bool _showClosed;
+        [ObservableProperty] private decimal _cashSum;
+        [ObservableProperty] private decimal _savingSum;
+        [ObservableProperty] private decimal _investSum;
+        [ObservableProperty] private decimal _pensionSum;
+        [ObservableProperty] private decimal _savingInterest;
+        [ObservableProperty] private decimal _loanMonthly;
+        [ObservableProperty] private string _loanSummary = "";
 
+        /// <summary>보고 있는 종류 (전체면 모든 묶음)</summary>
+        [ObservableProperty] private string _filter = All;
+        partial void OnFilterChanged(string value) => Refresh();
         partial void OnShowClosedChanged(bool value) => Refresh();
 
+        public bool IsAll => Filter == All;
+        private bool Show(string cat, int count) => Filter == cat || (Filter == All && count > 0);
+        public bool ShowCash    => Show(CatCash, CashRows.Count);
+        public bool ShowSaving  => Show(CatSaving, SavingRows.Count);
+        public bool ShowInvest  => Show(CatInvest, InvestRows.Count + Stocks.Count);
+        public bool ShowPension => Show(CatPension, PensionRows.Count);
+        public bool ShowLoans   => Show(CatLoan, LoanRows.Count);
+        public bool ShowCards   => Show(CatCard, Cards.Count);
+        public bool ShowTrend => IsAll && Trend.Count > 0;
+        public bool IsEmpty => Data.Accounts.Count == 0 && Data.Stocks.Count == 0 && Data.Cards.Count == 0;
+
+        [RelayCommand] private void SetFilter(string? cat) => Filter = cat ?? All;
         [RelayCommand] private void AddAccount() => Dialogs.EditAccount(null, Root.DefaultOwner);
         [RelayCommand] private void EditAccount(AccountRow? r) { if (r != null) Dialogs.EditAccount(r.Account, r.Account.Owner); }
         [RelayCommand] private void AddCard() => Dialogs.EditCard(null, Root.DefaultOwner);
@@ -33,6 +72,9 @@ namespace HomeManager.Transaction.ViewModels
         [RelayCommand] private void AddStock() => Dialogs.EditStock(null, Root.DefaultOwner);
         [RelayCommand] private void EditStock(StockRow? r) { if (r != null) Dialogs.EditStock(r.Holding, r.Holding.Owner); }
         [RelayCommand] private Task RefreshQuotes() => Root.RefreshQuotesAsync(true);
+        [RelayCommand] private void AddLoan() => Dialogs.EditLoan(null, Root.DefaultOwner);
+        [RelayCommand] private void EditLoan(LoanRow? r) { if (r != null) Dialogs.EditLoan(r.Account, r.Account.Owner); }
+        [RelayCommand] private void PayLoan(LoanRow? r) { if (r != null) Dialogs.RecordLoanPayment(r.Account, r.Next?.date); }
 
         [ObservableProperty] private List<StockRow> _stocks = new();
         [ObservableProperty] private List<StockGroup> _stockGroups = new();
@@ -46,13 +88,19 @@ namespace HomeManager.Transaction.ViewModels
 
         public override void Refresh()
         {
-            var accounts = Data.Accounts.Where(a => (ShowClosed || !a.IsClosed) && LedgerStore.OwnerMatch(a.Owner, Owner))
+            var accounts = Data.Accounts.Where(a => (ShowClosed || !a.IsClosed) && LedgerStore.OwnerMatch(a.Owner, Owner) && !LedgerStore.IsLoan(a))
                                         .Select(a => new AccountRow(a, Store)).ToList();
-            var counted = accounts.Where(a => !a.Account.IsClosed && !a.Account.ExcludeFromTotal).ToList();
-            Total        = counted.Sum(a => a.Balance);
-            HusbandTotal = counted.Where(a => a.Account.Owner == Owners.Husband).Sum(a => a.Balance);
-            WifeTotal    = counted.Where(a => a.Account.Owner == Owners.Wife).Sum(a => a.Balance);
-            JointTotal   = counted.Where(a => a.Account.Owner == Owners.Joint).Sum(a => a.Balance);
+            static bool Counted(AccountRow r) => !r.Account.IsClosed && !r.Account.ExcludeFromTotal;
+            List<AccountRow> Of(params string[] kinds) => accounts.Where(a => kinds.Contains(a.Account.Kind))
+                .OrderBy(a => a.Account.IsClosed).ThenBy(a => a.Account.Owner).ThenByDescending(a => a.Balance).ToList();
+
+            CashRows    = Of(AccountKinds.Checking, AccountKinds.Cash, AccountKinds.Etc);
+            SavingRows  = accounts.Where(a => AccountKinds.HasMaturity(a.Account.Kind))
+                                  .OrderBy(a => a.Account.IsClosed).ThenBy(a => a.Account.MaturityDate ?? DateTime.MaxValue).ToList();
+            InvestRows  = Of(AccountKinds.Invest);
+            PensionRows = Of(AccountKinds.Pension);
+            LoanRows    = Data.Accounts.Where(a => LedgerStore.IsLoan(a) && (ShowClosed || !a.IsClosed) && LedgerStore.OwnerMatch(a.Owner, Owner))
+                                       .Select(a => new LoanRow(a, Store)).OrderBy(r => r.Account.IsClosed).ThenByDescending(r => r.Remaining).ToList();
 
             // 주식 (변동자산)
             var fx = Data.UsdKrw;
@@ -68,21 +116,33 @@ namespace HomeManager.Transaction.ViewModels
             StockGroups = Stocks.GroupBy(r => Store.IsUnlinkedStock(r.Holding) ? "" : r.Holding.AccountId!)
                 .Select(g => new StockGroup(g.Key == "" ? null : Store.FindAccount(g.Key), g.ToList(), Store))
                 .OrderBy(g => g.Account == null).ThenByDescending(g => g.Total).ToList();
-
-            // 계좌에 연결된 주식은 이미 그 계좌 잔액에 들어 있으니, 연결 안 된 주식만 더함
             var unlinked = Stocks.Where(r => Store.IsUnlinkedStock(r.Holding)).ToList();
-            Total        += unlinked.Sum(r => r.ValueKrw);
-            HusbandTotal += unlinked.Where(r => r.Holding.Owner == Owners.Husband).Sum(r => r.ValueKrw);
-            WifeTotal    += unlinked.Where(r => r.Holding.Owner == Owners.Wife).Sum(r => r.ValueKrw);
-            JointTotal   += unlinked.Where(r => r.Holding.Owner == Owners.Joint).Sum(r => r.ValueKrw);
 
-            Groups = accounts.GroupBy(a => a.Account.Kind)
-                             .OrderBy(g => Array.IndexOf(AccountKinds.List, g.Key))
-                             .Select(g => new AccountGroup(g.Key, g.OrderBy(a => a.Account.Owner).ThenBy(a => a.Account.Bank).ToList()))
-                             .ToList();
-            MaturityRows = accounts.Where(a => a.Account.MaturityDate.HasValue && !a.Account.IsClosed)
-                                   .OrderBy(a => a.Account.MaturityDate).ToList();
+            // 합계 (계좌에 연결된 주식은 이미 그 계좌 잔액에 들어 있으니 연결 안 된 주식만 더함)
+            CashSum    = CashRows.Where(Counted).Sum(a => a.Balance);
+            SavingSum  = SavingRows.Where(Counted).Sum(a => a.Balance);
+            InvestSum  = InvestRows.Where(Counted).Sum(a => a.Balance) + unlinked.Sum(r => r.ValueKrw);
+            PensionSum = PensionRows.Where(Counted).Sum(a => a.Balance);
+            SavingInterest = SavingRows.Where(Counted).Sum(a => a.InterestAfter);
+            var liveLoans = LoanRows.Where(l => !l.Account.IsClosed && !l.Account.ExcludeFromTotal).ToList();
+            DebtTotal  = liveLoans.Sum(l => l.Remaining);
+            LoanMonthly = liveLoans.Sum(l => l.NextTotal);
+            var debtForRate = liveLoans.Where(l => l.Account.InterestRate > 0).Sum(l => l.Remaining);
+            LoanSummary = liveLoans.Count == 0 ? "" :
+                $"{liveLoans.Count}건 · 매달 약 {LoanMonthly:N0}원 납입" + (debtForRate > 0
+                    ? $" · 평균 금리 {liveLoans.Where(l => l.Account.InterestRate > 0).Sum(l => l.Account.InterestRate * l.Remaining) / debtForRate:0.##}%" : "");
+            AssetTotal = CashSum + SavingSum + InvestSum + PensionSum;
+            NetWorth   = AssetTotal - DebtTotal;
 
+            decimal OwnerNet(string o) =>
+                accounts.Where(a => Counted(a) && a.Account.Owner == o).Sum(a => a.Balance)
+                + unlinked.Where(r => r.Holding.Owner == o).Sum(r => r.ValueKrw)
+                - liveLoans.Where(l => l.Account.Owner == o).Sum(l => l.Remaining);
+            HusbandTotal = OwnerNet(Owners.Husband);
+            WifeTotal    = OwnerNet(Owners.Wife);
+            JointTotal   = OwnerNet(Owners.Joint);
+
+            // 카드
             var today = DateTime.Today;
             var mStart = new DateTime(today.Year, today.Month, 1);
             Cards = Data.Cards.Where(c => (ShowClosed || !c.IsClosed) && LedgerStore.OwnerMatch(c.Owner, Owner))
@@ -95,184 +155,141 @@ namespace HomeManager.Transaction.ViewModels
             CreditCards = Cards.Where(c => c.Card.Kind == PayMethods.Credit).ToList();
             CheckCards = Cards.Where(c => c.Card.Kind != PayMethods.Credit).ToList();
             NextBillTotal = CreditCards.Where(c => !c.Card.IsClosed).Sum(c => c.NextBill?.Remaining ?? 0);
+
+            // 종류 버튼 + 구성 막대
+            var cats = new List<AssetCategory>
+            {
+                new(All,        "", "#3D63DD", "#EEF2FD", NetWorth, 0, "순자산"),
+                new(CatCash,    "", "#3D63DD", "#EEF2FD", CashSum, CashRows.Count),
+                new(CatSaving,  "", "#12A26B", "#E7F6EF", SavingSum, SavingRows.Count),
+                new(CatInvest,  "", "#F08C00", "#FFF1E0", InvestSum, InvestRows.Count + unlinked.Count, Stocks.Count > 0 ? $"{InvestRows.Count}계좌 · {Stocks.Count}종목" : null),
+                new(CatPension, "", "#7C5CD6", "#F1ECFC", PensionSum, PensionRows.Count),
+                new(CatLoan,    "", "#D9434A", "#FDECEC", -DebtTotal, LoanRows.Count, LoanRows.Count > 0 ? $"{LoanRows.Count}건" : "없음"),
+                new(CatCard,    "", "#0E8FB8", "#E0F4FA", NextBillTotal, Cards.Count, "다음 결제"),
+            };
+            foreach (var c in cats)
+            {
+                c.IsSelected = c.Name == Filter;
+                c.Share = AssetTotal <= 0 || c.Name is All or CatLoan or CatCard ? 0 : (double)(Math.Max(0, c.Amount) / AssetTotal);
+            }
+            Categories = cats;
+            Composition = cats.Where(c => c.Share > 0).ToList();
+
+            // 순자산 추이 (최근 12개월 말 기준. 지난 시세는 모르니 과거 달은 계좌 잔액 기준)
+            var points = new List<NetWorthPoint>();
+            var firstOpen = Data.Accounts.Where(a => !a.IsClosed).Select(a => a.OpeningDate.Date).DefaultIfEmpty(today).Min();
+            for (int k = 11; k >= 0; k--)
+            {
+                var m = mStart.AddMonths(-k);
+                var asOf = k == 0 ? today : m.AddMonths(1).AddDays(-1);
+                if (k > 0 && asOf < firstOpen) continue;   // 처음 등록하기 전 달은 모름
+                var (assets, debt) = Store.NetWorth(Owner, asOf, includeStocks: k == 0);
+                points.Add(new NetWorthPoint { Month = m, Value = assets - debt, Assets = assets, Debt = debt, IsNow = k == 0 });
+            }
+            var max = points.Max(p => Math.Abs(p.Value));
+            foreach (var p in points) p.Ratio = max == 0 ? 0 : (double)(Math.Abs(p.Value) / max);
+            Trend = points.Count >= 2 && points.Any(p => p.Value != 0) ? points : new();
+            var (pa, pd) = Store.NetWorth(Owner, mStart.AddDays(-1), includeStocks: false);
+            var (na, nd) = Store.NetWorth(Owner, today, includeStocks: false);
+            var diff = (na - nd) - (pa - pd);
+            NetWorthUp = diff >= 0;
+            NetWorthChangeText = pa == 0 && pd == 0 ? "" : $"이번 달 {(diff >= 0 ? "+" : "-")}{Math.Abs(diff):N0}원 (계좌 기준)";
+
+            foreach (var p in new[] { nameof(IsAll), nameof(ShowCash), nameof(ShowSaving), nameof(ShowInvest), nameof(ShowPension), nameof(ShowLoans), nameof(ShowCards), nameof(IsEmpty), nameof(ShowTrend) })
+                OnPropertyChanged(p);
         }
     }
 
-    public class AccountGroup
+    /// <summary>자산 종류 버튼 / 구성 막대 한 칸</summary>
+    public class AssetCategory
     {
-        public string Kind { get; }
-        public List<AccountRow> Items { get; }
-        public decimal Sum => Items.Where(i => !i.Account.IsClosed && !i.Account.ExcludeFromTotal).Sum(i => i.Balance);
-        public AccountGroup(string kind, List<AccountRow> items) { Kind = kind; Items = items; }
-        public string Icon => Kind switch
-        {
-            AccountKinds.Checking => "🏦", AccountKinds.Deposit => "💰", AccountKinds.Savings => "🐷",
-            AccountKinds.Invest => "📈", AccountKinds.Cash => "💵", AccountKinds.Pension => "🛡", _ => "📁"
-        };
+        public AssetCategory(string name, string glyph, string color, string light, decimal amount, int count, string? caption = null)
+        { Name = name; Glyph = glyph; Color = color; Light = light; Amount = amount; Count = count; Caption = caption ?? $"{count}개"; }
+        public string Name { get; }
+        public string Glyph { get; }
+        public string Color { get; }
+        public string Light { get; }
+        public decimal Amount { get; }
+        public int Count { get; }
+        public string Caption { get; }
+        public bool IsSelected { get; set; }
+        public double Share { get; set; }
+        public string AmountText => Amount < 0 ? $"-{Math.Abs(Amount):N0}원" : $"{Amount:N0}원";
+        public string ShareText => Share > 0 ? $"{Share:P0}" : "";
+        public string Tip => $"{Name} {AmountText}" + (Share > 0 ? $" ({Share:P1})" : "");
     }
 
-    public class AccountRow
+    public class NetWorthPoint
+    {
+        public DateTime Month { get; set; }
+        public decimal Value { get; set; }
+        public decimal Assets { get; set; }
+        public decimal Debt { get; set; }
+        public double Ratio { get; set; }
+        public bool IsNow { get; set; }
+        public bool IsNegative => Value < 0;
+        public string Label => IsNow ? "지금" : Month.Month == 1 ? Month.ToString("yy.M월") : Month.ToString("M월");
+        public string Short => Math.Abs(Value) >= 100_000_000 ? $"{Value / 100_000_000m:0.#}억" : Math.Abs(Value) >= 10_000 ? $"{Value / 10_000m:N0}만" : $"{Value:N0}";
+        public string Tip => $"{(IsNow ? "지금" : Month.ToString("yyyy년 M월 말"))}\n순자산 {Value:N0}원\n자산 {Assets:N0}원 · 대출 {Debt:N0}원" + (IsNow ? "" : "\n(계좌 잔액 기준, 주식 제외)");
+    }
+
+    /// <summary>대출 한 줄</summary>
+    public class LoanRow
     {
         public AccountInfo Account { get; }
-        public decimal Balance { get; }
-        public decimal InterestBefore { get; }
-        public decimal InterestAfter { get; }
-        /// <summary>현금(예수금) 잔액</summary>
-        public decimal Cash { get; }
-        /// <summary>이 계좌에 연결된 보유 주식 평가금액</summary>
-        public decimal StockValue { get; }
-        public AccountRow(AccountInfo a, LedgerStore store)
+        public decimal Remaining { get; }
+        public (DateTime date, decimal principal, decimal interest)? Next { get; }
+        public decimal FutureInterest { get; }
+        public decimal MonthlyInterest { get; }
+        public string RepayAccount { get; }
+        public LoanRow(AccountInfo a, LedgerStore store)
         {
             Account = a;
-            Cash = store.AccountBalance(a);
-            StockValue = store.StockValueOf(a);
-            Balance = Cash + StockValue;
-            (InterestBefore, InterestAfter) = store.ExpectedInterest(a);
+            Remaining = store.LoanRemaining(a);
+            Next = a.IsClosed ? null : store.LoanNextPayment(a);
+            FutureInterest = a.IsClosed ? 0 : store.LoanFutureInterest(a);
+            RepayAccount = store.AccountName(a.RepayAccountId);
+            if (Next == null && !a.IsClosed && Remaining > 0 && a.InterestRate > 0)
+                MonthlyInterest = Math.Round(Remaining * a.InterestRate / 1200m, 0);
         }
-        public string Title => string.IsNullOrWhiteSpace(Account.Name) ? Account.Bank : $"{Account.Bank} · {Account.Name}";
-        public string NumberText => string.IsNullOrWhiteSpace(Account.Number) ? "" : Account.Number;
-        public string BalanceText => $"{Balance:N0}원";
-        public bool HasStocks => StockValue != 0;
-        public string BreakdownText => HasStocks ? $"예수금 {Cash:N0} · 주식 {StockValue:N0}" : "";
-        public bool HasMaturity => Account.MaturityDate.HasValue;
-        public string RateText => Account.InterestRate > 0 ? $"연 {Account.InterestRate:0.###}%" : "";
-        public string PeriodText => Account.MaturityDate.HasValue
-            ? $"{(Account.StartDate ?? Account.OpeningDate):yyyy.MM.dd} ~ {Account.MaturityDate:yyyy.MM.dd}" : "";
-        public string DDay
-        {
-            get
-            {
-                if (!Account.MaturityDate.HasValue) return "";
-                var d = (Account.MaturityDate.Value.Date - DateTime.Today).Days;
-                return d > 0 ? $"D-{d}" : d == 0 ? "오늘 만기" : "만기 지남";
-            }
-        }
-        public bool IsNearMaturity => Account.MaturityDate.HasValue && (Account.MaturityDate.Value.Date - DateTime.Today).Days is >= 0 and <= 30;
-        public double Progress
-        {
-            get
-            {
-                if (!Account.MaturityDate.HasValue) return 0;
-                var s = Account.StartDate ?? Account.OpeningDate;
-                var total = (Account.MaturityDate.Value - s).TotalDays;
-                return total <= 0 ? 1 : Math.Clamp((DateTime.Today - s).TotalDays / total, 0, 1);
-            }
-        }
-        public string InterestText => InterestBefore > 0 ? $"예상 이자 {InterestBefore:N0}원 (세후 {InterestAfter:N0}원)" : "";
-        public string MaturityAmountText => Account.Kind == AccountKinds.Savings && Account.MonthlyDeposit > 0
-            ? $"월 {Account.MonthlyDeposit:N0}원 납입" : "";
-        public string ExpectedTotalText
-        {
-            get
-            {
-                if (!HasMaturity) return "";
-                decimal principal = Balance;
-                if (Account.Kind == AccountKinds.Savings && Account.MonthlyDeposit > 0)
-                {
-                    var s = Account.StartDate ?? Account.OpeningDate;
-                    var m = Account.MaturityDate!.Value;
-                    int n = Math.Max(1, (m.Year - s.Year) * 12 + m.Month - s.Month);
-                    principal = Account.MonthlyDeposit * n;
-                }
-                return $"만기 예상 수령 {principal + InterestAfter:N0}원";
-            }
-        }
-        public string StatusText => Account.IsClosed ? "해지" : Account.ExcludeFromTotal ? "합계 제외" : "";
-    }
-
-    public class CardRow
-    {
-        public CardInfo Card { get; }
-        public decimal ThisMonth { get; }
-        public decimal LastMonth { get; }
-        public string LinkedAccount { get; }
-        public CardRow(CardInfo c, LedgerStore store, decimal thisMonth, decimal lastMonth)
-        {
-            Card = c; ThisMonth = thisMonth; LastMonth = lastMonth;
-            LinkedAccount = store.AccountName(c.LinkedAccountId);
-            if (c.Kind == PayMethods.Credit) NextBill = store.NextBill(c);
-        }
-        public LedgerStore.CardBill? NextBill { get; }
-        public bool IsSelected { get; set; }
-        public bool IsCredit => Card.Kind == PayMethods.Credit;
-        public string NextBillText => NextBill == null ? "" : NextBill.Remaining > 0
-            ? $"{NextBill.PayDate:M.d} 결제 예정 {NextBill.Remaining:N0}원"
-            : $"{NextBill.PayDate:M.d} 결제분 없음";
-        public string NextBillSub => NextBill == null ? "" : $"{NextBill.From:M.d}~{NextBill.To:M.d} 이용분";
-        public string Title => Card.Display;
+        public decimal NextTotal => Next is { } n ? n.principal + n.interest : MonthlyInterest;
+        public string Title => string.IsNullOrWhiteSpace(Account.Name) ? $"{Account.Bank} {Account.LoanType}".Trim() : $"{Account.Bank} · {Account.Name}";
+        public string TypeText => string.IsNullOrEmpty(Account.LoanType) ? "대출" : Account.LoanType;
         public string Sub => string.Join(" · ", new[]
         {
-            Card.Kind,
-            string.IsNullOrWhiteSpace(Card.Last4) ? "" : $"끝자리 {Card.Last4}",
-            Card.Kind == PayMethods.Credit ? $"매월 {Card.PaymentDay}일 결제" : "",
-            string.IsNullOrEmpty(LinkedAccount) ? "" : $"{LinkedAccount}"
+            Account.InterestRate > 0 ? $"연 {Account.InterestRate:0.###}%" : "",
+            Account.RepayMethod,
+            Account.MaturityDate is { } m ? $"만기 {m:yyyy.MM.dd}" : "",
+            string.IsNullOrEmpty(RepayAccount) ? "" : $"{RepayAccount}에서 출금",
         }.Where(s => s != ""));
-        public string ThisMonthText => $"{ThisMonth:N0}원";
-        public string LastMonthText => $"지난달 {LastMonth:N0}원";
-        public double TargetRatio => Card.MonthlyTarget > 0 ? (double)(ThisMonth / Card.MonthlyTarget) : 0;
-        public string TargetText => Card.MonthlyTarget > 0
-            ? (ThisMonth >= Card.MonthlyTarget ? "실적 달성 ✔" : $"실적까지 {Card.MonthlyTarget - ThisMonth:N0}원")
+        public string RemainingText => $"{Remaining:N0}원";
+        public bool IsCreditLine => Account.LoanType == "마이너스통장";
+        public double Progress => Account.LoanAmount <= 0 ? 0 : IsCreditLine
+            ? (double)Math.Clamp(Remaining / Account.LoanAmount, 0, 1)
+            : (double)Math.Clamp(1 - Remaining / Account.LoanAmount, 0, 1);
+        public string ProgressColor => IsCreditLine ? "#F08C00" : "#12A26B";
+        public bool HasProgress => Account.LoanAmount > 0;
+        public string ProgressText => Account.LoanAmount <= 0 ? "" : IsCreditLine
+            ? $"한도 {Account.LoanAmount:N0}원 중 {Progress:P0} 사용 · 남은 한도 {Math.Max(0, Account.LoanAmount - Remaining):N0}원"
+            : $"{Progress:P0} 갚음 · 빌린 돈 {Account.LoanAmount:N0}원";
+        public string NextText => Next is { } n
+            ? $"{n.date:M.d}({n.date:ddd}) 납입 {n.principal + n.interest:N0}원"
+            : MonthlyInterest > 0 ? $"매달 이자 약 {MonthlyInterest:N0}원" : Account.IsClosed ? "상환 완료" : "";
+        public string NextSub => Next is { } n
+            ? (n.principal > 0 ? $"원금 {n.principal:N0} + 이자 {n.interest:N0}" : $"이자 {n.interest:N0}") + DDayText(n.date)
             : "";
-        public bool HasTarget => Card.MonthlyTarget > 0;
-    }
-}
-
-namespace HomeManager.Transaction.ViewModels
-{
-    public class StockRow
-    {
-        public StockHolding Holding { get; }
-        public decimal ValueKrw { get; }
-        public decimal CostKrw { get; }
-        public string AccountName { get; }
-        public StockRow(StockHolding s, decimal fx, LedgerStore store)
+        private static string DDayText(DateTime d) { var x = (d.Date - DateTime.Today).Days; return x == 0 ? " · 오늘" : x > 0 ? $" · D-{x}" : $" · {-x}일 지남"; }
+        public string FutureInterestText => FutureInterest > 0 ? $"만기까지 낼 이자 약 {FutureInterest:N0}원" : "";
+        public string MaturityLeft
         {
-            Holding = s;
-            ValueKrw = Math.Round(StockQuoteService.ValueKrw(s, fx), 0);
-            CostKrw = Math.Round(StockQuoteService.CostKrw(s, fx), 0);
-            AccountName = store.AccountName(s.AccountId);
+            get
+            {
+                if (Account.MaturityDate is not { } m) return "";
+                var months = (m.Year - DateTime.Today.Year) * 12 + m.Month - DateTime.Today.Month;
+                return months <= 0 ? "만기" : months >= 12 ? $"{months / 12}년 {months % 12}개월 남음" : $"{months}개월 남음";
+            }
         }
-        private string Money(decimal v) => Holding.Currency == "KRW" ? $"{v:N0}원" : Holding.Currency == "USD" ? $"${v:N2}" : $"{v:N2} {Holding.Currency}";
-        public string Title => Holding.Name;
-        public string Sub => string.Join(" · ", new[] { Holding.Code, Holding.Market, $"{Holding.Quantity:0.####}주",
-            Holding.AvgPrice > 0 ? $"평단 {Money(Holding.AvgPrice)}" : "" }.Where(x => !string.IsNullOrWhiteSpace(x)));
-        public string PriceText => Holding.LastPrice > 0 ? Money(Holding.LastPrice) : "시세 없음";
-        public string ChangeText => Holding.LastPrice > 0 ? $"{Holding.ChangePct:+0.00;-0.00;0.00}%" : "";
-        public string ChangeColor => Holding.ChangePct > 0 ? "#E5484D" : Holding.ChangePct < 0 ? "#3D63DD" : "#6B7280";   // 한국식: 상승 빨강, 하락 파랑
-        public string ValueText => $"{ValueKrw:N0}원";
-        public decimal Profit => ValueKrw - CostKrw;
-        public string ProfitText => Holding.AvgPrice > 0 && Holding.LastPrice > 0
-            ? $"{(Profit >= 0 ? "+" : "")}{Profit:N0}원 ({(CostKrw == 0 ? 0 : Profit / CostKrw * 100):+0.00;-0.00;0.00}%)" : "";
-        public string ProfitColor => Profit > 0 ? "#E5484D" : Profit < 0 ? "#3D63DD" : "#6B7280";
-        public string StatusText => Holding.MarketStatus;
-    }
-
-    /// <summary>증권사(계좌)별 주식 묶음</summary>
-    public class StockGroup
-    {
-        public AccountInfo? Account { get; }
-        public List<StockRow> Rows { get; }
-        public decimal Total { get; }
-        public decimal Cost { get; }
-        public decimal Cash { get; }
-        public StockGroup(AccountInfo? account, List<StockRow> rows, LedgerStore store)
-        {
-            Account = account;
-            Rows = rows.OrderByDescending(r => r.ValueKrw).ToList();
-            Total = Rows.Sum(r => r.ValueKrw);
-            Cost = Rows.Where(r => r.Holding.AvgPrice > 0).Sum(r => r.CostKrw);
-            Profit = Rows.Where(r => r.Holding.AvgPrice > 0).Sum(r => r.ValueKrw - r.CostKrw);
-            if (account != null) Cash = store.AccountBalance(account);
-        }
-        public decimal Profit { get; }
-        public string Title => Account == null ? "계좌 미지정" : string.IsNullOrWhiteSpace(Account.Bank) ? Account.Name : Account.Bank;
-        public string Sub => Account == null
-            ? "증권 계좌를 고르면 그 계좌 잔액에 합쳐져요"
-            : string.Join(" · ", new[] { Account.Bank == "" ? "" : Account.Name, Account.Number, $"{Rows.Count}종목", $"예수금 {Cash:N0}원" }.Where(x => !string.IsNullOrWhiteSpace(x)));
-        public string Owner => Account?.Owner ?? "";
-        public bool HasOwner => Account != null;
-        public string TotalText => $"{Total:N0}원";
-        public string ProfitText => Cost > 0 ? $"{(Profit >= 0 ? "+" : "")}{Profit:N0}원 ({Profit / Cost * 100:+0.00;-0.00;0.00}%)" : "";
-        public string ProfitColor => Profit > 0 ? "#E5484D" : Profit < 0 ? "#3D63DD" : "#6B7280";
+        public bool CanPay => !Account.IsClosed && Remaining > 0;
+        public string StatusText => Account.IsClosed ? "상환 완료" : Account.ExcludeFromTotal ? "합계 제외" : "";
     }
 }

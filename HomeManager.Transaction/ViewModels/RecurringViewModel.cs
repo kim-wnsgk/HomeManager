@@ -26,7 +26,8 @@ namespace HomeManager.Transaction.ViewModels
         [RelayCommand] private void Edit(RecurringRow? r) { if (r != null) Dialogs.EditRecurring(r.Item, r.Item.Owner); }
         [RelayCommand] private void EditUpcoming(UpcomingItem? u)
         {
-            if (u?.Recurring != null) Dialogs.EditRecurring(u.Recurring, u.Recurring.Owner);
+            if (u?.Loan != null) Dialogs.EditLoan(u.Loan, u.Loan.Owner);
+            else if (u?.Recurring != null) Dialogs.EditRecurring(u.Recurring, u.Recurring.Owner);
             else if (u != null && (u.IsCardBill || u.IsMaturity)) Root.Tab = "Assets";
         }
         [RelayCommand] private void Toggle(RecurringRow? r)

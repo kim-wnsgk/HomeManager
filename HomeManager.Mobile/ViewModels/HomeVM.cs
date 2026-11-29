@@ -37,6 +37,14 @@ public static class UpcomingActions
 			var date = u.Date <= DateTime.Today ? u.Date : DateTime.Today;
 			await EntryPage.OpenAsync(new EntryEditorVM(store.NewCardPayment(u.Card, date, u.Amount), null, u.Card.Owner, isCopy: true));
 		}
+		else if (u.IsLoan && u.Loan is { } loan)
+		{
+			// 예상 원금·이자로 바로 기록 (금액이 다르면 내역에서 고치면 됨)
+			var (p, i) = store.LoanPaymentEstimate(loan, u.Date);
+			var date = u.Date <= DateTime.Today ? u.Date : DateTime.Today;
+			store.RecordLoanPayment(loan, date, p, i, loan.RepayAccountId, new DateTime(u.Date.Year, u.Date.Month, 1));
+			Toast.Show($"✔ 납입 기록: {loan.Display} {p + i:N0}원", "되돌리기", () => store.Undo());
+		}
 		else if (u.Recurring is { } r)
 		{
 			if (u.Date <= DateTime.Today)
@@ -154,7 +162,7 @@ public partial class HomeVM : PageVM
 		Upcoming = up.Take(5).Select(u => new UpItem(u)).ToList();
 		OnPropertyChanged(nameof(HasUpcoming));
 		var monthEnd = new DateTime(today.Year, today.Month, 1).AddMonths(1).AddDays(-1);
-		FixedRemaining = up.Where(u => u.Date <= monthEnd && u.Type == EntryTypes.Expense && !u.IsCardBill).Sum(u => u.Amount);
+		FixedRemaining = up.Where(u => u.Date <= monthEnd && (u.Type == EntryTypes.Expense && !u.IsCardBill || u.IsLoan)).Sum(u => u.Amount);
 
 		Recent = Store.Query(new DateTime(2000, 1, 1), new DateTime(2100, 1, 1), Owner)
 			.OrderByDescending(e => e.Date).ThenByDescending(e => e.CreatedAt).Take(6).Select(e => new EntryItem(e)).ToList();

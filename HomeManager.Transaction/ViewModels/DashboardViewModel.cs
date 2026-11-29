@@ -16,6 +16,11 @@ namespace HomeManager.Transaction.ViewModels
         [ObservableProperty] private decimal _net;
         [ObservableProperty] private string  _compareText = "";
         [ObservableProperty] private decimal _totalAssets;
+        [ObservableProperty] private decimal _assetsOnly;
+        [ObservableProperty] private decimal _debt;
+        [ObservableProperty] private string _paceText = "";
+        [ObservableProperty] private string _savingRateText = "";
+        [ObservableProperty] private string _assetSubText = "";
         [ObservableProperty] private decimal _cardThisMonth;
         [ObservableProperty] private decimal _checkThisMonth;
         [ObservableProperty] private decimal _cardPaidThisMonth;
@@ -47,6 +52,16 @@ namespace HomeManager.Transaction.ViewModels
             Income  = entries.Where(e => e.Type == EntryTypes.Income).Sum(e => e.Amount);
             Expense = entries.Where(e => e.Type == EntryTypes.Expense).Sum(e => e.Amount);
             Net     = Income - Expense;
+            SavingRateText = Income > 0 ? $"저축률 {Net / Income:P0}" : "";
+            // 이번 달 지출 속도: 오늘까지 쓴 돈 ÷ 지난 날수 × 이 달 날수
+            var daysIn = DateTime.DaysInMonth(Month.Year, Month.Month);
+            if (IsThisMonth && DateTime.Today.Day < daysIn && Expense > 0)
+            {
+                var spentSoFar = entries.Where(e => e.Type == EntryTypes.Expense && e.Date.Date <= DateTime.Today).Sum(e => e.Amount);
+                var perDay = spentSoFar / DateTime.Today.Day;
+                PaceText = $"하루 평균 {perDay:N0}원 · 이대로면 월말 약 {Math.Round(perDay * daysIn / 1000m) * 1000m:N0}원";
+            }
+            else PaceText = Expense > 0 ? $"하루 평균 {Expense / daysIn:N0}원" : "";
 
             // 지난달 같은 기간 비교
             var today = DateTime.Today;
@@ -67,7 +82,7 @@ namespace HomeManager.Transaction.ViewModels
                     var spent = Store.Query(from, to, b.Owner)
                                      .Where(e => e.Type == EntryTypes.Expense && (b.Category == "전체" || e.Category == b.Category))
                                      .Sum(e => e.Amount);
-                    return new BudgetRow(b, spent);
+                    return new BudgetRow(b, spent, IsThisMonth ? DateTime.DaysInMonth(Month.Year, Month.Month) - DateTime.Today.Day + 1 : 0);
                 })
                 .OrderBy(b => b.Budget.Category == "전체" ? 0 : 1).ThenByDescending(b => b.Ratio).ToList();
 
@@ -82,21 +97,24 @@ namespace HomeManager.Transaction.ViewModels
             CardPaidThisMonth = entries.Where(e => e.Type == EntryTypes.CardPayment).Sum(e => e.Amount);
 
             // 자산
-            var accounts = Data.Accounts.Where(a => !a.IsClosed && !a.ExcludeFromTotal && LedgerStore.OwnerMatch(a.Owner, Owner)).ToList();
+            var accounts = Data.Accounts.Where(a => !a.IsClosed && !a.ExcludeFromTotal && !LedgerStore.IsLoan(a) && LedgerStore.OwnerMatch(a.Owner, Owner)).ToList();
             // 계좌에 연결된 주식은 계좌 잔액에 포함, 연결 안 된 주식은 '주식'으로 따로
             var stocks = Data.Stocks.Where(s => LedgerStore.OwnerMatch(s.Owner, Owner) && Store.IsUnlinkedStock(s)).ToList();
             var stockValue = Math.Round(stocks.Sum(s => StockQuoteService.ValueKrw(s, Data.UsdKrw)), 0);
             decimal Bal(AccountInfo a) => Store.AccountBalance(a) + Store.StockValueOf(a);
-            TotalAssets = accounts.Sum(Bal) + stockValue;
-            AssetBars = BarItem.From(accounts.GroupBy(a => a.Kind).Select(g => (g.Key, g.Sum(Bal), $"{g.Count()}개"))
+            AssetsOnly = accounts.Sum(Bal) + stockValue;
+            Debt = Data.Accounts.Where(a => !a.IsClosed && !a.ExcludeFromTotal && LedgerStore.IsLoan(a) && LedgerStore.OwnerMatch(a.Owner, Owner)).Sum(a => Store.LoanRemaining(a));
+            TotalAssets = AssetsOnly - Debt;
+            AssetSubText = Debt > 0 ? $"자산 {AssetsOnly:N0} · 대출 {Debt:N0}" : "자세히 보기 ›";
+            AssetBars = BarItem.From(accounts.GroupBy(a => AccountKinds.GroupOf(a.Kind)).Select(g => (g.Key, g.Sum(Bal), $"{g.Count()}개"))
                                      .Concat(stocks.Count > 0 ? new[] { ("주식", stockValue, $"{stocks.Count}종목") } : Array.Empty<(string, decimal, string)>()),
-                                     TotalAssets, "#1E9E6A");
+                                     AssetsOnly, "#1E9E6A");
 
             // 예정
             var up = Store.GetUpcoming(today.AddDays(30), Owner);
             Upcoming = up.Take(8).ToList();
             var monthEnd = new DateTime(today.Year, today.Month, 1).AddMonths(1).AddDays(-1);
-            FixedRemaining = up.Where(u => u.Date <= monthEnd && u.Type == EntryTypes.Expense && !u.IsCardBill).Sum(u => u.Amount);
+            FixedRemaining = up.Where(u => u.Date <= monthEnd && (u.Type == EntryTypes.Expense && !u.IsCardBill || u.IsLoan)).Sum(u => u.Amount);
 
             Recent = Store.Query(new DateTime(2000, 1, 1), new DateTime(2100, 1, 1), Owner)
                           .OrderByDescending(e => e.Date).ThenByDescending(e => e.CreatedAt).Take(8)
@@ -108,10 +126,13 @@ namespace HomeManager.Transaction.ViewModels
     {
         public BudgetItem Budget { get; }
         public decimal Spent { get; }
-        public BudgetRow(BudgetItem b, decimal spent) { Budget = b; Spent = spent; }
+        public int DaysLeft { get; }
+        public BudgetRow(BudgetItem b, decimal spent, int daysLeft = 0) { Budget = b; Spent = spent; DaysLeft = daysLeft; }
+        /// <summary>이번 달: 남은 예산 ÷ 남은 날 (오늘 포함)</summary>
+        public string  DailyText => DaysLeft > 0 && Budget.Amount > Spent ? $"남은 {DaysLeft}일 동안 하루 {(Budget.Amount - Spent) / DaysLeft:N0}원씩 쓸 수 있어요" : "";
         public string  Label => (Budget.Owner == Owners.All ? "" : $"[{Budget.Owner}] ") + (Budget.Category == "전체" ? "월 전체 예산" : Budget.Category);
         public double  Ratio => Budget.Amount == 0 ? 0 : (double)(Spent / Budget.Amount);
-        public string  Text  => $"{Spent:N0} / {Budget.Amount:N0}원";
+        public string  Text  => $"{Spent:N0} / {Budget.Amount:N0}원" + (DailyText == "" ? "" : $"  ·  {DailyText}");
         public string  RemainText => Budget.Amount - Spent >= 0 ? $"{Budget.Amount - Spent:N0}원 남음" : $"{Spent - Budget.Amount:N0}원 초과";
         public string  Color => Ratio >= 1 ? "#E2554F" : Ratio >= 0.8 ? "#F39C12" : "#1E9E6A";
         public string  Pct => $"{Ratio:P0}";

@@ -1,0 +1,51 @@
+<UserControl x:Class="HomeManager.Transaction.Views.LoanPaymentView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel>
+        <TextBlock Text="{Binding Title}" Style="{StaticResource SectionTitle}" Margin="0,0,0,2"/>
+        <TextBlock Text="{Binding SubTitle}" Style="{StaticResource SubText}" Margin="0,0,0,10"/>
+
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <StackPanel>
+                <TextBlock Text="낸 날짜" Style="{StaticResource FieldLabel}"/>
+                <DatePicker SelectedDate="{Binding Date}"/>
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+                <TextBlock Text="빠져나간 통장" Style="{StaticResource FieldLabel}"/>
+                <ComboBox ItemsSource="{Binding Accounts}" ItemTemplate="{StaticResource OptionTemplate}" SelectedValuePath="Id" SelectedValue="{Binding AccountId}"/>
+            </StackPanel>
+        </Grid>
+
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <StackPanel>
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="전액 상환" Command="{Binding FullRepayCommand}" Margin="0,10,0,0" Padding="0"/>
+                    <TextBlock Text="원금" Style="{StaticResource FieldLabel}"/>
+                </DockPanel>
+                <TextBox Style="{StaticResource InputBox}" Text="{Binding PrincipalText, UpdateSourceTrigger=PropertyChanged}" HorizontalContentAlignment="Right"/>
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+                <TextBlock Text="이자" Style="{StaticResource FieldLabel}"/>
+                <TextBox Style="{StaticResource InputBox}" Text="{Binding InterestText, UpdateSourceTrigger=PropertyChanged}" HorizontalContentAlignment="Right"/>
+            </StackPanel>
+        </Grid>
+
+        <Border Background="{StaticResource PrimaryLightBrush}" CornerRadius="10" Padding="14,10" Margin="0,14,0,0">
+            <StackPanel>
+                <TextBlock Text="{Binding TotalText}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource TextBrush}"/>
+                <TextBlock Text="{Binding AfterText}" FontSize="12" Foreground="{StaticResource PrimaryBrush}" Margin="0,2,0,0"/>
+            </StackPanel>
+        </Border>
+        <TextBlock Style="{StaticResource SubText}" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0"
+                   Text="※ 금액은 금리·잔액으로 계산한 예상치예요. 은행 문자와 다르면 고쳐서 저장하세요. 원금은 '이체'(지출 아님), 이자는 '대출이자' 지출로 기록돼요."/>
+
+        <TextBlock Text="{Binding Error}" Margin="0,12,0,0" Foreground="{StaticResource ErrorBrush}" Visibility="{Binding Error, Converter={StaticResource Vis}}"/>
+
+        <DockPanel Margin="0,18,0,0" LastChildFill="False">
+            <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="기록" Command="{Binding SaveCommand}" IsDefault="True" Margin="8,0,0,0" Padding="22,9"/>
+            <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="취소" Command="{Binding CancelCommand}"/>
+        </DockPanel>
+    </StackPanel>
+</UserControl>

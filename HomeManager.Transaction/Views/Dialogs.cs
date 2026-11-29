@@ -14,7 +14,15 @@ namespace HomeManager.Transaction.Views
             Show(new EntryEditorViewModel(entry, date, owner, isCopy) { BeforeSave = beforeSave, TitleOverride = title }, new EntryEditorView(), 560);
 
         public static bool EditAccount(AccountInfo? a, string owner) =>
-            Show(new AccountEditorViewModel(a, owner), new AccountEditorView(), 520);
+            a != null && AccountKinds.IsLoan(a.Kind) ? EditLoan(a, owner)
+            : Show(new AccountEditorViewModel(a, owner), new AccountEditorView(), 520);
+
+        public static bool EditLoan(AccountInfo? a, string owner) =>
+            Show(new LoanEditorViewModel(a, owner), new LoanEditorView(), 560);
+
+        /// <summary>대출 납입 기록 (payDate: 그 회차 납입일, null이면 이번 달)</summary>
+        public static bool RecordLoanPayment(AccountInfo loan, DateTime? payDate = null) =>
+            Show(new LoanPaymentViewModel(loan, payDate), new LoanPaymentView(), 500);
 
         public static bool EditCard(CardInfo? c, string owner) =>
             Show(new CardEditorViewModel(c, owner), new CardEditorView(), 500);
