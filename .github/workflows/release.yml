@@ -30,6 +30,11 @@ jobs:
             8.0.x
             9.0.x
 
+      # global.json 으로 .NET 9 SDK 고정 (더 새 SDK에서는 net9 안드로이드 빌드가 '지원 종료' 오류로 막힘)
+      - name: Show SDK
+        shell: pwsh
+        run: dotnet --version
+
       # ── PC 프로그램 ──
       - name: Publish PC exe
         shell: pwsh
@@ -55,6 +60,8 @@ jobs:
 
       - name: Publish Android apk
         if: steps.key.outputs.ok == 'true'
+        # 폰 앱 빌드가 실패해도 PC 프로그램 배포는 계속
+        continue-on-error: true
         shell: pwsh
         env:
           KS: ${{ secrets.ANDROID_KEYSTORE_B64 }}
