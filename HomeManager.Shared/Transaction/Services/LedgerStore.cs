@@ -595,7 +595,7 @@ namespace HomeManager.Transaction.Services
                 switch (e.Type)
                 {
                     case EntryTypes.Income when e.AccountId == a.Id: bal += e.Amount; break;
-                    case EntryTypes.Expense when e.AccountId == a.Id: bal -= e.Amount; break;
+                    case EntryTypes.Expense when EffectiveAccountId(e) == a.Id: bal -= e.Amount; break;   // 체크카드는 연결 계좌에서 바로 빠짐
                     case EntryTypes.CardPayment when e.AccountId == a.Id: bal -= e.Amount; break;
                     case EntryTypes.Transfer:
                         if (e.AccountId == a.Id) bal -= e.Amount;
@@ -778,11 +778,22 @@ namespace HomeManager.Transaction.Services
             return string.IsNullOrEmpty(a) ? method : $"{method} · {a}";
         }
 
+        /// <summary>
+        /// 실제로 돈이 빠지는 계좌: 적어 둔 계좌가 있으면 그것, 체크카드 지출은 카드의 연결 계좌(바로 출금).
+        /// (예전에 연결 계좌 없이 적은 체크카드 내역도, 나중에 카드에 계좌를 연결하면 그 계좌에서 빠진 걸로 계산)
+        /// </summary>
+        public string EffectiveAccountId(LedgerEntry e) =>
+            !string.IsNullOrEmpty(e.AccountId) ? e.AccountId
+            : e.Type == EntryTypes.Expense && e.Method == PayMethods.Check ? FindCard(e.CardId)?.LinkedAccountId ?? "" : "";
+
         public string EntryMethodLabel(LedgerEntry e) => e.Type switch
         {
             EntryTypes.Income      => string.IsNullOrEmpty(e.AccountId) ? "" : $"입금 · {AccountName(e.AccountId)}",
             EntryTypes.Transfer    => $"{AccountName(e.AccountId)} → {AccountName(e.ToAccountId)}",
             EntryTypes.CardPayment => $"{(string.IsNullOrEmpty(e.AccountId) ? "(계좌 미지정)" : AccountName(e.AccountId))} → {CardName(e.ToCardId)}",
+            // 체크카드: 카드 + 연결 계좌에서 바로 출금 (PC·폰·맥 목록 모두 이 글자를 씀)
+            EntryTypes.Expense when e.Method == PayMethods.Check =>
+                MethodLabel(e.Method, e.CardId, e.AccountId) + (EffectiveAccountId(e) is { Length: > 0 } acc ? $" → {AccountName(acc)}에서 바로 출금" : " (출금 계좌 미지정)"),
             _ => MethodLabel(e.Method, e.CardId, e.AccountId) + (e.Installment > 1 ? $" ({e.Installment}개월)" : "")
                  + (e.Method == PayMethods.Credit && ImmediatePaymentOf(e.Id) != null ? " · 즉시결제" : "")
         };
