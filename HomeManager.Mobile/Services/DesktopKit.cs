@@ -112,6 +112,14 @@ public static class DK
 	}
 	public static Border Picker(string itemsPath, string selectedPath, string? display = null)
 	{
+		// 통장·카드(Opt) 목록은 종류별로 묶어 보여주는 GroupPicker
+		if (display == "Display")
+		{
+			var gp = new GroupPicker { FontSize = 13 };
+			gp.SetBinding(GroupPicker.ItemsSourceProperty, itemsPath);
+			gp.SetBinding(GroupPicker.SelectedItemProperty, selectedPath);
+			return Input(gp);
+		}
 		var p = new Picker { FontSize = 13, TextColor = Text, VerticalOptions = LayoutOptions.Center };
 		p.SetBinding(Microsoft.Maui.Controls.Picker.ItemsSourceProperty, itemsPath);
 		p.SetBinding(Microsoft.Maui.Controls.Picker.SelectedItemProperty, selectedPath);
@@ -164,8 +172,9 @@ public static class DK
 	/// <summary>고정 목록 알약. selected는 지금 값, onPick은 고를 때. 다시 그리려면 반환된 Refresh 호출</summary>
 	public static (View View, Action<string> Refresh) Seg(IEnumerable<string> items, string selected, Action<string> onPick)
 	{
-		var row = new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap };
 		var list = items.ToList();
+		// 몇 개 안 되면 한 줄(좁은 칸 안에서 줄바꿈 계산이 꼬여 세로로 서는 것 방지), 많으면 줄바꿈
+		Layout row = list.Count <= 6 ? new HorizontalStackLayout() : new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap };
 		void draw(string sel)
 		{
 			row.Children.Clear();

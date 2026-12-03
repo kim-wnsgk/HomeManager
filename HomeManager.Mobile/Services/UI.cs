@@ -94,8 +94,16 @@ public static class UI
 		d.SetBinding(DatePicker.DateProperty, path);
 		return d;
 	}
-	public static Picker Picker(string itemsPath, string selectedPath, string? display = "Display", string title = "선택")
+	public static View Picker(string itemsPath, string selectedPath, string? display = "Display", string title = "선택")
 	{
+		// 통장·카드(Opt) 목록은 종류별로 묶어 보여주는 GroupPicker
+		if (display == "Display")
+		{
+			var gp = new GroupPicker { Title = title, FontSize = 15 };
+			gp.SetBinding(GroupPicker.ItemsSourceProperty, itemsPath);
+			gp.SetBinding(GroupPicker.SelectedItemProperty, selectedPath);
+			return gp;
+		}
 		var p = new Picker { Title = title, FontSize = 15 };
 		p.SetBinding(Microsoft.Maui.Controls.Picker.ItemsSourceProperty, itemsPath);
 		p.SetBinding(Microsoft.Maui.Controls.Picker.SelectedItemProperty, selectedPath);

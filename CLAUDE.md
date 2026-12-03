@@ -10,12 +10,14 @@
 4. 푸시 전에는 항상 다시 `git pull --rebase` (상대가 먼저 올렸을 수 있음).
 
 ## 공통 규칙
+- **모든 기능·화면 변경은 PC(WPF)·맥·폰 앱에 함께 적용.** 한쪽에서 바꾸면 같은 커밋에서 다른 쪽도 바꾸거나(빌드 가능한 경우), 빌드할 수 없는 쪽은 `HANDOFF.md`에 구체적인 "부탁"으로 남겨서 다음 세션이 바로 이어서 하게 할 것. 가능하면 로직은 `HomeManager.Shared`에 넣어 세 앱이 같이 쓰게.
+- 변경 기록(`ChangeLog`)은 Shared에서 자동으로 남음 — 새 데이터 파일을 만들면 `GitHubSync.Files`와 `ChangeLog.AreaOf`에도 추가.
 - 설명은 항상 **한글로 짧게**.
 - **공개 저장소**: 실제 가계부 데이터, 토큰, 개인 정보(이메일·이름·계좌 등)를 절대 커밋하지 않기.
 - 테스트할 때 실제 데이터 폴더를 쓰지 말고 환경변수 `HOMEMANAGER_DATA`로 임시 폴더를 지정.
 - master에 푸시하면 `release.yml`이 PC(exe)·폰(apk)·맥(zip)을 빌드해 Release로 배포함 → 모든 기기에 업데이트 알림이 감. `.md`만 바꾼 커밋은 배포 안 됨.
 - **버전은 한 곳에서만**: `release.yml`의 `VERSION: 1.0.${{ github.run_number }}` 하나로 세 기기 모두 같은 버전·같은 Release. 프로젝트 파일에 버전을 따로 올리지 말 것.
-- **화면은 PC와 맥을 똑같이**: 맥 화면은 `HomeManager.Mobile/Pages/Desk/*`(WPF 화면을 옮긴 것) + `Services/DesktopKit.cs`(WPF 스타일 부품). PC 화면(WPF)을 바꾸면 같은 커밋 또는 `HANDOFF.md` 부탁으로 맥 쪽 `Pages/Desk`도 맞추기. 폰 화면(`Pages/*.xaml` 등)은 별개.
+- **화면은 PC와 맥을 똑같이**: 맥 화면은 `HomeManager.Mobile/Pages/Desk/*`(WPF 화면을 옮긴 것) + `Services/DesktopKit.cs`(WPF 스타일 부품). PC 화면(WPF)을 바꾸면 같은 커밋 또는 `HANDOFF.md` 부탁으로 맥 쪽 `Pages/Desk`도 맞추기. 폰 화면(`Pages/*.xaml` 등)은 모양은 폰에 맞게 하되 같은 기능을 넣기.
 
 ## 프로젝트 구조
 - `HomeManager.Shell` 등 WPF 프로젝트: PC 프로그램 (윈도우에서만 빌드)

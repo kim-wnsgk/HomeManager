@@ -82,7 +82,7 @@ namespace HomeManager.Core.Sync
     public static class GitHubSync
     {
         /// <summary>동기화하는 파일 (모두 같은 저장 폴더)</summary>
-        public static readonly string[] Files = { "ledger.json", "memos.json", "diary.json", "shopping.json", "schedule.json" };
+        public static readonly string[] Files = { "ledger.json", "memos.json", "diary.json", "shopping.json", "schedule.json", ChangeLog.FileName };
         /// <summary>동기화 기록에 남는 기기 이름 (폰 앱은 "폰 (모델명)"으로 바꿈)</summary>
         public static string DeviceName { get; set; } = Environment.MachineName;
 
@@ -330,6 +330,8 @@ namespace HomeManager.Core.Sync
                     : $"받은 변경 {result.FromRemote}건 · 올린 변경 {result.FromLocal}건" + (result.Conflicts > 0 ? $" · 양쪽에서 고친 {result.Conflicts}건은 이 PC 기준" : "");
                 s.LastSync = DateTime.Now; s.LastResult = result.Message; s.Save();
                 AppLog.Info($"동기화 완료: {result.Message}");
+                // 실제로 주고받은 게 있을 때만 변경 기록에 한 줄 (다음 동기화 때 다른 기기로 전해짐)
+                if (result.FromRemote + result.FromLocal > 0) ChangeLog.AddSync(result.Message);
                 return result;
             }
             catch (HttpRequestException ex) { AppLog.Error("동기화 실패 (인터넷)", ex); return new SyncResult { Message = $"인터넷 연결을 확인해 주세요. ({ex.Message})" }; }

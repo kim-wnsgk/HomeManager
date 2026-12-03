@@ -105,12 +105,13 @@ public record Bar(string Name, decimal Amount, double Ratio, string Sub, Color C
 }
 
 /// <summary>고를 항목 (계좌/카드): 피커에 "남편 · 현대카드 M · 신용 14일" 처럼</summary>
-public record Opt(string Id, string Text, string Owner = "", string Sub = "")
+public record Opt(string Id, string Text, string Owner = "", string Sub = "", string Group = "")
 {
 	public string Display => string.Join(" · ", new[] { Owner, Text, Sub }.Where(s => !string.IsNullOrEmpty(s)));
+	/// <summary>선택 목록에서 묶는 이름 (계좌 종류 / 신용카드·체크카드) — GroupPicker가 이걸로 묶어 보여줌</summary>
 	public static Opt Of(AccountInfo a) =>
-		new(a.Id, a.Display, a.Owner, $"{AppState.Store.AccountBalance(a) + AppState.Store.StockValueOf(a):N0}원");
+		new(a.Id, a.Display, a.Owner, $"{AppState.Store.AccountBalance(a) + AppState.Store.StockValueOf(a):N0}원", a.Kind);
 	public static Opt Of(CardInfo c) =>
-		new(c.Id, c.Display, c.Owner, c.Kind == PayMethods.Credit ? $"신용 {c.PaymentDay}일" : "체크");
+		new(c.Id, c.Display, c.Owner, c.Kind == PayMethods.Credit ? $"신용 {c.PaymentDay}일" : "체크", c.Kind == PayMethods.Credit ? "신용카드" : "체크카드");
 	public static readonly Opt None = new("", "(선택 안 함)");
 }

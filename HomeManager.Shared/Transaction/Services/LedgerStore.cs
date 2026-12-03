@@ -143,13 +143,14 @@ namespace HomeManager.Transaction.Services
             }
             else LastActionLabel = null;
             if (_savedJson != json || !undoable) AppLog.Info($"저장: {label}");
-            WriteFile(json);
+            WriteFile(json, label);
             HistoryChanged?.Invoke(this, EventArgs.Empty);
             Changed?.Invoke(this, EventArgs.Empty);
         }
 
-        private void WriteFile(string json)
+        private void WriteFile(string json, string label)
         {
+            var before = _savedJson;
             try
             {
                 Directory.CreateDirectory(DataFolder);
@@ -167,6 +168,8 @@ namespace HomeManager.Transaction.Services
                 _lastWrite = File.GetLastWriteTimeUtc(FilePath);
                 _savedJson = json;
                 LastError = null;
+                // 변경 기록 (누가·언제·무엇을) — changes.json, 동기화로 다른 기기와 공유
+                HomeManager.Core.Sync.ChangeLog.RecordDiff("ledger.json", before, json, label);
             }
             catch (Exception ex) { LastError = $"저장 실패: {ex.Message}"; AppLog.Error("저장 실패", ex); }
         }
@@ -178,7 +181,7 @@ namespace HomeManager.Transaction.Services
             var (label, json) = _undo[^1];
             _undo.RemoveAt(_undo.Count - 1);
             _redo.Add((label, _savedJson));
-            Restore(json);
+            Restore(json, $"되돌리기: {label}");
             AppLog.Info($"되돌리기: {label}");
             return label;
         }
@@ -189,15 +192,15 @@ namespace HomeManager.Transaction.Services
             var (label, json) = _redo[^1];
             _redo.RemoveAt(_redo.Count - 1);
             _undo.Add((label, _savedJson));
-            Restore(json);
+            Restore(json, $"다시 하기: {label}");
             AppLog.Info($"다시 하기: {label}");
             return label;
         }
 
-        private void Restore(string json)
+        private void Restore(string json, string label)
         {
             Data = JsonSerializer.Deserialize<LedgerData>(json, Opts) ?? new LedgerData();
-            WriteFile(json);
+            WriteFile(json, label);
             LastActionLabel = null;
             HistoryChanged?.Invoke(this, EventArgs.Empty);
             Changed?.Invoke(this, EventArgs.Empty);

@@ -71,12 +71,21 @@ public static class AppState
 			Store.ReloadIfChanged();
 			RaiseChanged();
 			if (!r.Ok) Toast.Show($"동기화: {r.Message}");
+			// 다른 기기에서 바꾼 걸 받았으면 조용한 자동 동기화여도 알려주고, 변경 기록으로 바로 갈 수 있게
+			else if (r.FromRemote > 0) Toast.Show($"동기화 · {r.Message}", "기록 보기", OpenChangeLog);
 			else if (!quiet) Toast.Show($"동기화 · {r.Message}");
 			return r;
 		}
 		catch (Exception ex) { AppLog.Error("동기화 실패", ex); if (!quiet) Toast.Show($"동기화 실패: {ex.Message}"); return null; }
 		finally { Syncing = false; SyncStateChanged?.Invoke(); }
 	}
+
+	/// <summary>변경 기록 열기 (맥: 왼쪽 메뉴의 변경 기록 / 폰: 기록 화면)</summary>
+	public static void OpenChangeLog() => MainThread.BeginInvokeOnMainThread(async () =>
+	{
+		if (Desktop.IsDesktop) Desktop.GoTo("changes");
+		else if (Shell.Current != null) await Shell.Current.Navigation.PushAsync(HomeManager.Mobile.Pages.ChangeLogPage.Create());
+	});
 
 	/// <summary>앱 켤 때/다시 열 때 자동 동기화 (마지막 동기화 후 1분 넘었을 때만)</summary>
 	public static async Task AutoSyncAsync()

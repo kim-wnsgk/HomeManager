@@ -4,6 +4,25 @@ PC와 맥의 Claude Code가 서로 남기는 기록입니다. **새 기록은 �
 
 ---
 
+## 2026-12-03 · 맥 · 변경 기록 + 통장·카드 선택칸 종류별 묶기
+- 바뀐 것 (공통 코드 = PC에도 자동 적용)
+  - `HomeManager.Shared/Core/Sync/ChangeLog.cs` 새로 추가: 저장할 때마다 바뀐 항목(추가/수정/삭제, 바뀐 칸)을 `changes.json`에 남김
+  - `LedgerStore.WriteFile`, `LifeStore.Save`가 자동으로 `ChangeLog.RecordDiff` 호출 → **PC도 다시 빌드만 하면 기록이 남음**
+  - `GitHubSync.Files`에 `changes.json` 추가 → 동기화로 PC·폰·맥 기록이 모임. 동기화로 주고받은 게 있으면 "동기화" 한 줄도 남김
+  - 다른 기기에서 온 기록 중 아직 안 본 것: `ChangeLog.UnseenIds()`, 모두 확인: `ChangeLog.MarkAllSeen()` (이 기기에만 저장, `changes_seen.txt`)
+- 맥·폰 화면
+  - 맥: 왼쪽 메뉴 "기록 › 변경 기록"(안 본 수 빨간 배지), `Pages/Desk/ChangeLogDesk.cs` — 기간·사람·구분·검색·새로 받은 것만, 표(시간·누가·기기·구분·작업·내용)
+  - 폰: 더보기 › 변경 기록 (`Pages/ChangeLogPage.cs`)
+  - 동기화로 다른 기기 변경을 받으면 알림에 "기록 보기" 버튼
+  - 통장·카드 선택칸: `Opt.Group`(계좌 종류 / 신용카드·체크카드)으로 묶어서 보여주는 `Services/GroupPicker.cs` (입력·고정·카드 편집 등 모든 통장·카드 선택칸)
+- 확인: 맥 빌드·실행, 변경 기록 창·묶인 선택 목록 화면 (테스트 폴더), Shared 기록 테스트(추가·수정·삭제·되돌리기)
+- **PC에 부탁 (같은 모양으로 맞춰 주세요)**
+  1. 앱 시작할 때 `ChangeLog.Who = () => (이 PC 쓰는 사람: 남편/아내)` 설정. `GitHubSync.DeviceName`도 `"PC (컴퓨터 이름)"` 형식인지 확인
+  2. 사이드바에 "기록" 섹션 + "변경 기록" 메뉴(안 본 수 배지) → 맥 `ChangeLogDesk.cs`와 같은 화면 (필터: 기간 오늘/7일/30일/전체, 사람, 구분, 검색, 모두/새로 받은 것, "모두 확인함" 버튼 / DataGrid: 새로·시간·누가·기기·구분·작업(추가 초록·수정 파랑·삭제 빨강·동기화 회색)·내용+바뀐 칸)
+  3. 동기화로 받은 변경이 있으면 알림에 "기록 보기"
+  4. 통장·카드 콤보박스를 종류별로 묶기: `CollectionViewSource` + `GroupDescriptions`(계좌는 Kind, 카드는 신용카드/체크카드) + `ComboBox.GroupStyle` (묶음 머리 회색 굵게). 순서는 AccountKinds.List → 신용카드 → 체크카드, 묶음 안은 남편·아내·공동 순
+  5. WPF Option 항목에 Group(계좌 종류/카드 종류)이 없으면 추가
+
 ## 2026-11-29 · PC · 맥 작업 최종 확인
 - 바뀐 것: PC SettingsViewModel의 되돌리기 이름 수정 (분류 초기화 ↔ 예산 저장이 서로 바뀌어 있던 것. 맥 SettingsDesk는 원래 맞았음)
 - 확인한 것: v1.0.12 Release에 exe·apk·mac.zip 3개 모두 있음. Release의 apk를 에뮬레이터에 설치·실행 → 폰 화면(하단 탭) 그대로, 충돌 없음. PC 빌드 오류 0

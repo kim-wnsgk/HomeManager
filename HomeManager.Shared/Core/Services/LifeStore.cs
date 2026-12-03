@@ -79,8 +79,10 @@ namespace HomeManager.Core.Services
             try
             {
                 Directory.CreateDirectory(_folder);
+                string? before = null;
                 if (File.Exists(FilePath))
                 {
+                    before = File.ReadAllText(FilePath);
                     File.Copy(FilePath, FilePath + ".bak", true);
                     var bdir = Path.Combine(_folder, "backup");
                     Directory.CreateDirectory(bdir);
@@ -88,11 +90,14 @@ namespace HomeManager.Core.Services
                     if (!File.Exists(daily)) File.Copy(FilePath, daily);
                 }
                 var tmp = FilePath + ".tmp";
-                File.WriteAllText(tmp, JsonSerializer.Serialize(Data, Opts));
+                var json = JsonSerializer.Serialize(Data, Opts);
+                File.WriteAllText(tmp, json);
                 File.Move(tmp, FilePath, true);
                 _lastWrite = File.GetLastWriteTimeUtc(FilePath);
                 LastError = null;
                 AppLog.Info($"저장: {label}");
+                // 변경 기록 (누가·언제·무엇을) — changes.json, 동기화로 다른 기기와 공유
+                HomeManager.Core.Sync.ChangeLog.RecordDiff(_fileName, before, json, label);
             }
             catch (Exception ex) { LastError = $"저장 실패: {ex.Message}"; AppLog.Error($"{_fileName} 저장 실패", ex); }
         }

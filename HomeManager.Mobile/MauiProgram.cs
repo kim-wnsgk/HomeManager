@@ -27,8 +27,11 @@ public static class MauiProgram
 		// 토큰은 기기 보안 저장소(안드로이드 Keystore / 맥 키체인)에 보관. 맥에서 키체인이 막히면 암호화 파일로 대신 (TokenStore)
 		SyncSettings.Protect = TokenStore.Protect;
 		SyncSettings.Unprotect = TokenStore.Unprotect;
+		// 변경 기록에 남길 "누가" = 이 기기를 쓰는 사람
+		ChangeLog.Who = () => AppState.Me;
 		var kind = DeviceInfo.Platform == DevicePlatform.MacCatalyst ? "맥" : "폰";
-		GitHubSync.DeviceName = $"{kind} ({DeviceInfo.Current.Model})";
+		// 맥은 Model이 "arm64"처럼 나와서 컴퓨터 이름을 씀 (변경 기록·동기화 기록에 보임)
+		GitHubSync.DeviceName = $"{kind} ({(DeviceInfo.Platform == DevicePlatform.MacCatalyst ? DeviceInfo.Current.Name : DeviceInfo.Current.Model)})";
 
 		AppLog.Cleanup();
 		AppLog.Info($"===== {kind} 앱 시작 (버전 {AppInfo.Current.VersionString}, {DeviceInfo.Current.Manufacturer} {DeviceInfo.Current.Model}) =====");

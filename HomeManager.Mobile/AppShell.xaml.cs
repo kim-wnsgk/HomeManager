@@ -45,6 +45,7 @@ public partial class AppShell : Shell
 			new Screen("diary", () => Frame(Pages.Desk.DiaryDesk.Create(), "일기", Icons.Diary, null, null)),
 			new Screen("shopping", () => Frame(Pages.Desk.ShoppingDesk.Create(), "쇼핑 리스트", Icons.Cart, null, null)),
 			new Screen("schedule", () => Frame(Pages.Desk.ScheduleDesk.Create(), "일정", Icons.Calendar, null, null)),
+			new Screen("changes", () => Frame(Pages.Desk.ChangeLogDesk.Create(), "변경 기록", Icons.History, null, null)),
 		};
 
 		Items.Clear();
@@ -73,6 +74,9 @@ public partial class AppShell : Shell
 		menu.Add(Nav(new NavEntry("일기", Icons.Diary, "diary", new[] { "diary" })));
 		menu.Add(Nav(new NavEntry("쇼핑 리스트", Icons.Cart, "shopping", new[] { "shopping" })));
 		menu.Add(Nav(new NavEntry("일정", Icons.Calendar, "schedule", new[] { "schedule" })));
+		// 변경 기록: 누가·언제·무엇을 (다른 기기에서 받은 새 기록 수를 함께 표시)
+		menu.Add(SectionTitle("기록", 18));
+		menu.Add(Nav(new NavEntry("변경 기록", Icons.History, "changes", new[] { "changes" })));
 
 		var root = new Grid { RowDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, BackgroundColor = Sidebar };
 		root.Add(menu, 0, 0);
@@ -82,6 +86,7 @@ public partial class AppShell : Shell
 		Navigated += (_, _) => UpdateActive();
 		AppState.SyncStateChanged += () => MainThread.BeginInvokeOnMainThread(UpdateSyncText);
 		AppState.Changed += UpdateSyncText;
+		ChangeLog.Changed += () => MainThread.BeginInvokeOnMainThread(UpdateActive);
 		UpdateActive(); UpdateSyncText();
 	}
 
@@ -127,6 +132,8 @@ public partial class AppShell : Shell
 	/// <summary>지금 화면에 맞춰 메뉴 강조 (PC: 파란 배경 + 흰 글씨)</summary>
 	private void UpdateActive()
 	{
+		var unseen = 0;
+		try { unseen = ChangeLog.UnseenIds().Count; } catch { }
 		foreach (var (n, b) in _navViews)
 		{
 			var on = IsActive(n);
@@ -142,6 +149,13 @@ public partial class AppShell : Shell
 					new Label { Text = n.Title, FontSize = 14, TextColor = fg, FontAttributes = on ? FontAttributes.Bold : FontAttributes.None, VerticalOptions = LayoutOptions.Center },
 				}
 			};
+			if (n.Route == "changes" && unseen > 0)
+				((HorizontalStackLayout)b.Content).Add(new Border
+				{
+					BackgroundColor = Color.FromArgb("#E5484D"), StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = 9 },
+					Padding = new Thickness(7, 1), VerticalOptions = LayoutOptions.Center,
+					Content = new Label { Text = unseen > 99 ? "99+" : unseen.ToString(), FontSize = 11, FontAttributes = FontAttributes.Bold, TextColor = Colors.White },
+				});
 		}
 	}
 

@@ -179,13 +179,14 @@ public partial class MoreVM : ObservableObject
 	{
 		new("🏦", "계좌", "accounts", "#F1F3F6"), new("💳", "카드", "cards", "#F1F3F6"),
 		new("📈", "주식", "stocks", "#F1F3F6"), new("🏷", "분류", "categories", "#F1F3F6"),
+		new("🕘", "변경 기록", "changes", "#FFF8E1"),
 	};
 	[RelayCommand]
 	private Task Open(string key) => Shell.Current.Navigation.PushAsync(key switch
 	{
 		"memo" => MemoListPage.Create(), "diary" => DiaryPageBuilder.Create(), "shopping" => ShoppingPage.Create(), "schedule" => SchedulePage.Create(),
 		"car" => CarPage.Create(), "stats" => StatsPage.Create(), "budget" => BudgetsPage.Create(),
-		"accounts" => AccountsPage.Create(), "cards" => CardsPage.Create(), "stocks" => StocksPage.Create(), "categories" => CategoriesPage.Create(),
+		"accounts" => AccountsPage.Create(), "changes" => ChangeLogPage.Create(), "cards" => CardsPage.Create(), "stocks" => StocksPage.Create(), "categories" => CategoriesPage.Create(),
 		_ => new UpcomingPage()
 	});
 }

@@ -104,6 +104,7 @@ public static class Desktop
 		public const string Sync = "M20 11 A8 8 0 0 0 5 7 M4 3 V7 H8 M4 13 A8 8 0 0 0 19 17 M20 21 V17 H16";
 		public const string Plus = "M12 5 V19 M5 12 H19";
 		public const string Undo = "M9 14 L4 9 L9 4 M4 9 H15 A5 5 0 0 1 15 19 H11";
+		public const string History = "M3 12 A9 9 0 1 0 6 5.3 M3 3 V8 H8 M12 7 V12 L15 14";
 		public const string Redo = "M15 14 L20 9 L15 4 M20 9 H9 A5 5 0 0 0 9 19 H13";
 	}
 

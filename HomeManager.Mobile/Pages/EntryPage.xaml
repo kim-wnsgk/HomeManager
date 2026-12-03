@@ -2,6 +2,7 @@
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:HomeManager.Mobile.ViewModels"
+             xmlns:s="clr-namespace:HomeManager.Mobile.Services"
              x:Class="HomeManager.Mobile.Pages.EntryPage"
              Shell.NavBarIsVisible="True"
              Shell.TabBarIsVisible="False">
@@ -107,7 +108,7 @@
                 <VerticalStackLayout IsVisible="{Binding ShowCard}">
                     <Label Text="어떤 카드" Style="{StaticResource Field}" />
                     <Border BackgroundColor="White" Stroke="{StaticResource Line}" StrokeShape="RoundRectangle 12" Padding="10,0">
-                        <Picker ItemsSource="{Binding Cards}" ItemDisplayBinding="{Binding Display}" SelectedItem="{Binding Card}" Title="카드 선택" FontSize="15" />
+                        <s:GroupPicker ItemsSource="{Binding Cards}" SelectedItem="{Binding Card}" Title="카드 선택" FontSize="15" />
                     </Border>
                     <Label Text="등록된 카드가 없어요. PC의 설정 › 카드에서 추가하면 동기화로 들어와요." Style="{StaticResource SubText}" IsVisible="{Binding NoCards}" />
                     <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowInstallment}" Margin="0,8,0,0">
@@ -124,7 +125,7 @@
                 <VerticalStackLayout IsVisible="{Binding IsCardPayment}">
                     <Label Text="대금을 낸 신용카드" Style="{StaticResource Field}" />
                     <Border BackgroundColor="White" Stroke="{StaticResource Line}" StrokeShape="RoundRectangle 12" Padding="10,0">
-                        <Picker ItemsSource="{Binding CreditCards}" ItemDisplayBinding="{Binding Display}" SelectedItem="{Binding ToCard}" Title="신용카드 선택" FontSize="15" />
+                        <s:GroupPicker ItemsSource="{Binding CreditCards}" SelectedItem="{Binding ToCard}" Title="신용카드 선택" FontSize="15" />
                     </Border>
                     <Label Text="{Binding BillHint}" FontSize="12.5" TextColor="#C27C00" Margin="0,6,0,0" />
                     <VerticalStackLayout BindableLayout.ItemsSource="{Binding BillEntries}" Margin="0,4,0,0">
@@ -144,13 +145,13 @@
                 <VerticalStackLayout IsVisible="{Binding ShowAccount}">
                     <Label Text="{Binding AccountLabel}" Style="{StaticResource Field}" />
                     <Border BackgroundColor="White" Stroke="{StaticResource Line}" StrokeShape="RoundRectangle 12" Padding="10,0">
-                        <Picker ItemsSource="{Binding Accounts}" ItemDisplayBinding="{Binding Display}" SelectedItem="{Binding Account}" Title="계좌 선택" FontSize="15" />
+                        <s:GroupPicker ItemsSource="{Binding Accounts}" SelectedItem="{Binding Account}" Title="계좌 선택" FontSize="15" />
                     </Border>
                 </VerticalStackLayout>
                 <VerticalStackLayout IsVisible="{Binding IsTransfer}">
                     <Label Text="받는 계좌" Style="{StaticResource Field}" />
                     <Border BackgroundColor="White" Stroke="{StaticResource Line}" StrokeShape="RoundRectangle 12" Padding="10,0">
-                        <Picker ItemsSource="{Binding Accounts}" ItemDisplayBinding="{Binding Display}" SelectedItem="{Binding ToAccount}" Title="계좌 선택" FontSize="15" />
+                        <s:GroupPicker ItemsSource="{Binding Accounts}" SelectedItem="{Binding ToAccount}" Title="계좌 선택" FontSize="15" />
                     </Border>
                 </VerticalStackLayout>
 

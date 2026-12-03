@@ -1,0 +1,269 @@
+using HomeManager.Core.Infrastructure.Logging;
+using HomeManager.Core.Services;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Unicode;
+
+namespace HomeManager.Core.Sync
+{
+    /// <summary>변경 기록 한 줄: 누가 · 언제 · 어느 기기에서 · 무엇을(추가/수정/삭제)</summary>
+    public class ChangeRecord
+    {
+        public string   Id      { get; set; } = Guid.NewGuid().ToString("N");
+        public DateTime Time    { get; set; } = DateTime.Now;
+        public string   Device  { get; set; } = "";   // 예: "PC (DESKTOP-1)", "폰 (SM-S918N)", "맥 (MacBookAir)"
+        public string   Who     { get; set; } = "";   // 남편 / 아내 (그 기기를 쓰는 사람)
+        public string   Area    { get; set; } = "";   // 내역, 계좌, 카드, 메모, 동기화 …
+        public string   Action  { get; set; } = "";   // 추가, 수정, 삭제, 변경, 동기화
+        public string   Summary { get; set; } = "";   // 예: "지출 12,000원 · 점심 (식비)"
+        public string   Detail  { get; set; } = "";   // 예: "금액 10,000 → 12,000"
+        public string   Label   { get; set; } = "";   // 저장할 때 붙은 작업 이름 (되돌리기 표시와 같음)
+    }
+
+    public class ChangeLogData { public List<ChangeRecord> Items { get; set; } = new(); }
+
+    /// <summary>
+    /// 변경 기록. PC·폰·맥이 저장할 때마다 바뀐 항목을 changes.json에 남기고, 이 파일도 동기화해서
+    /// 어느 기기에서든 "누가 언제 무엇을 바꿨는지" 볼 수 있게 함.
+    /// 기록은 LedgerStore / LifeStore가 저장할 때 자동으로 부름 (화면 코드에서 따로 부를 필요 없음).
+    /// </summary>
+    public static class ChangeLog
+    {
+        public const string FileName = "changes.json";
+        /// <summary>최근 이만큼만 보관 (오래된 것부터 지움)</summary>
+        public const int MaxItems = 5000;
+        public static readonly TimeSpan MaxAge = TimeSpan.FromDays(400);
+
+        /// <summary>이 기기를 쓰는 사람 (앱 시작 때 각 앱이 정함: 폰·맥 = 설정의 '이 기기를 쓰는 사람')</summary>
+        public static Func<string> Who { get; set; } = () => "";
+
+        public static string FilePath => Path.Combine(LifeStore<object>.Folder, FileName);
+
+        private static readonly object _lock = new();
+        private static readonly JsonSerializerOptions Opts = new()
+        {
+            WriteIndented = true,
+            Encoder = JavaScriptEncoder.Create(UnicodeRanges.All),
+        };
+
+        /// <summary>기록이 바뀌었을 때 (화면 새로 그리기용)</summary>
+        public static event Action? Changed;
+
+        // ── 읽기 ──
+        public static List<ChangeRecord> Load()
+        {
+            lock (_lock)
+            {
+                try
+                {
+                    if (!File.Exists(FilePath)) return new();
+                    return JsonSerializer.Deserialize<ChangeLogData>(File.ReadAllText(FilePath), Opts)?.Items ?? new();
+                }
+                catch (Exception ex) { AppLog.Warn($"변경 기록 읽기 실패: {ex.Message}"); return new(); }
+            }
+        }
+
+        // ── 쓰기 ──
+        public static void Add(IEnumerable<ChangeRecord> records)
+        {
+            var list = records.ToList();
+            if (list.Count == 0) return;
+            lock (_lock)
+            {
+                try
+                {
+                    var items = Load();
+                    items.AddRange(list);
+                    var cut = DateTime.Now - MaxAge;
+                    items = items.Where(r => r.Time >= cut).OrderBy(r => r.Time).ToList();
+                    if (items.Count > MaxItems) items = items.Skip(items.Count - MaxItems).ToList();
+                    Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+                    var tmp = FilePath + ".tmp";
+                    File.WriteAllText(tmp, JsonSerializer.Serialize(new ChangeLogData { Items = items }, Opts));
+                    File.Move(tmp, FilePath, true);
+                }
+                catch (Exception ex) { AppLog.Warn($"변경 기록 저장 실패: {ex.Message}"); return; }
+            }
+            Changed?.Invoke();
+        }
+
+        // ── 새로 받은 것 표시 (다른 기기에서 한 변경 중 이 기기에서 아직 안 본 것). 이 기기에만 저장, 동기화 안 함 ──
+        private static string SeenPath => Path.Combine(DataService.DataDir, "changes_seen.txt");
+
+        private static HashSet<string> LoadSeen()
+        {
+            try { return File.Exists(SeenPath) ? File.ReadAllLines(SeenPath).ToHashSet() : new(); }
+            catch { return new(); }
+        }
+
+        /// <summary>다른 기기에서 한 변경 중 아직 안 본 것의 Id</summary>
+        public static HashSet<string> UnseenIds(IEnumerable<ChangeRecord>? items = null)
+        {
+            var seen = LoadSeen();
+            var me = GitHubSync.DeviceName;
+            // 처음 쓰는 기기: 지금까지 것은 모두 본 걸로
+            if (!File.Exists(SeenPath)) { MarkAllSeen(); return new(); }
+            return (items ?? Load()).Where(r => r.Device != me && !seen.Contains(r.Id)).Select(r => r.Id).ToHashSet();
+        }
+
+        /// <summary>지금까지 기록을 모두 본 것으로</summary>
+        public static void MarkAllSeen()
+        {
+            try { File.WriteAllLines(SeenPath, Load().Select(r => r.Id)); } catch (Exception ex) { AppLog.Warn($"변경 기록 확인 표시 실패: {ex.Message}"); }
+            Changed?.Invoke();
+        }
+
+        /// <summary>동기화 결과도 한 줄 남김 (받은/올린 변경 수)</summary>
+        public static void AddSync(string message) =>
+            Add(new[] { New("동기화", "동기화", message, "", "동기화") });
+
+        private static ChangeRecord New(string area, string action, string summary, string detail, string label) => new()
+        {
+            Device = GitHubSync.DeviceName, Who = SafeWho(), Area = area, Action = action,
+            Summary = summary, Detail = detail, Label = label,
+        };
+        private static string SafeWho() { try { return Who() ?? ""; } catch { return ""; } }
+
+        /// <summary>
+        /// 저장 전·후 파일 내용을 비교해서 바뀐 항목마다 기록.
+        /// file: ledger.json / memos.json …, label: 저장 이름(예: "내역 추가: 점심")
+        /// </summary>
+        public static void RecordDiff(string file, string? beforeJson, string afterJson, string label)
+        {
+            try
+            {
+                if (beforeJson == afterJson) return;
+                var before = Parse(beforeJson) as JsonObject;
+                var after = Parse(afterJson) as JsonObject;
+                if (after == null) return;
+                var recs = new List<ChangeRecord>();
+
+                foreach (var (prop, node) in after)
+                {
+                    if (Skip.Contains(prop)) continue;
+                    var b = before?[prop];
+                    if (JsonNode.DeepEquals(b, node)) continue;
+                    var area = AreaOf(file, prop);
+                    if (node is JsonArray arr && arr.All(x => x is JsonObject o && Key(o) != null) && (b == null || b is JsonArray))
+                    {
+                        var bDict = ToDict(b as JsonArray);
+                        var aDict = ToDict(arr);
+                        foreach (var (k, o) in aDict)
+                        {
+                            if (!bDict.TryGetValue(k, out var old)) recs.Add(New(area, "추가", Summary(o), "", label));
+                            else if (!JsonNode.DeepEquals(old, o)) recs.Add(New(area, "수정", Summary(o), Diff(old, o), label));
+                        }
+                        foreach (var (k, o) in bDict)
+                            if (!aDict.ContainsKey(k)) recs.Add(New(area, "삭제", Summary(o), "", label));
+                    }
+                    else recs.Add(New(area, "변경", label, "", label));   // 분류 목록 같은 설정
+                }
+                // 너무 많이 바뀐 경우(가져오기·복원 등)는 한 줄로
+                if (recs.Count > 50) recs = new() { New(AreaOf(file, ""), "변경", $"{label} ({recs.Count}개 항목)", "", label) };
+                Add(recs);
+            }
+            catch (Exception ex) { AppLog.Warn($"변경 기록 만들기 실패: {ex.Message}"); }
+        }
+
+        // 기록하지 않을 목록 (자동으로 바뀌는 것)
+        private static readonly HashSet<string> Skip = new() { "History", "UsdKrw" };
+
+        private static JsonNode? Parse(string? json)
+        {
+            if (string.IsNullOrWhiteSpace(json)) return null;
+            try { return JsonNode.Parse(json); } catch { return null; }
+        }
+
+        private static string? Key(JsonObject o) =>
+            o["Id"]?.ToString() is { Length: > 0 } id ? id : o["Name"]?.ToString() is { Length: > 0 } n ? "name:" + n : null;
+
+        private static Dictionary<string, JsonObject> ToDict(JsonArray? a)
+        {
+            var d = new Dictionary<string, JsonObject>();
+            if (a == null) return d;
+            foreach (var x in a) if (x is JsonObject o && Key(o) is { } k) d[k] = o;
+            return d;
+        }
+
+        private static string AreaOf(string file, string prop) => (file, prop) switch
+        {
+            (_, "Entries") => "내역",
+            (_, "Accounts") => "계좌",
+            (_, "Cards") => "카드",
+            (_, "Recurrings") => "고정",
+            (_, "Budgets") => "예산",
+            (_, "Stocks") => "주식",
+            (_, "Vehicles") => "차량",
+            (_, "FuelLogs") => "주유",
+            (_, "Trips") => "운행",
+            (_, "Maintenances") => "정비",
+            (_, "ExpenseCategories") or (_, "IncomeCategories") => "분류",
+            (_, "TripPurposes") => "차량",
+            ("memos.json", _) => "메모",
+            ("diary.json", _) => "일기",
+            ("shopping.json", _) => "쇼핑",
+            ("schedule.json", _) => "일정",
+            _ => "가계부",
+        };
+
+        private static string Str(JsonObject o, string k) => o[k] is JsonValue v ? v.ToString() : "";
+        private static decimal Num(JsonObject o, string k) => o[k] is JsonValue v && decimal.TryParse(v.ToString(), out var d) ? d : 0;
+        private static string Short(string s, int n = 40) { s = s.Replace("\r", " ").Replace("\n", " ").Trim(); return s.Length > n ? s[..n] + "…" : s; }
+
+        /// <summary>항목 한 줄 요약: "지출 12,000원 · 점심 (식비)" / "국민 입출금" / "메모 제목"</summary>
+        private static string Summary(JsonObject o)
+        {
+            var parts = new List<string>();
+            var type = Str(o, "Type");
+            var amount = Num(o, "Amount");
+            var date = o["Date"] is JsonValue dv && DateTime.TryParse(dv.ToString(), out var dt) ? dt.ToString("M/d ", System.Globalization.CultureInfo.InvariantCulture) : "";
+            if (type != "" && amount != 0) parts.Add($"{date}{type} {amount:N0}원");
+            else if (amount != 0) parts.Add($"{date}{amount:N0}원");
+            else if (date != "") parts.Add(date.Trim());
+            foreach (var k in new[] { "Name", "Title", "Description", "Item", "Content", "Text" })
+            {
+                var s = Str(o, k);
+                if (s != "") { parts.Add(Short(s)); break; }
+            }
+            var cat = Str(o, "Category");
+            var who = Str(o, "Owner") is { Length: > 0 } ow ? ow : Str(o, "Author");
+            var s2 = string.Join(" · ", parts);
+            if (cat != "") s2 += $" ({cat})";
+            if (who != "") s2 = $"[{who}] " + s2;
+            return s2 == "" ? "(항목)" : s2;
+        }
+
+        private static readonly Dictionary<string, string> FieldNames = new()
+        {
+            ["Amount"] = "금액", ["Description"] = "내용", ["Category"] = "분류", ["Date"] = "날짜", ["Owner"] = "누구",
+            ["Method"] = "결제수단", ["CardId"] = "카드", ["AccountId"] = "계좌", ["ToAccountId"] = "받는 계좌", ["ToCardId"] = "대금 카드",
+            ["Memo"] = "메모", ["Name"] = "이름", ["Title"] = "제목", ["Content"] = "내용", ["Type"] = "구분", ["Installment"] = "할부",
+            ["Kind"] = "종류", ["OpeningBalance"] = "기준 잔액", ["PaymentDay"] = "결제일", ["IsClosed"] = "해지", ["Done"] = "완료",
+            ["Price"] = "가격", ["Quantity"] = "수량", ["Mood"] = "기분", ["Weather"] = "날씨", ["Author"] = "작성자",
+        };
+        // 화면엔 안 보이는 자동 값은 수정 내용에서 뺌
+        private static readonly HashSet<string> Hidden = new() { "Id", "CreatedAt", "UpdatedAt", "ModifiedAt", "Modified", "Updated" };
+
+        /// <summary>바뀐 칸: "금액 10,000 → 12,000 · 내용"</summary>
+        private static string Diff(JsonObject a, JsonObject b)
+        {
+            var parts = new List<string>();
+            foreach (var key in a.Select(p => p.Key).Union(b.Select(p => p.Key)))
+            {
+                if (Hidden.Contains(key)) continue;
+                var va = a[key]; var vb = b[key];
+                if (JsonNode.DeepEquals(va, vb)) continue;
+                var name = FieldNames.TryGetValue(key, out var n) ? n : key;
+                if (va is JsonValue && vb is JsonValue && !key.EndsWith("Id"))
+                {
+                    string F(JsonNode x) => decimal.TryParse(x.ToString(), out var d) && key is "Amount" or "OpeningBalance" or "Price" ? d.ToString("N0")
+                        : DateTime.TryParse(x.ToString(), out var t) && key.Contains("Date") ? t.ToString("yyyy.M.d") : Short(x.ToString(), 20);
+                    parts.Add($"{name} {F(va)} → {F(vb)}");
+                }
+                else parts.Add(name);
+            }
+            return string.Join(" · ", parts);
+        }
+    }
+}
