@@ -119,15 +119,15 @@ public static class AssetsDesk
 									.Select(a => new AccountRow(a)).ToList();
 		static bool Counted(AccountRow r) => !r.Account.IsClosed && !r.Account.ExcludeFromTotal;
 		List<AccountRow> Of(params string[] kinds) => accounts.Where(a => kinds.Contains(a.Account.Kind))
-			.OrderBy(a => a.Account.IsClosed).ThenBy(a => a.Account.Owner).ThenByDescending(a => a.Balance).ToList();
+			.OrderBy(a => a.Account.IsClosed).ToList();   // 해지는 맨 뒤, 나머지는 저장된 순서 (끌어서 바꿈)
 
 		m.CashRows = Of(AccountKinds.Checking, AccountKinds.Cash, AccountKinds.Etc);
 		m.SavingRows = accounts.Where(a => AccountKinds.HasMaturity(a.Account.Kind))
-							   .OrderBy(a => a.Account.IsClosed).ThenBy(a => a.Account.MaturityDate ?? DateTime.MaxValue).ToList();
+							   .OrderBy(a => a.Account.IsClosed).ToList();
 		m.InvestRows = Of(AccountKinds.Invest);
 		m.PensionRows = Of(AccountKinds.Pension);
 		m.LoanRows = Data.Accounts.Where(a => LedgerStore.IsLoan(a) && (_showClosed || !a.IsClosed) && LedgerStore.OwnerMatch(a.Owner, owner))
-								  .Select(a => new LoanRow(a)).OrderBy(r => r.Account.IsClosed).ThenByDescending(r => r.Remaining).ToList();
+								  .Select(a => new LoanRow(a)).OrderBy(r => r.Account.IsClosed).ToList();
 
 		// 주식
 		var fx = Data.UsdKrw;
@@ -173,7 +173,6 @@ public static class AssetsDesk
 		var today = DateTime.Today;
 		var mStart = new DateTime(today.Year, today.Month, 1);
 		m.Cards = Data.Cards.Where(c => (_showClosed || !c.IsClosed) && LedgerStore.OwnerMatch(c.Owner, owner))
-							.OrderBy(c => c.Kind).ThenBy(c => c.Owner)
 							.Select(c => new CardRow(c,
 								Store.CardUsage(c.Id, mStart, mStart.AddMonths(1).AddDays(-1)),
 								Store.CardUsage(c.Id, mStart.AddMonths(-1), mStart.AddDays(-1))))
@@ -449,7 +448,7 @@ public static class AssetsDesk
 		if (r.NumberText != "") { var copy = Clip.Button(() => r.NumberText); copy.Margin = new Thickness(8, 0, 0, 0); g.Add(copy, 2); }
 		var bal = DK.T(r.BalanceText, 14.5, true); bal.Margin = new Thickness(10, 0, 0, 0);
 		g.Add(bal, 3);
-		return RowButton(g, () => EditAccount(r.Account), "눌러서 수정");
+		return AccountDrag(RowButton(WithGrip(g), () => EditAccount(r.Account), "눌러서 수정"), r.Account);
 	}
 
 	// ── 예금·적금 (2칸) ──
@@ -458,7 +457,7 @@ public static class AssetsDesk
 		var sum = new VerticalStackLayout { Children = { SectionSum(m.SavingSum) } };
 		if (m.SavingInterest != 0)
 			sum.Add(new Label { Text = $"만기 세후 이자 약 {m.SavingInterest:N0}원", FontSize = 11, TextColor = DK.Income, HorizontalTextAlignment = TextAlignment.End });
-		var s = DK.Stack(0, SectionHead(Ico.Coins, "#12A26B", "#E7F6EF", "예금·적금", "만기가 가까운 순서 · 이자는 단리, 세후는 15.4% 뺀 금액", sum));
+		var s = DK.Stack(0, SectionHead(Ico.Coins, "#12A26B", "#E7F6EF", "예금·적금", "끌어서 순서 바꾸기 · 이자는 단리, 세후는 15.4% 뺀 금액", sum));
 		if (m.SavingRows.Count == 0) s.Add(EmptyText("예금/적금을 등록하면 만기일·이자·남은 기간을 보여드려요."));
 		else
 		{
@@ -497,7 +496,7 @@ public static class AssetsDesk
 		if (r.PeriodText != "") st.Add(DK.T(r.PeriodText, 11, false, DK.Sub));
 		if (r.InterestText != "") st.Add(DK.T(r.InterestText, 11.5, false, DK.Income));
 		if (r.ExpectedTotalText != "") { var e = DK.T(r.ExpectedTotalText, 12, true, DK.Primary); e.Margin = new Thickness(0, 2, 0, 0); st.Add(e); }
-		return RowButton(st, () => EditAccount(r.Account), "눌러서 수정");
+		return AccountDrag(RowButton(WithGrip(st), () => EditAccount(r.Account), "눌러서 수정"), r.Account);
 	}
 
 	// ── 투자·주식 ──
@@ -652,11 +651,11 @@ public static class AssetsDesk
 		}
 		g.Add(right, 2);
 
-		return new Border
+		return AccountDrag(new Border
 		{
 			Stroke = Color.FromArgb("#EEE3E4"), StrokeThickness = 1, StrokeShape = new RoundRectangle { CornerRadius = 10 },
-			Padding = new Thickness(14, 12), Margin = new Thickness(0, 0, 0, 8), Content = g,
-		};
+			Padding = new Thickness(14, 12), Margin = new Thickness(0, 0, 0, 8), Content = WithGrip(g), BackgroundColor = Colors.White,
+		}, r.Account);
 	}
 
 	// ── 카드 (신용 | 체크) ──
@@ -699,7 +698,7 @@ public static class AssetsDesk
 			var t = DK.T(c.TargetText, 11, false, DK.Sub); t.Margin = new Thickness(0, 2, 0, 0);
 			st.Add(t);
 		}
-		return RowButton(st, () => _ = Shell.Current.Navigation.PushAsync(CardStatementPage.Create(c.Card)), "청구서 보기");
+		return CardDrag(RowButton(WithGrip(st), () => _ = Shell.Current.Navigation.PushAsync(CardStatementPage.Create(c.Card)), "청구서 보기"), c.Card);
 	}
 
 	private static View CheckRowView(CardRow c)
@@ -710,7 +709,7 @@ public static class AssetsDesk
 		var sub = DK.T(c.Sub, 11, false, DK.Sub); sub.LineBreakMode = LineBreakMode.TailTruncation;
 		g.Add(new VerticalStackLayout { Children = { DK.T(c.Title + (c.Card.IsClosed ? " (해지)" : ""), 13, true), sub } }, 1);
 		g.Add(new VerticalStackLayout { Children = { RightLabel(c.ThisMonthText, 14, true, DK.Expense), RightLabel(c.LastMonthText, 11, false, DK.Sub) } }, 2);
-		return RowButton(g, () => _ = Shell.Current.Navigation.PushAsync(CardStatementPage.Create(c.Card)), "사용 내역 보기");
+		return CardDrag(RowButton(WithGrip(g), () => _ = Shell.Current.Navigation.PushAsync(CardStatementPage.Create(c.Card)), "사용 내역 보기"), c.Card);
 	}
 
 	// ── 순자산 추이 ──
@@ -795,6 +794,24 @@ public static class AssetsDesk
 	};
 
 	private static View Center(View v) { v.HorizontalOptions = LayoutOptions.Center; v.VerticalOptions = LayoutOptions.Center; return v; }
+
+	// ── 끌어서 순서 바꾸기 (계좌·카드: 저장된 목록 순서 = 화면 순서) ──
+	private static Grid WithGrip(View content)
+	{
+		var g = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star) } };
+		g.Add(Reorder.Handle(), 0); g.Add(content, 1);
+		return g;
+	}
+	private static View AccountDrag(View row, AccountInfo a)
+	{
+		Reorder.Enable(row, a, (x, y) => DeskListKit.MoveAndSave(Data.Accounts, (AccountInfo)x, (AccountInfo)y, "계좌"));
+		return row;
+	}
+	private static View CardDrag(View row, CardInfo c)
+	{
+		Reorder.Enable(row, c, (x, y) => DeskListKit.MoveAndSave(Data.Cards, (CardInfo)x, (CardInfo)y, "카드"));
+		return row;
+	}
 
 	/// <summary>PC RowButton: 바탕 없음, 둥글기 6, 안쪽 8,7, 마우스 올리면 #F1F4F8</summary>
 	private static Border RowButton(View content, Action onTap, string? tip = null)
@@ -1169,7 +1186,7 @@ public static class AssetsDesk
 				var (table, _) = DK.Table(new List<DK.Col>
 				{
 					DK.TextCol("날짜", "100", o => ((LedgerEntry)o).Date.ToString("M.d (ddd)")),
-					DK.TextCol("내용", "*", o => ((LedgerEntry)o).Description),
+					new("내용", "*", o => DeskListKit.WithMemo(DK.TextCol("", "*", x => ((LedgerEntry)x).Description).Cell(o), ((LedgerEntry)o).Memo)),
 					DK.TextCol("분류", "120", o => ((LedgerEntry)o).Category, color: _ => DK.Sub),
 					new("사람", "70", o => DK.OwnerBadge(((LedgerEntry)o).Owner)),
 					DK.TextCol("금액", "130", o => DK.Won(((LedgerEntry)o).Amount), TextAlignment.End, bold: true),

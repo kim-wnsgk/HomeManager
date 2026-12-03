@@ -116,7 +116,7 @@ public static class PickUI
 	}
 
 	/// <summary>한 줄: (선택 모드면) 체크칸 + 원래 줄 모양. 줄을 누르면 tap(PickItem)</summary>
-	public static View Row(ICommand tap)
+	public static View Row(ICommand tap, Action<PickItem, PickItem>? onDrop = null)
 	{
 		var cb = new CheckBox { InputTransparent = true, VerticalOptions = LayoutOptions.Center, Color = Col("Brand") };
 		cb.SetBinding(CheckBox.IsCheckedProperty, nameof(PickItem.IsChecked));
@@ -128,11 +128,12 @@ public static class PickUI
 		var t = new TapGestureRecognizer { Command = tap };
 		t.SetBinding(TapGestureRecognizer.CommandParameterProperty, ".");
 		g.GestureRecognizers.Add(t);
+		if (onDrop != null) ReorderUI.Attach(g, (a, b) => { if (a is PickItem x && b is PickItem y) onDrop(x, y); });   // 길게 눌러 끌어서 순서 바꾸기
 		return g;
 	}
 
 	/// <summary>PickSection 목록: 묶음마다 카드 하나 (UI.Sections와 같은 모양)</summary>
-	public static VerticalStackLayout Sections(string itemsPath, ICommand tap)
+	public static VerticalStackLayout Sections(string itemsPath, ICommand tap, Action<PickItem, PickItem>? onDrop = null)
 	{
 		var v = new VerticalStackLayout();
 		v.SetBinding(BindableLayout.ItemsSourceProperty, itemsPath);
@@ -142,14 +143,14 @@ public static class PickUI
 			head.SetBinding(VisualElement.IsVisibleProperty, nameof(PickSection.HasTitle));
 			var rows = new VerticalStackLayout();
 			rows.SetBinding(BindableLayout.ItemsSourceProperty, nameof(PickSection.Rows));
-			BindableLayout.SetItemTemplate(rows, new DataTemplate(() => Row(tap)));
+			BindableLayout.SetItemTemplate(rows, new DataTemplate(() => Row(tap, onDrop)));
 			return new Border { Style = Sty("Card"), Content = new VerticalStackLayout { Children = { head, rows } } };
 		}));
 		return v;
 	}
 
 	/// <summary>분류 알약 목록 (선택 모드면 ☐/☑ 표시)</summary>
-	public static FlexLayout Chips(string itemsPath, ICommand tap)
+	public static FlexLayout Chips(string itemsPath, ICommand tap, Action<PickItem, PickItem>? onDrop = null)
 	{
 		var f = new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap };
 		f.SetBinding(BindableLayout.ItemsSourceProperty, itemsPath);
@@ -161,7 +162,24 @@ public static class PickUI
 			b.SetBinding(Microsoft.Maui.Controls.Button.TextColorProperty, nameof(PickItem.ChipFg));
 			b.SetBinding(Microsoft.Maui.Controls.Button.BorderColorProperty, nameof(PickItem.ChipBorder));
 			b.SetBinding(Microsoft.Maui.Controls.Button.CommandParameterProperty, ".");
-			return b;
+			if (onDrop == null) return b;
+			// 끌어서 순서 바꾸기: 버튼은 터치를 먹으므로 알약 모양 Border + 누르기로 대신
+			var l = new Label { FontSize = 13, VerticalOptions = LayoutOptions.Center, HorizontalOptions = LayoutOptions.Center };
+			l.SetBinding(Label.TextProperty, nameof(PickItem.ChipText));
+			l.SetBinding(Label.TextColorProperty, nameof(PickItem.ChipFg));
+			var chip = new Border
+			{
+				StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 16 }, StrokeThickness = 1,
+				Padding = new Thickness(12, 0), HeightRequest = 40, Margin = new Thickness(0, 0, 6, 6), Content = l   // 'Chip' 버튼 모양과 같게
+			};
+			FlexLayout.SetShrink(chip, 0);
+			chip.SetBinding(VisualElement.BackgroundColorProperty, nameof(PickItem.ChipBg));
+			chip.SetBinding(Border.StrokeProperty, nameof(PickItem.ChipBorder));
+			var t = new TapGestureRecognizer { Command = tap };
+			t.SetBinding(TapGestureRecognizer.CommandParameterProperty, ".");
+			chip.GestureRecognizers.Add(t);
+			ReorderUI.Attach(chip, (x, y) => { if (x is PickItem p && y is PickItem q) onDrop(p, q); });
+			return chip;
 		}));
 		return f;
 	}

@@ -1,7 +1,8 @@
 <UserControl x:Class="HomeManager.Transaction.Views.CardsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:v="clr-namespace:HomeManager.Transaction.Views">
+             xmlns:v="clr-namespace:HomeManager.Transaction.Views"
+             xmlns:h="clr-namespace:HomeManager.Core.Helpers;assembly=HomeManager.Core">
     <UserControl.Resources>
         <DataTemplate x:Key="CardPickTemplate">
             <Button Command="{Binding DataContext.SelectCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
@@ -22,6 +23,7 @@
                 </Button.Template>
                 <StackPanel>
                     <DockPanel>
+                        <TextBlock DockPanel.Dock="Left" Style="{StaticResource DragHandle}" Margin="-6,0,2,0"/>
                         <ContentPresenter DockPanel.Dock="Left" Content="{Binding Card.Owner}" ContentTemplate="{StaticResource OwnerBadge}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                         <TextBlock DockPanel.Dock="Right" Text="{Binding ThisMonthText}" FontWeight="Bold" FontSize="14" Foreground="{StaticResource ExpenseBrush}" VerticalAlignment="Center"/>
                         <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="14" Foreground="{StaticResource TextBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
@@ -75,10 +77,10 @@
                 <StackPanel Margin="0,0,4,0">
                     <TextBlock Text="신용카드" FontSize="13" FontWeight="Bold" Foreground="{StaticResource TextBrush}" Margin="2,0,0,8"/>
                     <TextBlock Style="{StaticResource EmptyText}" Text="등록된 신용카드가 없어요." Visibility="{Binding CreditCards, Converter={StaticResource Vis}, ConverterParameter=!}"/>
-                    <ItemsControl ItemsSource="{Binding CreditCards}" ItemTemplate="{StaticResource CardPickTemplate}"/>
+                    <ItemsControl ItemsSource="{Binding CreditCards}" h:DragReorder.IsEnabled="True" h:DragReorder.DropCommand="{Binding ReorderCardCommand}" ItemTemplate="{StaticResource CardPickTemplate}"/>
                     <TextBlock Text="체크카드" FontSize="13" FontWeight="Bold" Foreground="{StaticResource TextBrush}" Margin="2,10,0,8"/>
                     <TextBlock Style="{StaticResource EmptyText}" Text="등록된 체크카드가 없어요." Visibility="{Binding CheckCards, Converter={StaticResource Vis}, ConverterParameter=!}"/>
-                    <ItemsControl ItemsSource="{Binding CheckCards}" ItemTemplate="{StaticResource CardPickTemplate}"/>
+                    <ItemsControl ItemsSource="{Binding CheckCards}" h:DragReorder.IsEnabled="True" h:DragReorder.DropCommand="{Binding ReorderCardCommand}" ItemTemplate="{StaticResource CardPickTemplate}"/>
                 </StackPanel>
             </ScrollViewer>
         </DockPanel>

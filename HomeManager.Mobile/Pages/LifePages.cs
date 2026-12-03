@@ -48,7 +48,7 @@ public partial class MemoListVM : ObservableObject
 		var rows = Store.Data.Items
 			.Where(m => Author == "전체" || m.Author == Author)
 			.Where(m => q == "" || m.Title.Contains(q, StringComparison.OrdinalIgnoreCase) || m.Content.Contains(q, StringComparison.OrdinalIgnoreCase))
-			.OrderByDescending(m => m.Pinned).ThenByDescending(m => m.UpdatedAt)
+			.OrderByDescending(m => m.Pinned)   // 고정 먼저, 그다음은 저장된 순서 (끌어서 바꾼 순서)
 			.Select(m => new RowItem
 			{
 				Icon = m.Pinned ? "📌" : "",
@@ -87,6 +87,13 @@ public partial class MemoListVM : ObservableObject
 	}
 
 	[RelayCommand] private void SetAuthor(string a) => Author = a;
+	/// <summary>길게 눌러 끌어서 순서 바꾸기</summary>
+	public void Move(RowItem a, RowItem b)
+	{
+		if (a.Tag is not MemoItem x || b.Tag is not MemoItem y || !ListOrder.Move(Store.Data.Items, x, y)) return;
+		Store.Save(ListOrder.Label("메모"));
+		AppState.RaiseChanged();
+	}
 	[RelayCommand] private Task Add() => VmPage.Push(MemoEditPage.Create(this, null));
 	[RelayCommand] private Task Open(RowItem r) => VmPage.Push(MemoEditPage.Create(this, (MemoItem)r.Tag!));
 }
@@ -123,7 +130,7 @@ public partial class MemoEditVM : ObservableObject
 		{
 			if (string.IsNullOrWhiteSpace(Title) && string.IsNullOrWhiteSpace(Content)) return;
 			_item = new MemoItem { Id = Guid.NewGuid().ToString("N"), CreatedAt = DateTime.Now };
-			store.Data.Items.Add(_item);
+			store.Data.Items.Insert(0, _item);   // 새 메모는 맨 위 (PC·맥과 같음)
 		}
 		else if (_item.Title == Title && _item.Content == Content && _item.Author == Author && _item.Color == Color && _item.Pinned == Pinned) return;
 		bool isNew = _item.UpdatedAt == default || _item.CreatedAt == _item.UpdatedAt && _item.Title == "" && _item.Content == "";
@@ -160,8 +167,9 @@ public static class MemoListPage
 					Pad(Box(Entry(nameof(MemoListVM.Search), "메모 검색")), 12, 4, 4),
 					Pad(Chips(vm, nameof(MemoListVM.AuthorChips), nameof(MemoListVM.SetAuthorCommand)), 12, 2, 2),
 					Pad(Hint("메모가 없어요. + 를 눌러 새로 써보세요.").Visible($"{nameof(MemoListVM.Rows)}.Count", invert: true), 16),
+					Pad(Hint("길게 눌러 끌면 순서를 바꿀 수 있어요.").Visible($"{nameof(MemoListVM.Rows)}.Count"), 16),
 					Pad(LifeSelectUI.Header(vm.Selection), 12, 2, 0),
-					Card(LifeSelectUI.Rows(nameof(MemoListVM.Rows), vm.OpenCommand, vm.Selection)).Visible($"{nameof(MemoListVM.Rows)}.Count")) },
+					Card(LifeSelectUI.Rows(nameof(MemoListVM.Rows), vm.OpenCommand, vm.Selection, vm.Move)).Visible($"{nameof(MemoListVM.Rows)}.Count")) },
 				Fab(vm.AddCommand)
 			}
 		};
@@ -387,7 +395,7 @@ public partial class ShoppingVM : ObservableObject
 		var todo = _store.Data.Items.Where(i => !i.IsDone).ToList();
 		var groups = todo.GroupBy(i => i.Category)
 			.OrderBy(g => Array.IndexOf(Categories, g.Key) is var x && x < 0 ? 99 : x)
-			.Select(g => new Section(g.Key, g.OrderByDescending(i => i.Urgent).ThenBy(i => i.AddedDate).Select(Row), $"{g.Count()}개")).ToList();
+			.Select(g => new Section(g.Key, g.Select(Row), $"{g.Count()}개")).ToList();
 		Selection.SetRows(groups.SelectMany(s => s.Rows));
 		Groups = groups;
 		Done = _store.Data.Items.Where(i => i.IsDone).OrderByDescending(i => i.DoneAt).Select(Row).ToList();
@@ -418,6 +426,19 @@ public partial class ShoppingVM : ObservableObject
 	}
 
 	[RelayCommand] private void SetCategory(string c) => InCategory = c;
+
+	/// <summary>살 것 길게 눌러 끌어서 순서 바꾸기. 다른 분류의 물건 위에 놓으면 그 분류로 옮김</summary>
+	public void Move(RowItem a, RowItem b)
+	{
+		if (a.Tag is not ShopItem x || b.Tag is not ShopItem y || x.IsDone || y.IsDone) return;
+		var moved = ListOrder.Move(_store.Data.Items, x, y);
+		var recat = x.Category != y.Category;
+		if (recat) x.Category = y.Category;
+		if (!moved && !recat) return;
+		_store.Save(recat ? $"쇼핑 분류 옮김: {x.Name} → {y.Category}" : ListOrder.Label("쇼핑"));
+		Refresh();
+		AppState.RaiseChanged();
+	}
 	[RelayCommand] private void ToggleMore() => ShowMore = !ShowMore;
 
 	[RelayCommand]
@@ -564,14 +585,14 @@ public static class ShoppingPage
 		}.Visible(nameof(ShoppingVM.ShowMore));
 		var moreBtn = new Button { Text = "분류·수량·가격 ▾", Style = Sty("Small"), BackgroundColor = Colors.Transparent, HorizontalOptions = LayoutOptions.Start, Command = vm.ToggleMoreCommand };
 
-		var groups = LifeSelectUI.Sections(nameof(ShoppingVM.Groups), vm.TapCommand, vm.Selection);
+		var groups = LifeSelectUI.Sections(nameof(ShoppingVM.Groups), vm.TapCommand, vm.Selection, vm.Move);
 		var done = Rows(nameof(ShoppingVM.Done), vm.TapCommand);
 		page.Content = new ScrollView
 		{
 			Content = Stack(
 				Card(addRow, moreBtn, more, BoundHint(nameof(ShoppingVM.Summary))),
 				Card(CardTitle("자주 사는 것 (누르면 바로 추가)"), Chips(vm, nameof(ShoppingVM.Frequent), nameof(ShoppingVM.QuickAddCommand))).Visible($"{nameof(ShoppingVM.Frequent)}.Count"),
-				Pad(Hint("물건을 누르면 '샀음'으로 체크돼요."), 16),
+				Pad(Hint("물건을 누르면 '샀음'으로 체크돼요. 길게 눌러 끌면 순서·분류를 바꿀 수 있어요."), 16),
 				Pad(LifeSelectUI.Header(vm.Selection), 12, 2, 0),
 				groups,
 				Card(
@@ -992,16 +1013,16 @@ public static class LifeSelectUI
 	}
 
 	/// <summary>RowItem 목록 + 선택 모드 체크 칸</summary>
-	public static VerticalStackLayout Rows(string itemsPath, System.Windows.Input.ICommand tap, LifeSelect sel)
+	public static VerticalStackLayout Rows(string itemsPath, System.Windows.Input.ICommand tap, LifeSelect sel, Action<RowItem, RowItem>? onDrop = null)
 	{
 		var v = new VerticalStackLayout();
 		v.SetBinding(BindableLayout.ItemsSourceProperty, itemsPath);
-		BindableLayout.SetItemTemplate(v, new DataTemplate(() => Row(tap, sel)));
+		BindableLayout.SetItemTemplate(v, new DataTemplate(() => Row(tap, sel, onDrop)));
 		return v;
 	}
 
 	/// <summary>Section 목록 (묶음마다 카드) + 선택 모드 체크 칸</summary>
-	public static VerticalStackLayout Sections(string itemsPath, System.Windows.Input.ICommand tap, LifeSelect sel)
+	public static VerticalStackLayout Sections(string itemsPath, System.Windows.Input.ICommand tap, LifeSelect sel, Action<RowItem, RowItem>? onDrop = null)
 	{
 		var v = new VerticalStackLayout();
 		v.SetBinding(BindableLayout.ItemsSourceProperty, itemsPath);
@@ -1012,14 +1033,14 @@ public static class LifeSelectUI
 			head.SetBinding(VisualElement.IsVisibleProperty, nameof(Section.HasTitle));
 			var rows = new VerticalStackLayout();
 			rows.SetBinding(BindableLayout.ItemsSourceProperty, nameof(Section.Rows));
-			BindableLayout.SetItemTemplate(rows, new DataTemplate(() => Row(tap, sel)));
+			BindableLayout.SetItemTemplate(rows, new DataTemplate(() => Row(tap, sel, onDrop)));
 			return new Border { Style = Sty("Card"), Content = new VerticalStackLayout { Children = { head, rows } } };
 		}));
 		return v;
 	}
 
 	/// <summary>한 줄: 선택 모드면 왼쪽에 체크 칸이 보이고, 누르면 체크만 바뀜 (아니면 원래 동작)</summary>
-	private static View Row(System.Windows.Input.ICommand tap, LifeSelect sel)
+	private static View Row(System.Windows.Input.ICommand tap, LifeSelect sel, Action<RowItem, RowItem>? onDrop)
 	{
 		var cb = new CheckBox { InputTransparent = true, VerticalOptions = LayoutOptions.Center, MinimumWidthRequest = 0, Margin = new Thickness(-8, 0, 4, 0), Color = Col("Brand") };
 		cb.SetBinding(VisualElement.IsVisibleProperty, new Binding(nameof(LifeSelect.IsOn), source: sel));
@@ -1034,6 +1055,7 @@ public static class LifeSelectUI
 			else if (tap.CanExecute(r)) tap.Execute(r);
 		};
 		g.GestureRecognizers.Add(t);
+		if (onDrop != null) ReorderUI.Attach(g, (a, b) => { if (a is RowItem x && b is RowItem y) onDrop(x, y); });   // 길게 눌러 끌어서 순서 바꾸기
 		return g;
 	}
 }

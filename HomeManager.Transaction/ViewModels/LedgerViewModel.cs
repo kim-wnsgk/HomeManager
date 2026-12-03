@@ -280,6 +280,13 @@ namespace HomeManager.Transaction.ViewModels
         protected string Owner => Root.Owner;
         protected LedgerPageBase(LedgerViewModel root) => Root = root;
         public abstract void Refresh();
+
+        /// <summary>끌어서 놓기: item을 target 자리로 옮기고 저장 (되돌리기·변경 기록·동기화 됨)</summary>
+        protected void Reorder<T>(List<T> list, T? item, T? target, string what) where T : class
+        {
+            if (item == null || target == null) return;
+            if (HomeManager.Core.Helpers.ListOrder.Move(list, item, target)) Store.Save(HomeManager.Core.Helpers.ListOrder.Label(what));
+        }
     }
 
     /// <summary>목록 표시용 내역 한 줄</summary>

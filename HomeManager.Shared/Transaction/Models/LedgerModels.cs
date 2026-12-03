@@ -51,9 +51,15 @@ namespace HomeManager.Transaction.Models
         public const string Auto     = "자동이체";
         public const string Cash     = "현금";
         public const string EasyPay  = "간편결제";
+        public const string Point    = "포인트";     // 네이버포인트 등 포인트로 결제 (포인트 계좌에서 빠짐)
         public const string Etc      = "기타";
-        public static readonly string[] List = { Credit, Check, Bank, Auto, Cash, EasyPay, Etc };
-        public static bool IsCard(string m) => m == Credit || m == Check;
+        public static readonly string[] List = { Credit, Check, Bank, Auto, Cash, EasyPay, Point, Etc };
+        /// <summary>카드처럼 '어떤 것으로' 고르는 결제수단 (신용·체크카드, 간편결제) — 카드 관리에서 등록</summary>
+        public static bool IsCard(string m) => m == Credit || m == Check || m == EasyPay;
+        /// <summary>카드 관리에서 고르는 종류</summary>
+        public static readonly string[] CardKinds = { Credit, Check, EasyPay };
+        /// <summary>결제일·이용기간(청구서)이 있는 종류 = 신용카드만</summary>
+        public static bool HasBill(string kind) => kind == Credit;
     }
 
     public static class AccountKinds
@@ -64,11 +70,12 @@ namespace HomeManager.Transaction.Models
         public const string Invest   = "투자/증권";
         public const string Cash     = "현금";
         public const string Pension  = "연금/보험";
+        public const string Point    = "포인트";      // 네이버포인트·OK캐쉬백 등 (잔액 = 포인트)
         public const string Etc      = "기타";
         public const string Loan     = "대출";        // 잔액이 마이너스(갚아야 할 돈)인 계좌
-        public static readonly string[] List = { Checking, Deposit, Savings, Invest, Cash, Pension, Etc, Loan };
+        public static readonly string[] List = { Checking, Deposit, Savings, Invest, Cash, Pension, Point, Etc, Loan };
         /// <summary>일반 계좌·자산 종류 (대출 제외) — 계좌 추가 창에서 고르는 목록</summary>
-        public static readonly string[] AssetList = { Checking, Deposit, Savings, Invest, Cash, Pension, Etc };
+        public static readonly string[] AssetList = { Checking, Deposit, Savings, Invest, Cash, Pension, Point, Etc };
         public static bool HasMaturity(string k) => k == Deposit || k == Savings;
         public static bool IsLoan(string k) => k == Loan;
 
@@ -132,6 +139,10 @@ namespace HomeManager.Transaction.Models
             "SC제일", "씨티", "새마을금고", "신협", "우체국", "수협", "부산", "대구", "광주", "전북", "경남", "제주",
             "미래에셋", "삼성증권", "키움", "한국투자", "기타"
         };
+        /// <summary>간편결제 서비스 (카드 관리 › 간편결제에서 고르는 이름)</summary>
+        public static readonly string[] EasyPays = { "네이버페이", "카카오페이", "토스페이", "삼성페이", "애플페이", "페이코", "SSG페이", "스마일페이" };
+        /// <summary>포인트 (계좌 › 포인트에서 고르는 이름)</summary>
+        public static readonly string[] Points = { "네이버포인트", "OK캐쉬백", "L.POINT", "CJ ONE", "해피포인트", "신세계포인트", "토스포인트", "카카오페이포인트" };
         public static readonly string[] CardIssuers =
         {
             "신한카드", "삼성카드", "현대카드", "KB국민카드", "롯데카드", "하나카드", "우리카드",
@@ -175,7 +186,8 @@ namespace HomeManager.Transaction.Models
         public string Name            { get; set; } = "";     // 카드 이름 (예: 딥드림)
         public string Kind            { get; set; } = PayMethods.Credit; // 신용카드/체크카드
         public string Last4           { get; set; } = "";
-        public string LinkedAccountId { get; set; } = "";     // 결제/출금 계좌
+        public string LinkedAccountId { get; set; } = "";     // 결제/출금 계좌 (체크카드·간편결제는 여기서 바로 빠짐)
+        public string LinkedCardId    { get; set; } = "";     // 간편결제: 연결한 신용카드 (있으면 그 카드 청구서에 들어감)
         public int    PaymentDay      { get; set; } = 14;     // 결제일
         public int    CycleStartDay   { get; set; } = 1;      // 이용기간 시작일 (1 = 전월 1일~말일)
         public decimal MonthlyTarget  { get; set; }           // 실적 목표(선택)

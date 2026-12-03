@@ -36,7 +36,7 @@ public partial class AccountsVM : ObservableObject
 	{
 		Groups = M.Data.Accounts.Where(a => ShowClosed || !a.IsClosed)
 			.GroupBy(a => a.Kind).OrderBy(g => Array.IndexOf(AccountKinds.List, g.Key))
-			.Select(g => new PickSection(g.Key, g.OrderBy(a => a.IsClosed).ThenBy(a => a.Owner).Select(a => new PickItem(new RowItem
+			.Select(g => new PickSection(g.Key, g.OrderBy(a => a.IsClosed).Select(a => new PickItem(new RowItem
 			{
 				Title = a.Display, Sub = string.Join(" · ", new[] { a.Number, a.IsClosed ? "해지" : "", a.ExcludeFromTotal ? "합계 제외" : "" }.Where(s => s != "")),
 				Badge = a.Owner, BadgeColor = AppState.OwnerColor(a.Owner),
@@ -46,6 +46,8 @@ public partial class AccountsVM : ObservableObject
 	}
 	[RelayCommand] private Task Add() => VmPage.Push(AccountEditPage.Create(null));
 	[RelayCommand] private Task Open(RowItem r) => VmPage.Push(AccountEditPage.Create((AccountInfo)r.Tag!));
+	/// <summary>길게 눌러 끌어서 순서 바꾸기 (보이는 순서 = 저장 순서)</summary>
+	public void Move(PickItem a, PickItem b) => ReorderUI.MoveAndSave(M.Data.Accounts, (AccountInfo)a.Row.Tag!, (AccountInfo)b.Row.Tag!, "계좌");
 	/// <summary>줄 누름: 선택 모드면 체크, 아니면 수정 화면</summary>
 	[RelayCommand] private Task Tap(PickItem p) => Pick.Toggle(p) ? Task.CompletedTask : Open(p.Row);
 	/// <summary>체크한 계좌 한꺼번에 삭제 (한 개 삭제와 같은 방법 · 저장은 한 번)</summary>
@@ -85,7 +87,7 @@ public static class AccountsPage
 		{
 			Children =
 			{
-				new ScrollView { Content = Stack(Pad(SwitchRow("해지한 계좌도 보기", nameof(AccountsVM.ShowClosed)), 16), PickUI.Bar(vm.Pick), PickUI.Sections(nameof(AccountsVM.Groups), vm.TapCommand)) },
+				new ScrollView { Content = Stack(Pad(SwitchRow("해지한 계좌도 보기", nameof(AccountsVM.ShowClosed)), 16), Pad(Hint("길게 눌러 끌면 순서를 바꿀 수 있어요."), 16), PickUI.Bar(vm.Pick), PickUI.Sections(nameof(AccountsVM.Groups), vm.TapCommand, vm.Move)) },
 				Fab(vm.AddCommand)
 			}
 		};
@@ -125,12 +127,12 @@ public partial class AccountEditVM : ObservableObject
 	public string CurrentText => _original == null ? "" : $"기록을 반영한 지금 잔액: {M.Store.AccountBalance(_original):N0}원 (아래 기준일 잔액 + 그 뒤 내역)";
 	public List<Chip> OwnerChips => M.OwnerChips(Owner);
 	public List<Chip> KindChips => AccountKinds.List.Select(k => new Chip(k, k == Kind)).ToList();
-	public List<Chip> BankChips => Defaults.Banks.Take(14).Select(b => new Chip(b, b == Bank)).ToList();
+	public List<Chip> BankChips => (Kind == AccountKinds.Point ? Defaults.Points : Defaults.Banks.Take(14)).Select(b => new Chip(b, b == Bank)).ToList();
 	partial void OnOwnerChanged(string value) => OnPropertyChanged(nameof(OwnerChips));
 	partial void OnBankChanged(string value) => OnPropertyChanged(nameof(BankChips));
 	partial void OnKindChanged(string value)
 	{
-		foreach (var p in new[] { nameof(KindChips), nameof(HasMaturity), nameof(IsSavings), nameof(BalanceLabel), nameof(IsLoan), nameof(ShowDates) }) OnPropertyChanged(p);
+		foreach (var p in new[] { nameof(KindChips), nameof(BankChips), nameof(HasMaturity), nameof(IsSavings), nameof(BalanceLabel), nameof(IsLoan), nameof(ShowDates) }) OnPropertyChanged(p);
 		if (value == AccountKinds.Cash && string.IsNullOrEmpty(Bank)) Bank = "현금";
 	}
 
@@ -248,7 +250,7 @@ public partial class CardsVM : ObservableObject
 	public void Refresh()
 	{
 		Groups = M.Data.Cards.GroupBy(c => c.Kind).OrderBy(g => g.Key == PayMethods.Credit ? 0 : 1)
-			.Select(g => new PickSection(g.Key, g.OrderBy(c => c.IsClosed).ThenBy(c => c.Owner).Select(c => new PickItem(new RowItem
+			.Select(g => new PickSection(g.Key, g.OrderBy(c => c.IsClosed).Select(c => new PickItem(new RowItem
 			{
 				Title = c.Display, Badge = c.Owner, BadgeColor = AppState.OwnerColor(c.Owner),
 				Sub = string.Join(" · ", new[] { c.Kind == PayMethods.Credit ? $"매월 {c.PaymentDay}일 결제 · {LedgerStore.BillingPeriodText(c)}" : "", M.Store.AccountName(c.LinkedAccountId), c.IsClosed ? "해지" : "" }.Where(s => s != "")),
@@ -258,6 +260,8 @@ public partial class CardsVM : ObservableObject
 	}
 	[RelayCommand] private Task Add() => VmPage.Push(CardEditPage.Create(null));
 	[RelayCommand] private Task Open(RowItem r) => VmPage.Push(CardEditPage.Create((CardInfo)r.Tag!));
+	/// <summary>길게 눌러 끌어서 순서 바꾸기</summary>
+	public void Move(PickItem a, PickItem b) => ReorderUI.MoveAndSave(M.Data.Cards, (CardInfo)a.Row.Tag!, (CardInfo)b.Row.Tag!, "카드");
 	/// <summary>줄 누름: 선택 모드면 체크, 아니면 수정 화면</summary>
 	[RelayCommand] private Task Tap(PickItem p) => Pick.Toggle(p) ? Task.CompletedTask : Open(p.Row);
 	/// <summary>체크한 카드 한꺼번에 삭제 (한 개 삭제와 같은 방법 · 저장은 한 번)</summary>
@@ -280,7 +284,7 @@ public static class CardsPage
 	{
 		var vm = new CardsVM();
 		var page = new VmPage("카드 관리", vm, vm.Refresh);
-		page.Content = new Grid { Children = { new ScrollView { Content = Stack(PickUI.Bar(vm.Pick), PickUI.Sections(nameof(CardsVM.Groups), vm.TapCommand)) }, Fab(vm.AddCommand) } };
+		page.Content = new Grid { Children = { new ScrollView { Content = Stack(Pad(Hint("길게 눌러 끌면 순서를 바꿀 수 있어요."), 16), PickUI.Bar(vm.Pick), PickUI.Sections(nameof(CardsVM.Groups), vm.TapCommand, vm.Move)) }, Fab(vm.AddCommand) } };
 		return page;
 	}
 }
@@ -294,6 +298,7 @@ public partial class CardEditVM : ObservableObject
 	[ObservableProperty] private string _name = "";
 	[ObservableProperty] private string _last4 = "";
 	[ObservableProperty] private Opt? _account;
+	[ObservableProperty] private Opt? _linkedCard;   // 간편결제: 연결한 신용카드
 	[ObservableProperty] private string _payDay = "14일";
 	[ObservableProperty] private string _cycleDay = "1일";
 	[ObservableProperty] private string _target = "";
@@ -302,15 +307,25 @@ public partial class CardEditVM : ObservableObject
 	[ObservableProperty] private string _error = "";
 	public bool IsEdit => _original != null;
 	public bool IsCredit => Kind == PayMethods.Credit;
+	public bool IsEasy => Kind == PayMethods.EasyPay;
+	public bool IsNotEasy => !IsEasy;
+	public string IssuerLabel => IsEasy ? "간편결제 서비스" : "카드사";
+	public string AccountLabel => IsEasy ? "출금 통장 (신용카드에 연결하지 않을 때 여기서 바로 빠짐)" : IsCredit ? "결제 통장 (카드대금이 빠지는 통장)" : "출금 통장 (쓰면 여기서 바로 빠짐)";
+	/// <summary>간편결제에 연결할 신용카드 (고르면 그 카드 청구서에 들어감)</summary>
+	public List<Opt> CreditCards => new[] { Opt.None }.Concat(M.Data.Cards.Where(x => !x.IsClosed && x.Kind == PayMethods.Credit && x.Id != _original?.Id).Select(Opt.Of)).ToList();
 	public string[] DayList => M.Days;
 	public List<Opt> Accounts { get; } = new[] { Opt.None }.Concat(M.Data.Accounts.Where(a => !a.IsClosed).Select(Opt.Of)).ToList();
 	public List<Chip> OwnerChips => M.OwnerChips(Owner);
-	public List<Chip> KindChips => new[] { PayMethods.Credit, PayMethods.Check }.Select(k => new Chip(k, k == Kind)).ToList();
-	public List<Chip> IssuerChips => Defaults.CardIssuers.Take(12).Select(b => new Chip(b, b == Issuer)).ToList();
+	public List<Chip> KindChips => PayMethods.CardKinds.Select(k => new Chip(k, k == Kind)).ToList();
+	public List<Chip> IssuerChips => (IsEasy ? Defaults.EasyPays : Defaults.CardIssuers.Take(12)).Select(b => new Chip(b, b == Issuer)).ToList();
 	public string PeriodHint => IsCredit ? $"이용 기간: {LedgerStore.BillingPeriodText(new CardInfo { PaymentDay = Day(PayDay), CycleStartDay = Day(CycleDay) })}" : "";
 	private static int Day(string s) => int.TryParse(s.Replace("일", ""), out var d) ? d : 1;
 	partial void OnOwnerChanged(string value) => OnPropertyChanged(nameof(OwnerChips));
-	partial void OnKindChanged(string value) { OnPropertyChanged(nameof(KindChips)); OnPropertyChanged(nameof(IsCredit)); OnPropertyChanged(nameof(PeriodHint)); }
+	partial void OnKindChanged(string value)
+	{
+		foreach (var p in new[] { nameof(KindChips), nameof(IsCredit), nameof(IsEasy), nameof(IsNotEasy), nameof(PeriodHint), nameof(IssuerChips), nameof(IssuerLabel), nameof(AccountLabel) })
+			OnPropertyChanged(p);
+	}
 	partial void OnIssuerChanged(string value) => OnPropertyChanged(nameof(IssuerChips));
 	partial void OnPayDayChanged(string value) => OnPropertyChanged(nameof(PeriodHint));
 	partial void OnCycleDayChanged(string value) => OnPropertyChanged(nameof(PeriodHint));
@@ -319,9 +334,11 @@ public partial class CardEditVM : ObservableObject
 	{
 		_original = c;
 		_account = Opt.None;
+		_linkedCard = Opt.None;
 		if (c == null) return;
 		_owner = c.Owner; _kind = c.Kind; _issuer = c.Issuer; _name = c.Name; _last4 = c.Last4;
 		_account = Accounts.FirstOrDefault(a => a.Id == c.LinkedAccountId) ?? Opt.None;
+		_linkedCard = CreditCards.FirstOrDefault(x => x.Id == c.LinkedCardId) ?? Opt.None;
 		_payDay = $"{c.PaymentDay}일"; _cycleDay = $"{Math.Max(1, c.CycleStartDay)}일";
 		_target = c.MonthlyTarget > 0 ? c.MonthlyTarget.ToString("N0") : ""; _memo = c.Memo; _isClosed = c.IsClosed;
 	}
@@ -332,10 +349,12 @@ public partial class CardEditVM : ObservableObject
 	[RelayCommand]
 	private async Task Save()
 	{
-		if (string.IsNullOrWhiteSpace(Issuer) && string.IsNullOrWhiteSpace(Name)) { Error = "카드사 또는 카드 이름을 입력해 주세요."; return; }
+		if (string.IsNullOrWhiteSpace(Issuer) && string.IsNullOrWhiteSpace(Name)) { Error = IsEasy ? "간편결제 이름을 입력해 주세요 (예: 네이버페이)." : "카드사 또는 카드 이름을 입력해 주세요."; return; }
 		var c = _original ?? new CardInfo();
 		c.Owner = Owner; c.Kind = Kind; c.Issuer = Issuer.Trim(); c.Name = Name.Trim(); c.Last4 = Last4.Trim();
 		c.LinkedAccountId = Account?.Id ?? ""; c.PaymentDay = Day(PayDay); c.CycleStartDay = Day(CycleDay); c.MonthlyTarget = MoneyText.Parse(Target) ?? 0;
+		c.LinkedCardId = IsEasy ? LinkedCard?.Id ?? "" : "";
+		if (!IsCredit) c.Last4 = IsEasy ? "" : c.Last4;   // 체크카드·간편결제는 결제일·이용기간 없음 (값은 무시됨)
 		c.Memo = Memo.Trim(); c.IsClosed = IsClosed;
 		if (_original == null) M.Data.Cards.Add(c);
 		AppState.Save($"카드 {(IsEdit ? "수정" : "추가")}: {c.Display}");
@@ -377,11 +396,14 @@ public static class CardEditPage
 			{
 				new Label { Text = "누구 카드", Style = Sty("Field") }, Chips(vm, nameof(CardEditVM.OwnerChips), nameof(CardEditVM.SetOwnerCommand)),
 				new Label { Text = "종류", Style = Sty("Field") }, Chips(vm, nameof(CardEditVM.KindChips), nameof(CardEditVM.SetKindCommand)),
-				Field("카드사", Entry(nameof(CardEditVM.Issuer), "예: 현대카드")),
+				Bound(nameof(CardEditVM.IssuerLabel), 13, color: "Sub"),
+				Box(Entry(nameof(CardEditVM.Issuer), "예: 현대카드 / 네이버페이")),
 				Chips(vm, nameof(CardEditVM.IssuerChips), nameof(CardEditVM.SetIssuerCommand)),
-				Field("카드 이름", Entry(nameof(CardEditVM.Name), "예: M, 딥드림")),
-				Field("끝 4자리 (선택)", Entry(nameof(CardEditVM.Last4), "", Keyboard.Numeric)),
-				Field("결제·출금 통장", Picker(nameof(CardEditVM.Accounts), nameof(CardEditVM.Account))),
+				Field("이름 (선택)", Entry(nameof(CardEditVM.Name), "예: M, 딥드림, 생활비용")),
+				Field("끝 4자리 (선택)", Entry(nameof(CardEditVM.Last4), "", Keyboard.Numeric)).Visible(nameof(CardEditVM.IsNotEasy)),
+				Field("연결한 신용카드 (선택 — 고르면 그 카드 청구서에 들어가요)", Picker(nameof(CardEditVM.CreditCards), nameof(CardEditVM.LinkedCard))).Visible(nameof(CardEditVM.IsEasy)),
+				Bound(nameof(CardEditVM.AccountLabel), 13, color: "Sub"),
+				Box(Picker(nameof(CardEditVM.Accounts), nameof(CardEditVM.Account))),
 				credit,
 				Field("메모 (선택)", Entry(nameof(CardEditVM.Memo))),
 				SwitchRow("해지함", nameof(CardEditVM.IsClosed)),
@@ -707,6 +729,9 @@ public partial class BudgetsVM : ObservableObject
 		AppState.Save($"예산: [{owner}] {cat} {a:N0}원");
 	}
 
+	/// <summary>길게 눌러 끌어서 순서 바꾸기</summary>
+	public void Move(RowItem a, RowItem b) { if (a.Tag is BudgetItem x && b.Tag is BudgetItem y) ReorderUI.MoveAndSave(M.Data.Budgets, x, y, "예산"); }
+
 	[RelayCommand]
 	private async Task Open(RowItem r)
 	{
@@ -731,8 +756,8 @@ public static class BudgetsPage
 		{
 			Children =
 			{
-				new ScrollView { Content = Stack(Pad(Hint("한 달 예산을 정하면 '한눈에'에서 얼마나 썼는지 보여줘요. 눌러서 금액을 바꾸거나 지울 수 있어요."), 16),
-					Card(Rows(nameof(BudgetsVM.Rows), vm.OpenCommand), Hint("예산이 없어요. + 로 추가하세요.").Visible($"{nameof(BudgetsVM.Rows)}.Count", invert: true))) },
+				new ScrollView { Content = Stack(Pad(Hint("한 달 예산을 정하면 '한눈에'에서 얼마나 썼는지 보여줘요. 눌러서 금액을 바꾸거나 지울 수 있어요. 길게 눌러 끌면 순서를 바꿔요."), 16),
+					Card(ReorderUI.Rows(nameof(BudgetsVM.Rows), vm.OpenCommand, vm.Move), Hint("예산이 없어요. + 로 추가하세요.").Visible($"{nameof(BudgetsVM.Rows)}.Count", invert: true))) },
 				Fab(vm.AddCommand)
 			}
 		};
@@ -755,6 +780,12 @@ public partial class CategoriesVM : ObservableObject
 		Pick.Attach(Expense.Concat(Income));
 	}
 	private static List<string> ListOf(PickItem p) => (string?)p.Row.Tag == "수입" ? M.Data.IncomeCategories : M.Data.ExpenseCategories;
+	/// <summary>길게 눌러 끌어서 순서 바꾸기 (지출·수입 각 목록 안에서만)</summary>
+	public void Move(PickItem a, PickItem b)
+	{
+		if ((string?)a.Row.Tag != (string?)b.Row.Tag) return;
+		ReorderUI.MoveAndSave(ListOf(a), a.Title, b.Title, $"{a.Row.Tag} 분류");
+	}
 	[RelayCommand] private Task AddExpense() => AddTo(M.Data.ExpenseCategories, "지출");
 	[RelayCommand] private Task AddIncome() => AddTo(M.Data.IncomeCategories, "수입");
 	/// <summary>분류 누름: 선택 모드면 체크, 아니면 한 개 빼기</summary>
@@ -794,10 +825,10 @@ public static class CategoriesPage
 		page.Content = new ScrollView
 		{
 			Content = Stack(
-				Pad(Hint("분류를 누르면 목록에서 뺄 수 있어요. [선택]을 누르면 여러 개를 골라 한 번에 지울 수 있어요."), 16),
+				Pad(Hint("분류를 누르면 목록에서 뺄 수 있어요. 길게 눌러 끌면 순서를 바꿔요. [선택]을 누르면 여러 개를 골라 한 번에 지울 수 있어요."), 16),
 				PickUI.Bar(vm.Pick),
-				Card(CardTitle("지출 분류"), PickUI.Chips(nameof(CategoriesVM.Expense), vm.TapCategoryCommand), Button("＋ 지출 분류 추가", "Small", vm.AddExpenseCommand)),
-				Card(CardTitle("수입 분류"), PickUI.Chips(nameof(CategoriesVM.Income), vm.TapCategoryCommand), Button("＋ 수입 분류 추가", "Small", vm.AddIncomeCommand)))
+				Card(CardTitle("지출 분류"), PickUI.Chips(nameof(CategoriesVM.Expense), vm.TapCategoryCommand, vm.Move), Button("＋ 지출 분류 추가", "Small", vm.AddExpenseCommand)),
+				Card(CardTitle("수입 분류"), PickUI.Chips(nameof(CategoriesVM.Income), vm.TapCategoryCommand, vm.Move), Button("＋ 수입 분류 추가", "Small", vm.AddIncomeCommand)))
 		};
 		return page;
 	}

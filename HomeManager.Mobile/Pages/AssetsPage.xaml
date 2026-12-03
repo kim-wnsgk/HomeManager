@@ -2,6 +2,7 @@
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:HomeManager.Mobile.ViewModels"
+             xmlns:pg="clr-namespace:HomeManager.Mobile.Pages"
              x:Class="HomeManager.Mobile.Pages.AssetsPage">
     <ScrollView>
         <VerticalStackLayout Padding="0,0,0,24">
@@ -36,7 +37,7 @@
                                 <VerticalStackLayout BindableLayout.ItemsSource="{Binding Items}">
                                     <BindableLayout.ItemTemplate>
                                         <DataTemplate>
-                                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Padding="0,7">
+                                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Padding="0,7" pg:ReorderUI.DropCommand="{Binding Source={RelativeSource AncestorType={x:Type vm:AssetsVM}}, Path=MoveAccountCommand}">
                                                 <Grid.GestureRecognizers><TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:AssetsVM}}, Path=EditAccountCommand}" CommandParameter="{Binding .}" /></Grid.GestureRecognizers>
                                                 <Border Style="{StaticResource Badge}" BackgroundColor="{Binding OwnerColor}">
                                                     <Label Text="{Binding Owner}" FontSize="11" TextColor="White" />
@@ -63,7 +64,7 @@
                     <VerticalStackLayout BindableLayout.ItemsSource="{Binding Cards}">
                         <BindableLayout.ItemTemplate>
                             <DataTemplate>
-                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Padding="0,7">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Padding="0,7" pg:ReorderUI.DropCommand="{Binding Source={RelativeSource AncestorType={x:Type vm:AssetsVM}}, Path=MoveCardCommand}">
                                     <Grid.GestureRecognizers><TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:AssetsVM}}, Path=EditCardCommand}" CommandParameter="{Binding .}" /></Grid.GestureRecognizers>
                                     <Border Style="{StaticResource Badge}" BackgroundColor="{Binding OwnerColor}">
                                         <Label Text="{Binding Owner}" FontSize="11" TextColor="White" />

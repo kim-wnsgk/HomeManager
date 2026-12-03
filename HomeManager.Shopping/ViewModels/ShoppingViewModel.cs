@@ -117,9 +117,22 @@ namespace HomeManager.Shopping.ViewModels
             });
         }
 
+        /// <summary>끌어서 놓기: 자리 옮기기 — 다른 분류의 물건 위에 놓으면 그 분류로 바뀜</summary>
+        [RelayCommand]
+        private void Reorder(DragReorderArgs? a)
+        {
+            if (a?.Item is not ShopRow item || a.Target is not ShopRow target || item == target) return;
+            var it = item.Item;
+            var moved = it.Category != target.Item.Category;
+            if (moved) it.Category = target.Item.Category;
+            if (!ListOrder.Move(_store.Data.Items, it, target.Item) && !moved) return;
+            _store.Save(moved ? $"쇼핑 분류 바꿈: {it.Name} → {it.Category}" : ListOrder.Label("쇼핑"));
+            Refresh();
+        }
+
         private static List<ShopGroup> MakeGroups(IEnumerable<ShopItem> items) => items.GroupBy(i => i.Category)
                 .OrderBy(g => Array.IndexOf(Categories, g.Key) is var x && x < 0 ? 99 : x)
-                .Select(g => new ShopGroup(g.Key, g.OrderByDescending(i => i.Urgent).ThenBy(i => i.AddedDate).Select(i => new ShopRow(i)).ToList()))
+                .Select(g => new ShopGroup(g.Key, g.Select(i => new ShopRow(i)).ToList()))   // 분류 안은 저장된 순서 (끌어서 바꿈)
                 .ToList();
 
         partial void OnInNameChanged(string value)

@@ -56,7 +56,7 @@ public static class RecurringDesk
 		var owner = AppState.Owner;
 		var today = DateTime.Today;
 		var items = Data.Recurrings.Where(r => LedgerStore.OwnerMatch(r.Owner, owner)).Select(Row)
-			.OrderByDescending(r => r.Item.IsActive).ThenBy(r => r.NextDate ?? DateTime.MaxValue).ToList();
+			.OrderByDescending(r => r.Item.IsActive).ToList();   // 중지한 건 뒤로, 나머지는 저장된 순서 (끌어서 바꿈)
 		var fixedExpense = items.Where(i => i.Item.IsActive && i.Item.Type == EntryTypes.Expense).Sum(i => i.MonthlyEquivalent);
 		var fixedIncome = items.Where(i => i.Item.IsActive && i.Item.Type == EntryTypes.Income).Sum(i => i.MonthlyEquivalent);
 		var upcoming = Store.GetUpcoming(today.AddDays(rangeDays), owner);
@@ -82,7 +82,12 @@ public static class RecurringDesk
 		if (items.Count > 0) leftTop.Add(recChecks.Bar);
 
 		var list = new VerticalStackLayout();
-		foreach (var r in items) list.Add(recChecks.Wrap(r.Item, RecurringLine(r)));
+		foreach (var r in items)
+		{
+			var line = recChecks.Wrap(r.Item, RecurringLine(r));
+			Reorder.Enable(line, r.Item, (a, b) => DeskListKit.MoveAndSave(Data.Recurrings, (RecurringItem)a, (RecurringItem)b, "고정 항목"));
+			list.Add(line);
+		}
 		var left = new Grid { RowDefinitions = { new(GridLength.Auto), new(GridLength.Star) } };
 		left.Add(leftTop, 0, 0);
 		left.Add(new ScrollView { Content = list }, 0, 1);
@@ -155,9 +160,10 @@ public static class RecurringDesk
 	/// <summary>고정 항목 한 줄: 누르면 수정, 오른쪽 '중지/재개'</summary>
 	private static View RecurringLine(RecurringRow r)
 	{
-		var g = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) }, Opacity = r.Item.IsActive ? 1 : 0.45 };
+		var g = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) }, Opacity = r.Item.IsActive ? 1 : 0.45 };
+		g.Add(Reorder.Handle(), 0);   // 끌어서 순서 바꾸기
 		var badge = CardsDesk.Badge(r.Item.Owner, AppState.OwnerColor(r.Item.Owner), Colors.White); badge.Margin = new Thickness(0, 0, 10, 0);
-		g.Add(badge, 0);
+		g.Add(badge, 1);
 		g.Add(DK.Stack(0,
 			new Label
 			{
@@ -181,8 +187,8 @@ public static class RecurringDesk
 						new Span { Text = $" · {r.NextText} · {r.MethodText} {r.PeriodText}", FontSize = 11, TextColor = DK.Sub },
 					}
 				}
-			}), 1);
-		g.Add(new Label { Text = r.AmountText, FontSize = 14, FontAttributes = FontAttributes.Bold, TextColor = CardsDesk.TypeColor(r.Item.Type), VerticalOptions = LayoutOptions.Center }, 2);
+			}), 2);
+		g.Add(new Label { Text = r.AmountText, FontSize = 14, FontAttributes = FontAttributes.Bold, TextColor = CardsDesk.TypeColor(r.Item.Type), VerticalOptions = LayoutOptions.Center }, 3);
 		var row = new Border { BackgroundColor = Colors.Transparent, StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = 6 }, Padding = new Thickness(8, 7), Content = g };
 		ToolTipProperties.SetText(row, "눌러서 수정");
 		Desktop.Tap(row, () => _ = Shell.Current.Navigation.PushAsync(RecurringEditPage.Create(r.Item)), Color.FromArgb("#F1F4F8"));

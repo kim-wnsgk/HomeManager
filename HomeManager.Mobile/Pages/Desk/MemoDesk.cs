@@ -1,3 +1,4 @@
+using HomeManager.Core.Helpers;
 using HomeManager.Core.Services;
 using HomeManager.Memo.ViewModels;
 using HomeManager.Mobile.Services;
@@ -20,7 +21,7 @@ public static class MemoDesk
 		("노랑", "#FFF8DB", "#F0B429", "#F0B429"), ("파랑", "#E7EFFE", "#3D63DD", "#3D63DD"), ("초록", "#E3F6EC", "#12A26B", "#12A26B"),
 		("분홍", "#FCE8EF", "#DB5C8A", "#DB5C8A"), ("보라", "#EFE9FB", "#7C5CD6", "#7C5CD6"), ("회색", "#F1F3F6", "#6B7280", "#9CA3AF"),
 	};
-	private static readonly string[] SortList = { "최근 수정순", "만든 순", "제목순" };
+	private static readonly string[] SortList = { "내 순서", "최근 수정순", "만든 순", "제목순" };   // 내 순서 = 저장된 순서 (끌어서 바꿈)
 
 	private static string BgOf(string c) => Palette.FirstOrDefault(p => p.Name == c).Bg ?? "#FFF8DB";
 	private static string AccentOf(string c) => Palette.FirstOrDefault(p => p.Name == c).Accent ?? "#F0B429";
@@ -52,7 +53,7 @@ public static class MemoDesk
 	{
 		private readonly LifeStore<MemoData> _store = new("memos.json");
 		private readonly Debounce _auto;
-		private string _search = "", _author = "전체", _sort = "최근 수정순";
+		private string _search = "", _author = "전체", _sort = "내 순서";
 		private MemoItem? _sel;
 		private bool _loading, _fixing, _first = true;
 		private List<MemoItem> _order = new();
@@ -237,9 +238,11 @@ public static class MemoDesk
 				var ordered = q.OrderByDescending(m => m.Pinned);
 				cards = (_sort switch
 				{
+					"내 순서" => ordered,   // 고정한 것 먼저, 나머지는 저장된 순서
 					"만든 순" => ordered.ThenByDescending(m => m.CreatedAt),
 					"제목순" => ordered.ThenBy(m => string.IsNullOrWhiteSpace(m.Title) ? "￿" : m.Title, StringComparer.CurrentCulture),
-					_ => ordered.ThenByDescending(m => m.UpdatedAt),
+					"최근 수정순" => ordered.ThenByDescending(m => m.UpdatedAt),
+					_ => ordered,
 				}).ToList();
 			}
 			_order = cards;
@@ -284,8 +287,14 @@ public static class MemoDesk
 			var cb = _bulk.Box(m);
 			cb.VerticalOptions = LayoutOptions.Start;
 			cb.Margin = new Thickness(8, 8, 2, 0);
-			var row = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star) } };
-			row.Add(cb); row.Add(main, 1);
+			var canDrag = _sort == "내 순서";   // 끌어서 순서 바꾸기는 '내 순서'일 때만
+			var row = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star) } };
+			if (canDrag)
+			{
+				var grip = Reorder.Handle(); grip.VerticalOptions = LayoutOptions.Start; grip.Margin = new Thickness(8, 13, 0, 0);
+				row.Add(grip, 0);
+			}
+			row.Add(cb, 1); row.Add(main, 2);
 			var b = new Border
 			{
 				BackgroundColor = Color.FromArgb(BgOf(m.Color)), StrokeShape = new RoundRectangle { CornerRadius = 12 }, StrokeThickness = 2,
@@ -293,7 +302,18 @@ public static class MemoDesk
 				Content = row,
 			};
 			if (!on) HoverStroke(b, () => Colors.Transparent, Color.FromArgb("#D6DCE6"));
+			if (canDrag) Reorder.Enable(b, m, (x, y) => MoveMemo((MemoItem)x, (MemoItem)y));
 			return b;
+		}
+
+		/// <summary>끌어다 놓기: 저장된 목록에서 자리 옮기고 저장 (되돌리기·변경 기록·동기화)</summary>
+		private void MoveMemo(MemoItem item, MemoItem target)
+		{
+			_auto.Flush();
+			if (!ListOrder.Move(_store.Data.Items, item, target)) return;
+			_store.Save(ListOrder.Label("메모"));
+			if (_store.LastError != null) Toast.Show(_store.LastError);
+			RebuildList();
 		}
 
 		private static string Preview(string content)
@@ -460,7 +480,7 @@ public static class MemoDesk
 				Author = _author == "전체" ? AppState.Me : _author,
 				Color = "노랑",
 			};
-			_store.Data.Items.Add(m);
+			_store.Data.Items.Insert(0, m);   // 새 메모는 맨 위 ('내 순서')
 			_store.Save("메모 추가");
 			_search = "";
 			if (_searchEntry != null) _searchEntry.Text = "";
@@ -567,7 +587,7 @@ public static class MemoDesk
 				Id = Guid.NewGuid().ToString("N"), Title = src.Title == "" ? "" : src.Title + " (복사본)", Content = src.Content,
 				Author = src.Author, Color = src.Color,
 			};
-			_store.Data.Items.Add(m);
+			_store.Data.Items.Insert(Math.Max(0, _store.Data.Items.IndexOf(src) + 1), m);   // 복제본은 원본 바로 아래
 			_store.Save($"메모 복제: {Display(src)}");
 			_search = "";
 			if (_searchEntry != null) _searchEntry.Text = "";

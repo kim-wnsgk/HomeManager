@@ -1,3 +1,4 @@
+using HomeManager.Core.Helpers;
 using HomeManager.Core.Infrastructure.Logging;
 using HomeManager.Core.Sync;
 using HomeManager.Mobile.Pages;
@@ -262,7 +263,7 @@ public static class SettingsDesk
 	private static View AccountsSection()
 	{
 		var s = AppState.Store;
-		var rows = s.Data.Accounts.OrderBy(a => a.IsClosed).ThenBy(a => a.Owner).ThenBy(a => Array.IndexOf(AccountKinds.List, a.Kind))
+		var rows = s.Data.Accounts.OrderBy(a => a.IsClosed).ThenBy(a => Array.IndexOf(AccountKinds.List, a.Kind))   // 같은 묶음 안은 저장된 순서 (끌어서 바꿈)
 			.Select(a => new AccRow(a, s.AccountBalance(a) + s.StockValueOf(a))).ToList();
 		// 체크한 계좌 한꺼번에 삭제 (한 개 삭제와 같은 방법 · 저장은 한 번)
 		var picks = new Picks(async () =>
@@ -281,7 +282,7 @@ public static class SettingsDesk
 		});
 		var cols = new List<DK.Col>
 		{
-			new("", "40", o => picks.Box((AccRow)o)),
+			new("", "56", o => DeskListKit.GripCell(picks.Box((AccRow)o), o, (a, b) => DeskListKit.MoveAndSave(s.Data.Accounts, ((AccRow)a).A, ((AccRow)b).A, "계좌"))),
 			new("사용자", "70", o => DK.OwnerBadge(((AccRow)o).A.Owner)),
 			DK.TextCol("종류", "80", o => ((AccRow)o).A.Kind),
 			DK.TextCol("은행 · 이름", "*", o => ((AccRow)o).Title),
@@ -306,8 +307,8 @@ public static class SettingsDesk
 	{
 		var s = AppState.Store;
 		var m = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
-		var rows = s.Data.Cards.OrderBy(c => c.IsClosed).ThenBy(c => c.Owner).ThenBy(c => c.Kind)
-			.Select(c => new CardRow(c, s.AccountName(c.LinkedAccountId), s.CardUsage(c.Id, m, m.AddMonths(1).AddDays(-1)))).ToList();
+		var rows = s.Data.Cards.OrderBy(c => c.IsClosed).ThenBy(c => c.Kind != PayMethods.Credit)   // 같은 묶음 안은 저장된 순서 (끌어서 바꿈)
+			.Select(c => new CardRow(c, c.Kind == PayMethods.EasyPay && s.CardName(c.LinkedCardId) is { Length: > 0 } via ? $"→ {via}" : s.AccountName(c.LinkedAccountId), s.CardUsage(c.Id, m, m.AddMonths(1).AddDays(-1)))).ToList();
 		// 체크한 카드 한꺼번에 삭제
 		var picks = new Picks(async () =>
 		{
@@ -325,12 +326,12 @@ public static class SettingsDesk
 		});
 		var cols = new List<DK.Col>
 		{
-			new("", "40", o => picks.Box((CardRow)o)),
+			new("", "56", o => DeskListKit.GripCell(picks.Box((CardRow)o), o, (a, b) => DeskListKit.MoveAndSave(s.Data.Cards, ((CardRow)a).C, ((CardRow)b).C, "카드"))),
 			new("사용자", "70", o => DK.OwnerBadge(((CardRow)o).C.Owner)),
 			DK.TextCol("종류", "80", o => ((CardRow)o).C.Kind),
 			DK.TextCol("카드", "*", o => ((CardRow)o).C.Display),
 			DK.TextCol("끝자리", "60", o => ((CardRow)o).C.Last4),
-			DK.TextCol("결제일", "60", o => $"{((CardRow)o).C.PaymentDay}일"),
+			DK.TextCol("결제일", "60", o => ((CardRow)o).C.Kind == PayMethods.Credit ? $"{((CardRow)o).C.PaymentDay}일" : "-"),   // 체크·간편결제는 결제일 없음
 			DK.TextCol("결제/연결 계좌", "170", o => ((CardRow)o).LinkedAccount),
 			DK.TextCol("이번 달 사용", "110", o => DK.Won(((CardRow)o).ThisMonth)),
 			DK.TextCol("", "60", _ => "수정", color: _ => DK.Primary),
@@ -393,20 +394,15 @@ public static class SettingsDesk
 			{
 				var name = cr.Name;
 				var right = DK.Row(12,
-					DK.LinkButton("▲", () =>
-					{
-						var i = list.IndexOf(name);
-						if (i <= 0) return;
-						list.RemoveAt(i); list.Insert(i - 1, name);
-						AppState.Store.Save(); AppState.RaiseChanged();
-					}),
 					RedLink("삭제", () => { if (list.Remove(name)) AppState.Save($"분류 삭제: {name}"); }));
 				var box = picks.Box(cr);
 				box.Margin = new Thickness(0, 0, 8, 0);
-				var row = DK.Cols("Auto,*,Auto", 0, box, DK.T(name, 13), right);
+				var row = DK.Cols("Auto,Auto,*,Auto", 0, Reorder.Handle(), box, DK.T(name, 13), right);
+				var line = new ContentView { Padding = new Thickness(6, 5), Content = row, BackgroundColor = Colors.White };
+				Reorder.Enable(line, name, (a, b) => DeskListKit.MoveAndSave(list, (string)a, (string)b, kind + " 분류"));   // 끌어서 순서 바꾸기
 				items.Add(new VerticalStackLayout
 				{
-					Children = { new ContentView { Padding = new Thickness(6, 5), Content = row }, new BoxView { HeightRequest = 1, Color = DK.Line } }
+					Children = { line, new BoxView { HeightRequest = 1, Color = DK.Line } }
 				});
 			}
 			picks.Update();
@@ -434,7 +430,7 @@ public static class SettingsDesk
 
 		var owners = new List<string> { Owners.All, Owners.Husband, Owners.Wife, Owners.Joint };
 		var cats = new[] { "전체" }.Concat(d.ExpenseCategories).ToList();
-		const string widths = "40,120,10,160,10,160,*";
+		const string widths = "22,40,120,10,160,10,160,*";
 
 		// 체크한 예산 줄 한꺼번에 지우기 — 한 줄 삭제처럼 목록에서만 빼고, [예산 저장]을 눌러야 반영
 		var picks = new Picks(async () =>
@@ -451,7 +447,7 @@ public static class SettingsDesk
 		var title = DK.CardTitle("월 예산"); title.Margin = 0;
 		var sub = DK.SubText("한 달에 쓸 금액을 정해두면 '한눈에' 화면에 막대로 보여주고, 80%/100%가 되면 알림을 드려요. 전체 예산 + 분류별 예산(예: 외식 30만원)을 섞어서 쓸 수 있어요.");
 		sub.Margin = new Thickness(0, 4, 0, 12);
-		var head = DK.Cols(widths, 0, picks.All, DK.SubText("누구"), new ContentView(), DK.SubText("분류"), new ContentView(), DK.SubText("한 달 금액"));
+		var head = DK.Cols(widths, 0, new ContentView(), picks.All, DK.SubText("누구"), new ContentView(), DK.SubText("분류"), new ContentView(), DK.SubText("한 달 금액"));
 		head.Margin = new Thickness(0, 0, 0, 4);
 
 		Border pick(List<string> items, string sel, Action<string> set)
@@ -469,11 +465,19 @@ public static class SettingsDesk
 			var del = RedLink("삭제", () => { st.Budgets.Remove(r); render(); });
 			del.Margin = new Thickness(8, 0, 0, 0);
 			var g = DK.Cols(widths, 0,
+				Reorder.Handle(),
 				picks.Box(r),
 				pick(owners, r.Owner, v => r.Owner = v), new ContentView(),
 				pick(cats, r.Category, v => r.Category = v), new ContentView(),
 				TextInput(r.AmountText, v => r.AmountText = v, align: TextAlignment.End), del);
 			g.Margin = new Thickness(0, 0, 0, 6);
+			// 끌어서 순서 바꾸기 — 편집 목록 안에서만, [예산 저장]을 눌러야 반영
+			Reorder.Enable(g, r, (a, t) =>
+			{
+				if (!ListOrder.Move(st.Budgets, (BudgetRow)a, (BudgetRow)t)) return;
+				st.BudgetMessage = "순서를 바꿨어요. [예산 저장]을 눌러야 반영돼요.";
+				render();
+			});
 			rows.Add(g);
 		}
 

@@ -38,6 +38,8 @@ namespace HomeManager.Transaction.ViewModels
                 r.Item.LastRecorded = DateTime.Today.AddDays(-1);  // 재개 시 과거 회차 일괄 생성 방지
             Store.Save($"{(r.Item.IsActive ? "재개" : "중지")}: {r.Name}");
         }
+        [RelayCommand] private void ReorderItem(HomeManager.Core.Helpers.DragReorderArgs? a) =>
+            Reorder(Data.Recurrings, (a?.Item as RecurringRow)?.Item, (a?.Target as RecurringRow)?.Item, "고정 항목");
         [RelayCommand] private void Record(UpcomingItem? u) => Root.RecordUpcoming(u);
         [RelayCommand] private void Skip(UpcomingItem? u) => Root.SkipUpcoming(u);
         [RelayCommand] private void OpenUpcoming(UpcomingItem? u) => Root.OpenUpcoming(u);
@@ -47,7 +49,7 @@ namespace HomeManager.Transaction.ViewModels
             var today = DateTime.Today;
             Items = Data.Recurrings.Where(r => LedgerStore.OwnerMatch(r.Owner, Owner))
                         .Select(r => new RecurringRow(r, Store))
-                        .OrderByDescending(r => r.Item.IsActive).ThenBy(r => r.NextDate ?? DateTime.MaxValue).ToList();
+                        .OrderByDescending(r => r.Item.IsActive).ToList();   // 순서 = 저장된 목록 순서 (끌어서 바꿈), 중지한 건 뒤로
 
             MonthlyFixedExpense = Items.Where(i => i.Item.IsActive && i.Item.Type == EntryTypes.Expense).Sum(i => i.MonthlyEquivalent);
             MonthlyFixedIncome  = Items.Where(i => i.Item.IsActive && i.Item.Type == EntryTypes.Income).Sum(i => i.MonthlyEquivalent);

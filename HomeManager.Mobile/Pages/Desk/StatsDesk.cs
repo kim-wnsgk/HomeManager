@@ -285,7 +285,7 @@ public static class StatsDesk
 				DK.TextCol("날짜", "120", o => ((LedgerEntry)o).Date.ToString("yyyy.MM.dd (ddd)")),
 				new("사람", "70", o => DK.OwnerBadge(((LedgerEntry)o).Owner)),
 				DK.TextCol("분류", "110", o => ((LedgerEntry)o).Category),
-				DK.TextCol("내용", "*", o => ((LedgerEntry)o).Description),
+				new("내용", "*", o => DeskListKit.WithMemo(DK.TextCol("", "*", x => ((LedgerEntry)x).Description).Cell(o), ((LedgerEntry)o).Memo)),
 				DK.TextCol("결제", "160", o => store.EntryMethodLabel((LedgerEntry)o), color: _ => DK.Sub),
 				DK.TextCol("금액", "130", o => $"{((LedgerEntry)o).Amount:N0}원", TextAlignment.End, _ => DK.Expense, bold: true),
 			};

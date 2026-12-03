@@ -118,6 +118,8 @@
                     <TextBlock FontSize="11" Foreground="{StaticResource SubTextBrush}" TextTrimming="CharacterEllipsis">
                         <Run Text="{Binding ShortDate, Mode=OneWay}"/><Run Text="  "/><Run Text="{Binding MethodText, Mode=OneWay}"/>
                     </TextBlock>
+                    <!-- 메모가 있으면 회색 한 줄 (전체는 툴팁) -->
+                    <TextBlock Style="{StaticResource EntryMemo}"/>
                 </StackPanel>
                 <TextBlock Grid.Column="2" Text="{Binding AmountText}" FontSize="14" FontWeight="Bold" VerticalAlignment="Center" Margin="10,0,0,0"
                            Foreground="{Binding Type, Converter={StaticResource TypeBrush}}"/>

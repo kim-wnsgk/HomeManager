@@ -96,6 +96,7 @@
                                             <VerticalStackLayout Grid.Column="1">
                                                 <Label Text="{Binding Title}" FontSize="14" TextColor="{StaticResource Text}" LineBreakMode="TailTruncation" />
                                                 <Label Text="{Binding Sub}" FontSize="11.5" TextColor="{StaticResource Sub}" LineBreakMode="TailTruncation" />
+                                                <Label Text="{Binding MemoText}" FontSize="11.5" TextColor="{StaticResource Sub}" LineBreakMode="TailTruncation" IsVisible="{Binding HasMemo}" />
                                             </VerticalStackLayout>
                                             <Label Grid.Column="2" Text="{Binding AmountText}" FontSize="14" FontAttributes="Bold" TextColor="{Binding AmountColor}" VerticalOptions="Center" />
                                         </Grid>

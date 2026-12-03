@@ -73,7 +73,7 @@ public static class CardsDesk
 		var owner = AppState.Owner;
 		var m = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
 		var rows = Data.Cards.Where(c => !c.IsClosed && LedgerStore.OwnerMatch(c.Owner, owner))
-			.OrderBy(c => c.Owner).ThenBy(c => c.Issuer)
+			// 순서 = 저장된 순서 (끌어서 바꿈)
 			.Select(c => new CardRow(c, Store.CardUsage(c.Id, m, m.AddMonths(1).AddDays(-1)),
 				c.Kind == PayMethods.Credit ? Store.NextBill(c) : null, Store.AccountName(c.LinkedAccountId)))
 			.ToList();
@@ -191,11 +191,12 @@ public static class CardsDesk
 	private static View CardPick(CardRow r, bool selected, Action<string> select)
 	{
 		var normalStroke = selected ? DK.Primary : Color.FromArgb("#E6E9EF");
-		var top = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) } };
+		var top = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) } };
+		top.Add(Reorder.Handle(), 0);   // 끌어서 순서 바꾸기
 		var badge = DK.OwnerBadge(r.Card.Owner); badge.Margin = new Thickness(0, 0, 8, 0);
-		top.Add(badge, 0);
-		top.Add(new Label { Text = r.Card.Display, FontSize = 14, FontAttributes = FontAttributes.Bold, TextColor = DK.Text, LineBreakMode = LineBreakMode.TailTruncation, VerticalOptions = LayoutOptions.Center }, 1);
-		top.Add(new Label { Text = $"{r.ThisMonth:N0}원", FontSize = 14, FontAttributes = FontAttributes.Bold, TextColor = DK.Expense, VerticalOptions = LayoutOptions.Center }, 2);
+		top.Add(badge, 1);
+		top.Add(new Label { Text = r.Card.Display, FontSize = 14, FontAttributes = FontAttributes.Bold, TextColor = DK.Text, LineBreakMode = LineBreakMode.TailTruncation, VerticalOptions = LayoutOptions.Center }, 2);
+		top.Add(new Label { Text = $"{r.ThisMonth:N0}원", FontSize = 14, FontAttributes = FontAttributes.Bold, TextColor = DK.Expense, VerticalOptions = LayoutOptions.Center }, 3);
 
 		var bottom = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, Margin = new Thickness(0, 6, 0, 0) };
 		bottom.Add(r.IsCredit
@@ -209,6 +210,7 @@ public static class CardsDesk
 			StrokeShape = new RoundRectangle { CornerRadius = 12 }, Padding = new Thickness(14, 12), Margin = new Thickness(0, 0, 0, 8),
 			Content = DK.Stack(0, top, bottom),
 		};
+		Reorder.Enable(b, r.Card, (x, y) => DeskListKit.MoveAndSave(Data.Cards, (CardInfo)x, (CardInfo)y, "카드"));
 		var tap = new TapGestureRecognizer();
 		tap.Tapped += (_, _) => select(r.Card.Id);
 		b.GestureRecognizers.Add(tap);
@@ -381,7 +383,10 @@ public static class CardsDesk
 					}
 				}
 			},
-			new Label { Text = $"{e.Date:MM.dd (ddd)}  {Store.EntryMethodLabel(e)}", FontSize = 11, TextColor = DK.Sub, LineBreakMode = LineBreakMode.TailTruncation }), 1);
+			new Label { Text = $"{e.Date:MM.dd (ddd)}  {Store.EntryMethodLabel(e)}", FontSize = 11, TextColor = DK.Sub, LineBreakMode = LineBreakMode.TailTruncation }).Also(st =>
+			{
+				if (DeskListKit.MemoLine(e.Memo) is { } memo) st.Add(memo);   // 메모 둘째 줄
+			}), 1);
 		var amount = e.Type switch
 		{
 			EntryTypes.Income => $"+{e.Amount:N0}원",

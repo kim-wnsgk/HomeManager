@@ -134,6 +134,32 @@ namespace HomeManager.Transaction.Services
         public void Save(string label, bool undoable = true)
         {
             var json = Serialize(Data);
+            // 저장 직전에 파일이 다른 곳(동기화·다른 기기)에서 바뀌었으면, 내가 바꾼 것만 그 위에 합침
+            // (안 그러면 받아 온 변경을 되돌리고, 변경 기록에 남의 수정이 내 수정처럼 중복으로 남음)
+            if (_savedJson != null && File.Exists(FilePath) && File.GetLastWriteTimeUtc(FilePath) != _lastWrite)
+            {
+                try
+                {
+                    var disk = File.ReadAllText(FilePath);
+                    var diskData = JsonSerializer.Deserialize<LedgerData>(disk, Opts);
+                    if (diskData != null)
+                    {
+                        var diskJson = Serialize(diskData);
+                        if (diskJson != _savedJson)
+                        {
+                            var merged = HomeManager.Core.Sync.JsonMerge.Merge(
+                                System.Text.Json.Nodes.JsonNode.Parse(_savedJson), System.Text.Json.Nodes.JsonNode.Parse(json),
+                                System.Text.Json.Nodes.JsonNode.Parse(diskJson), new HomeManager.Core.Sync.JsonMerge.Report());
+                            // 객체는 그대로 두고 값만 바꿈 (화면이 붙든 항목의 수정이 사라지지 않게)
+                            if (JsonSerializer.Deserialize<LedgerData>(merged!.ToJsonString(), Opts) is { } m) HomeManager.Core.Helpers.ObjectSync.CopyInto(Data, m);
+                            json = Serialize(Data);
+                            AppLog.Info($"저장 전에 다른 곳에서 바뀐 내용을 먼저 합침 ({label})");
+                        }
+                        _savedJson = diskJson;   // 되돌리기·변경 기록의 기준 = 지금 파일에 있던 것
+                    }
+                }
+                catch (Exception ex) { AppLog.Warn($"저장 전 합치기 실패: {ex.Message}"); }
+            }
             if (undoable && _savedJson != null && _savedJson != json)
             {
                 _undo.Add((label, _savedJson));
@@ -388,7 +414,7 @@ namespace HomeManager.Transaction.Services
             var result = new Dictionary<DateTime, decimal>();
             var pays = Data.Entries.Where(e => e.Type == EntryTypes.CardPayment && e.ToCardId == c.Id).OrderBy(e => e.Date).ToList();
             if (pays.Count == 0) return result;
-            var uses = Data.Entries.Where(e => e.Type == EntryTypes.Expense && e.CardId == c.Id).ToList();
+            var uses = Data.Entries.Where(e => ChargesCard(e, c.Id)).ToList();
 
             // 사용일이 속한 청구서의 결제월
             DateTime BillMonthOf(DateTime d)
@@ -759,7 +785,7 @@ namespace HomeManager.Transaction.Services
         }
 
         public decimal CardUsage(string cardId, DateTime from, DateTime to) =>
-            Data.Entries.Where(e => e.Type == EntryTypes.Expense && e.CardId == cardId && e.Date.Date >= from.Date && e.Date.Date <= to.Date)
+            Data.Entries.Where(e => ChargesCard(e, cardId) && e.Date.Date >= from.Date && e.Date.Date <= to.Date)
                         .Sum(e => e.Amount);
 
         public AccountInfo? FindAccount(string? id) => string.IsNullOrEmpty(id) ? null : Data.Accounts.FirstOrDefault(a => a.Id == id);
@@ -782,9 +808,25 @@ namespace HomeManager.Transaction.Services
         /// 실제로 돈이 빠지는 계좌: 적어 둔 계좌가 있으면 그것, 체크카드 지출은 카드의 연결 계좌(바로 출금).
         /// (예전에 연결 계좌 없이 적은 체크카드 내역도, 나중에 카드에 계좌를 연결하면 그 계좌에서 빠진 걸로 계산)
         /// </summary>
-        public string EffectiveAccountId(LedgerEntry e) =>
-            !string.IsNullOrEmpty(e.AccountId) ? e.AccountId
-            : e.Type == EntryTypes.Expense && e.Method == PayMethods.Check ? FindCard(e.CardId)?.LinkedAccountId ?? "" : "";
+        public string EffectiveAccountId(LedgerEntry e)
+        {
+            if (!string.IsNullOrEmpty(e.AccountId)) return e.AccountId;
+            if (e.Type != EntryTypes.Expense) return "";
+            var c = FindCard(e.CardId);
+            if (c == null) return "";
+            if (e.Method == PayMethods.Check) return c.LinkedAccountId;
+            // 간편결제: 신용카드에 연결했으면 그 카드 청구서로, 아니면 연결 계좌에서 바로
+            if (e.Method == PayMethods.EasyPay && string.IsNullOrEmpty(c.LinkedCardId)) return c.LinkedAccountId;
+            return "";
+        }
+
+        /// <summary>이 지출이 그 신용카드 청구서에 들어가는지 (그 카드로 직접 썼거나, 그 카드에 연결한 간편결제로 씀)</summary>
+        public bool ChargesCard(LedgerEntry e, string cardId)
+        {
+            if (e.Type != EntryTypes.Expense || string.IsNullOrEmpty(cardId)) return false;
+            if (e.CardId == cardId) return e.Method != PayMethods.EasyPay || FindCard(e.CardId)?.Kind != PayMethods.EasyPay;
+            return e.Method == PayMethods.EasyPay && FindCard(e.CardId)?.LinkedCardId == cardId;
+        }
 
         public string EntryMethodLabel(LedgerEntry e) => e.Type switch
         {
@@ -792,7 +834,9 @@ namespace HomeManager.Transaction.Services
             EntryTypes.Transfer    => $"{AccountName(e.AccountId)} → {AccountName(e.ToAccountId)}",
             EntryTypes.CardPayment => $"{(string.IsNullOrEmpty(e.AccountId) ? "(계좌 미지정)" : AccountName(e.AccountId))} → {CardName(e.ToCardId)}",
             // 체크카드: 카드 + 연결 계좌에서 바로 출금 (PC·폰·맥 목록 모두 이 글자를 씀)
-            EntryTypes.Expense when e.Method == PayMethods.Check =>
+            EntryTypes.Expense when e.Method == PayMethods.EasyPay && FindCard(e.CardId)?.LinkedCardId is { Length: > 0 } viaCard =>
+                MethodLabel(e.Method, e.CardId, e.AccountId) + $" → {CardName(viaCard)} 청구",
+            EntryTypes.Expense when e.Method == PayMethods.Check || e.Method == PayMethods.EasyPay =>
                 MethodLabel(e.Method, e.CardId, e.AccountId) + (EffectiveAccountId(e) is { Length: > 0 } acc ? $" → {AccountName(acc)}에서 바로 출금" : " (출금 계좌 미지정)"),
             _ => MethodLabel(e.Method, e.CardId, e.AccountId) + (e.Installment > 1 ? $" ({e.Installment}개월)" : "")
                  + (e.Method == PayMethods.Credit && ImmediatePaymentOf(e.Id) != null ? " · 즉시결제" : "")

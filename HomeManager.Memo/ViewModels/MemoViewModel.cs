@@ -17,9 +17,23 @@ namespace HomeManager.Memo.ViewModels
         };
         public string[] ColorNames => Palette.Select(p => p.Name).ToArray();
         public string[] AuthorFilters { get; } = { "전체", "남편", "아내", "공동" };
-        public string[] SortList { get; } = { "최근 수정순", "만든 순", "제목순" };
-        [ObservableProperty] private string _sort = "최근 수정순";
-        partial void OnSortChanged(string value) => Refresh();
+        public const string ManualSort = "내 순서";
+        public string[] SortList { get; } = { ManualSort, "최근 수정순", "만든 순", "제목순" };
+        [ObservableProperty] private string _sort = ManualSort;
+        partial void OnSortChanged(string value) { OnPropertyChanged(nameof(IsManualSort)); Refresh(); }
+        /// <summary>"내 순서"일 때만 끌어서 순서 바꾸기</summary>
+        public bool IsManualSort => Sort == ManualSort;
+
+        /// <summary>끌어서 놓기: 저장된 목록에서 자리를 옮김 (고정 메모는 늘 위에 보임)</summary>
+        [RelayCommand]
+        private void Reorder(DragReorderArgs? a)
+        {
+            if (!IsManualSort || a?.Item is not MemoCard item || a.Target is not MemoCard target) return;
+            FlushPending();
+            if (!ListOrder.Move(_store.Data.Items, item.Item, target.Item)) return;
+            _store.Save(ListOrder.Label("메모"));
+            Refresh();
+        }
 
         private readonly LifeStore<MemoData> _store = new("memos.json");
         private readonly AppLogger _logger;
@@ -86,6 +100,7 @@ namespace HomeManager.Memo.ViewModels
             var ordered = q.OrderByDescending(m => m.Pinned);
             Cards = (Sort switch
             {
+                ManualSort => ordered,   // 고정 먼저, 그 안은 저장된 순서
                 "만든 순" => ordered.ThenByDescending(m => m.CreatedAt),
                 "제목순"  => ordered.ThenBy(m => string.IsNullOrWhiteSpace(m.Title) ? "\uFFFF" : m.Title, StringComparer.CurrentCulture),
                 _         => ordered.ThenByDescending(m => m.UpdatedAt),
@@ -208,7 +223,7 @@ namespace HomeManager.Memo.ViewModels
                 Author = AuthorFilter == "전체" ? "남편" : AuthorFilter,
                 Color = "노랑"
             };
-            _store.Data.Items.Add(m);
+            _store.Data.Items.Insert(0, m);   // 새 메모는 맨 위 (폰·맥과 같음)
             _store.Save("메모 추가");
             Search = "";
             Refresh();
@@ -291,7 +306,7 @@ namespace HomeManager.Memo.ViewModels
                 Id = Guid.NewGuid().ToString("N"), Title = (src.Title == "" ? "" : src.Title + " (복사본)"), Content = src.Content,
                 Author = src.Author, Color = src.Color
             };
-            _store.Data.Items.Add(m);
+            _store.Data.Items.Insert(Math.Max(0, _store.Data.Items.IndexOf(src)) + 1, m);   // 복제본은 원본 바로 아래 (폰·맥과 같음)
             _store.Save($"메모 복제: {Display(src)}");
             Search = "";
             Refresh();

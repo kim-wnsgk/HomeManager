@@ -411,4 +411,27 @@
         <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
 
+    <!-- ── 끌어서 순서 바꾸기 손잡이 (⋮⋮) ── -->
+    <Style x:Key="DragHandle" TargetType="TextBlock">
+        <Setter Property="Text"       Value="⋮⋮"/>
+        <Setter Property="Foreground" Value="#B0B8C4"/>
+        <Setter Property="FontSize"   Value="14"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+        <Setter Property="Padding"    Value="4,2"/>
+        <Setter Property="Margin"     Value="0,0,4,0"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="h:DragReorder.IsHandle" Value="True"/>
+    </Style>
+
+    <!-- ── 내역 메모 둘째 줄 (📝 메모) ── -->
+    <Style x:Key="EntryMemo" TargetType="TextBlock">
+        <Setter Property="FontSize"     Value="12"/>
+        <Setter Property="Foreground"   Value="#6B7280"/>
+        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        <Setter Property="Margin"       Value="0,1,0,0"/>
+        <Setter Property="Text"         Value="{Binding Memo, StringFormat='📝 {0}'}"/>
+        <Setter Property="ToolTip"      Value="{Binding Memo}"/>
+        <Setter Property="Visibility"   Value="{Binding Memo, Converter={StaticResource Vis}}"/>
+    </Style>
+
 </ResourceDictionary>

@@ -197,13 +197,7 @@ public static class HistoryDesk
 			new("내용", "*", o =>
 			{
 				var e = (LedgerEntry)o;
-				var l = Cell("");
-				var fs = new FormattedString();
-				fs.Spans.Add(new Span { Text = Desc(e) });
-				if (!string.IsNullOrEmpty(e.Memo)) fs.Spans.Add(new Span { Text = "  " + e.Memo, TextColor = DK.Sub, FontSize = 11 });
-				l.FormattedText = fs;
-				if (!string.IsNullOrEmpty(e.Memo)) ToolTipProperties.SetText(l, e.Memo);
-				return l;
+				return DeskListKit.WithMemo(Cell(Desc(e)), e.Memo);   // 메모는 회색 둘째 줄 (다른 목록과 같게)
 			}),
 			new("결제수단 / 계좌", "250", o =>
 			{

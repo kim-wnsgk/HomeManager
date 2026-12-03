@@ -29,6 +29,9 @@ public partial class AssetsVM : PageVM
 		"cards" => CardsPage.Create(), "stocks" => StocksPage.Create(), _ => AccountsPage.Create()
 	});
 	[RelayCommand] private Task EditAccount(AccountLine? a) => a == null ? Task.CompletedTask : Shell.Current.Navigation.PushAsync(AccountEditPage.Create(a.A));
+	/// <summary>길게 눌러 끌어서 순서 바꾸기 (계좌·카드 관리 화면과 같은 순서)</summary>
+	[RelayCommand] private void MoveAccount(ReorderPair p) { if (p.Dragged is AccountLine a && p.Target is AccountLine b) ReorderUI.MoveAndSave(Data.Accounts, a.A, b.A, "계좌"); }
+	[RelayCommand] private void MoveCard(ReorderPair p) { if (p.Dragged is CardLine a && p.Target is CardLine b) ReorderUI.MoveAndSave(Data.Cards, a.Card, b.Card, "카드"); }
 	[RelayCommand] private Task EditCard(CardLine? c) => c == null ? Task.CompletedTask : Shell.Current.Navigation.PushAsync(CardEditPage.Create(c.Card));
 
 	[RelayCommand]
@@ -69,11 +72,11 @@ public partial class AssetsVM : PageVM
 			? $"남편 {Sum(Owners.Husband):N0} · 아내 {Sum(Owners.Wife):N0} · 공동 {Sum(Owners.Joint):N0}"
 			: "";
 		Groups = accounts.GroupBy(a => a.A.Kind).OrderBy(g => Array.IndexOf(AccountKinds.List, g.Key))
-			.Select(g => new AccountGroupLine(g.Key, g.OrderBy(a => a.A.Owner).ThenBy(a => a.A.Bank).ToList())).ToList();
+			.Select(g => new AccountGroupLine(g.Key, g.ToList())).ToList();
 
 		var m = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
 		Cards = Data.Cards.Where(c => !c.IsClosed && LedgerStore.OwnerMatch(c.Owner, Owner))
-			.OrderBy(c => c.Kind).ThenBy(c => c.Owner)
+			.OrderBy(c => c.Kind == PayMethods.Credit ? 0 : 1)
 			.Select(c => new CardLine(c, Store.CardUsage(c.Id, m, m.AddMonths(1).AddDays(-1)))).ToList();
 		OnPropertyChanged(nameof(HasCards));
 

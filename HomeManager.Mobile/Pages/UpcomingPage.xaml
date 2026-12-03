@@ -2,6 +2,7 @@
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:HomeManager.Mobile.ViewModels"
+             xmlns:pg="clr-namespace:HomeManager.Mobile.Pages"
              x:Class="HomeManager.Mobile.Pages.UpcomingPage"
              Shell.NavBarIsVisible="True"
              Title="고정·예정">
@@ -70,7 +71,7 @@
                     <VerticalStackLayout BindableLayout.ItemsSource="{Binding Recurrings}">
                         <BindableLayout.ItemTemplate>
                             <DataTemplate>
-                                <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="10" Padding="0,7" BackgroundColor="{Binding CheckBg}">
+                                <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="10" Padding="0,7" BackgroundColor="{Binding CheckBg}" pg:ReorderUI.DropCommand="{Binding Source={RelativeSource AncestorType={x:Type vm:UpcomingVM}}, Path=MoveRecurringCommand}">
                                     <Grid.GestureRecognizers>
                                         <!-- 선택 모드면 체크, 아니면 수정 -->
                                         <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:UpcomingVM}}, Path=TapRecurringCommand}" CommandParameter="{Binding .}" />

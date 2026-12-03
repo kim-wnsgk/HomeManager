@@ -27,7 +27,9 @@ namespace HomeManager.Transaction.ViewModels
         public static Option Of(AccountInfo a) =>
             new(a.Id, a.Display, a.Owner, $"{a.Kind} · {LedgerStore.Instance.AccountBalance(a) + LedgerStore.Instance.StockValueOf(a):N0}원");
         public static Option Of(CardInfo c) =>
-            new(c.Id, c.Display, c.Owner, c.Kind == PayMethods.Credit ? $"신용 · {c.PaymentDay}일 결제" : "체크");
+            new(c.Id, c.Display, c.Owner, c.Kind == PayMethods.Credit ? $"신용 · {c.PaymentDay}일 결제"
+                : c.Kind == PayMethods.EasyPay ? (LedgerStore.Instance.CardName(c.LinkedCardId) is { Length: > 0 } via ? $"간편결제 → {via}" : "간편결제 · 바로 출금")
+                : "체크 · 바로 출금");
         public static Option Of(VehicleInfo v) => new(v.Id, v.Name, v.Owner, v.Plate);
     }
 
@@ -314,7 +316,7 @@ namespace HomeManager.Transaction.ViewModels
         public bool IsEdit => _original != null;
         public string Title => IsEdit ? "계좌·자산 수정" : "계좌·자산 추가";
         public string[] KindList => AccountKinds.AssetList;
-        public string[] BankList => Defaults.Banks;
+        public string[] BankList => Kind == AccountKinds.Point ? Defaults.Points : Defaults.Banks;   // 포인트는 네이버포인트 등
 
         [ObservableProperty] private string _owner;
         [ObservableProperty] private string _kind = AccountKinds.Checking;
@@ -339,7 +341,7 @@ namespace HomeManager.Transaction.ViewModels
         partial void OnKindChanged(string value)
         {
             OnPropertyChanged(nameof(HasMaturity)); OnPropertyChanged(nameof(IsSavings));
-            OnPropertyChanged(nameof(ShowRate)); OnPropertyChanged(nameof(BalanceLabel));
+            OnPropertyChanged(nameof(ShowRate)); OnPropertyChanged(nameof(BalanceLabel)); OnPropertyChanged(nameof(BankList));
             if (value == AccountKinds.Cash && string.IsNullOrEmpty(Bank)) Bank = "현금";
         }
 
@@ -399,8 +401,12 @@ namespace HomeManager.Transaction.ViewModels
         private readonly CardInfo? _original;
         public bool IsEdit => _original != null;
         public string Title => IsEdit ? "카드 수정" : "카드 추가";
-        public string[] KindList { get; } = { PayMethods.Credit, PayMethods.Check };
-        public string[] IssuerList => Defaults.CardIssuers;
+        public string[] KindList { get; } = PayMethods.CardKinds;
+        public string[] IssuerList => IsEasy ? Defaults.EasyPays : Defaults.CardIssuers;
+        /// <summary>간편결제에 연결할 신용카드 (고르면 그 카드 청구서에 들어감)</summary>
+        public List<Option> CreditCards => new[] { new Option("", "(연결 안 함 — 통장에서 바로 출금)") }.Concat(Data.Cards
+            .Where(x => !x.IsClosed && x.Kind == PayMethods.Credit && x.Id != _original?.Id).Select(x => Option.Of(x))).ToList();
+        [ObservableProperty] private string _linkedCardId = "";
         public int[] DayList { get; } = Enumerable.Range(1, 31).ToArray();
         public List<Option> Accounts => new[] { new Option("", "(선택 안 함)") }.Concat(Data.Accounts
             .Where(a => !a.IsClosed && a.Kind is AccountKinds.Checking or AccountKinds.Etc)
@@ -423,8 +429,14 @@ namespace HomeManager.Transaction.ViewModels
         [ObservableProperty] private bool _isClosed;
 
         public bool IsCredit => Kind == PayMethods.Credit;
-        public string AccountLabel => IsCredit ? "결제 계좌 (카드값 빠지는 통장)" : "연결 계좌 (돈 빠지는 통장)";
-        partial void OnKindChanged(string value) { OnPropertyChanged(nameof(IsCredit)); OnPropertyChanged(nameof(AccountLabel)); }
+        public bool IsEasy => Kind == PayMethods.EasyPay;
+        public bool IsNotEasy => !IsEasy;
+        public string IssuerLabel => IsEasy ? "간편결제 서비스" : "카드사";
+        public string AccountLabel => IsCredit ? "결제 계좌 (카드값 빠지는 통장)" : IsEasy ? "출금 통장 (신용카드에 연결하지 않을 때 여기서 바로 빠짐)" : "연결 계좌 (쓰면 여기서 바로 빠짐)";
+        partial void OnKindChanged(string value)
+        {
+            foreach (var p in new[] { nameof(IsCredit), nameof(IsEasy), nameof(IsNotEasy), nameof(AccountLabel), nameof(IssuerList), nameof(IssuerLabel) }) OnPropertyChanged(p);
+        }
         partial void OnOwnerChanged(string value) => OnPropertyChanged(nameof(Accounts));
 
         public CardEditorViewModel(CardInfo? c, string owner)
@@ -433,14 +445,15 @@ namespace HomeManager.Transaction.ViewModels
             _owner = owner == Owners.All ? Owners.Husband : owner;
             if (c == null) return;
             _owner = c.Owner; _kind = c.Kind; _issuer = c.Issuer; _name = c.Name; _last4 = c.Last4;
-            _linkedAccountId = c.LinkedAccountId; _paymentDay = c.PaymentDay; _cycleStartDay = Math.Max(1, c.CycleStartDay); _targetText = Money.Format(c.MonthlyTarget);
+            _linkedAccountId = c.LinkedAccountId; _linkedCardId = c.LinkedCardId; _paymentDay = c.PaymentDay; _cycleStartDay = Math.Max(1, c.CycleStartDay); _targetText = Money.Format(c.MonthlyTarget);
             _memo = c.Memo; _isClosed = c.IsClosed;
         }
 
         [RelayCommand] private void Save()
         {
-            if (string.IsNullOrWhiteSpace(Issuer) && string.IsNullOrWhiteSpace(Name)) { Error = "카드사 또는 카드 이름을 입력해 주세요."; return; }
+            if (string.IsNullOrWhiteSpace(Issuer) && string.IsNullOrWhiteSpace(Name)) { Error = IsEasy ? "간편결제 이름을 입력해 주세요 (예: 네이버페이)." : "카드사 또는 카드 이름을 입력해 주세요."; return; }
             var c = _original ?? new CardInfo();
+            c.LinkedCardId = IsEasy ? LinkedCardId ?? "" : "";
             c.Owner = Owner; c.Kind = Kind; c.Issuer = Issuer.Trim(); c.Name = Name.Trim(); c.Last4 = Last4.Trim();
             c.LinkedAccountId = LinkedAccountId ?? ""; c.PaymentDay = PaymentDay; c.CycleStartDay = CycleStartDay; c.MonthlyTarget = Money.Parse(TargetText) ?? 0;
             c.Memo = Memo.Trim(); c.IsClosed = IsClosed;

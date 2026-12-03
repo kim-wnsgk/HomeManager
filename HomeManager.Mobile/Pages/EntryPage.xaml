@@ -133,7 +133,10 @@
                             <DataTemplate>
                                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Padding="0,3">
                                     <Label Text="{Binding DateText}" FontSize="11.5" TextColor="{StaticResource Sub}" />
-                                    <Label Grid.Column="1" Text="{Binding Title}" FontSize="12.5" TextColor="{StaticResource Text}" LineBreakMode="TailTruncation" />
+                                    <VerticalStackLayout Grid.Column="1">
+                                        <Label Text="{Binding Title}" FontSize="12.5" TextColor="{StaticResource Text}" LineBreakMode="TailTruncation" />
+                                        <Label Text="{Binding MemoText}" FontSize="11.5" TextColor="{StaticResource Sub}" LineBreakMode="TailTruncation" IsVisible="{Binding HasMemo}" />
+                                    </VerticalStackLayout>
                                     <Label Grid.Column="2" Text="{Binding AmountText}" FontSize="12.5" TextColor="{StaticResource Text}" />
                                 </Grid>
                             </DataTemplate>

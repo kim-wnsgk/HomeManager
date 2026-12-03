@@ -257,9 +257,11 @@ public static class CalendarDesk
 		t1.Spans.Add(new Span { Text = "  " + e.Category, TextColor = DK.Sub, FontSize = 11 });
 		var t2 = new FormattedString();
 		t2.Spans.Add(new Span { Text = e.Date.ToString("MM.dd (ddd)") + "  " + Store.EntryMethodLabel(e), TextColor = DK.Sub, FontSize = 11 });
-		g.Add(DK.Stack(0,
+		var texts = DK.Stack(0,
 			new Label { FormattedText = t1, LineBreakMode = LineBreakMode.TailTruncation, MaxLines = 1 },
-			new Label { FormattedText = t2, LineBreakMode = LineBreakMode.TailTruncation, MaxLines = 1 }), 1);
+			new Label { FormattedText = t2, LineBreakMode = LineBreakMode.TailTruncation, MaxLines = 1 });
+		if (DeskListKit.MemoLine(e.Memo) is { } memo) texts.Add(memo);   // 메모 둘째 줄
+		g.Add(texts, 1);
 		var amt = DK.T(HistoryDesk.AmountText(e), 14, true, HistoryDesk.TypeColor(e.Type));
 		amt.Margin = new Thickness(10, 0, 0, 0);
 		g.Add(amt, 2);

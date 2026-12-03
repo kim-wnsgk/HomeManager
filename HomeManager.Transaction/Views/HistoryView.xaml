@@ -54,7 +54,7 @@
 
         <Border Style="{StaticResource Card}" Padding="0">
             <Grid>
-                <DataGrid Style="{StaticResource LedgerGrid}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}">
+                <DataGrid Style="{StaticResource LedgerGrid}" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" RowHeight="NaN" MinRowHeight="34">
                     <DataGrid.InputBindings>
                         <MouseBinding MouseAction="LeftDoubleClick" Command="{Binding EditCommand}" CommandParameter="{Binding Selected}"/>
                         <KeyBinding Key="Delete" Command="{Binding DeleteCommand}" CommandParameter="{Binding Selected}"/>
@@ -93,10 +93,11 @@
                         <DataGridTemplateColumn Header="내용" Width="*" SortMemberPath="Description">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
-                                    <TextBlock TextTrimming="CharacterEllipsis" ToolTip="{Binding Memo}">
-                                        <Run Text="{Binding Description, Mode=OneWay}"/>
-                                        <Run Text="{Binding Memo, Mode=OneWay}" Foreground="{StaticResource SubTextBrush}" FontSize="11"/>
-                                    </TextBlock>
+                                    <StackPanel Margin="0,3">
+                                        <TextBlock Text="{Binding Description}" TextTrimming="CharacterEllipsis"/>
+                                        <!-- 메모가 있으면 아래에 회색 한 줄 (전체는 툴팁) -->
+                                        <TextBlock Style="{StaticResource EntryMemo}"/>
+                                    </StackPanel>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>

@@ -96,10 +96,13 @@
                                 <DataTemplate>
                                     <Grid Margin="6,3">
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="72"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                        <TextBlock Text="{Binding ShortDate}" FontSize="11" Foreground="{StaticResource SubTextBrush}" VerticalAlignment="Center"/>
-                                        <TextBlock Grid.Column="1" FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextBrush}">
-                                            <Run Text="{Binding Description, Mode=OneWay}"/> <Run Text="{Binding Category, Mode=OneWay}" Foreground="{StaticResource SubTextBrush}" FontSize="11"/>
-                                        </TextBlock>
+                                        <TextBlock Text="{Binding ShortDate}" FontSize="11" Foreground="{StaticResource SubTextBrush}" VerticalAlignment="Top" Margin="0,1,0,0"/>
+                                        <StackPanel Grid.Column="1">
+                                            <TextBlock FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextBrush}">
+                                                <Run Text="{Binding Description, Mode=OneWay}"/> <Run Text="{Binding Category, Mode=OneWay}" Foreground="{StaticResource SubTextBrush}" FontSize="11"/>
+                                            </TextBlock>
+                                            <TextBlock Style="{StaticResource EntryMemo}"/>
+                                        </StackPanel>
                                         <TextBlock Grid.Column="2" Text="{Binding Amount, StringFormat={}{0:N0}원}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/>
                                     </Grid>
                                 </DataTemplate>

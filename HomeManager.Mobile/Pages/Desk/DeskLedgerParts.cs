@@ -199,7 +199,9 @@ internal static class DeskLedgerParts
 			}
 		};
 		var line2 = new Label { Text = $"{e.Date:MM.dd (ddd)}  {store.EntryMethodLabel(e)}", FontSize = 11, TextColor = DK.Sub, LineBreakMode = LineBreakMode.TailTruncation };
-		g.Add(new VerticalStackLayout { Children = { line1, line2 } }, 1);
+		var texts = new VerticalStackLayout { Children = { line1, line2 } };
+		if (DeskListKit.MemoLine(e.Memo) is { } memo) texts.Add(memo);   // 메모 둘째 줄
+		g.Add(texts, 1);
 		var amount = e.Type switch
 		{
 			EntryTypes.Income => $"+{e.Amount:N0}원",

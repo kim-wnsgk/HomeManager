@@ -56,6 +56,9 @@ public class EntryItem
 	public string MethodText { get; }
 	public string Sub => string.Join(" · ", new[] { Entry.Category, MethodText, Entry.Installment > 1 ? $"{Entry.Installment}개월" : "", string.IsNullOrEmpty(Entry.RecurringId) ? "" : "고정" }
 		.Where(s => !string.IsNullOrWhiteSpace(s)).Distinct());
+	/// <summary>메모 한 줄 ("📝 메모") — 메모가 있을 때만 목록에 보임</summary>
+	public bool HasMemo => !string.IsNullOrWhiteSpace(Entry.Memo);
+	public string MemoText => HasMemo ? "📝 " + Entry.Memo.Trim().ReplaceLineEndings(" ") : "";
 	public string DateText => Entry.Date.ToString("M.d (ddd)");
 	public string OwnerText => Entry.Owner;
 	public Color OwnerColor => AppState.OwnerColor(Entry.Owner);
@@ -112,6 +115,10 @@ public record Opt(string Id, string Text, string Owner = "", string Sub = "", st
 	public static Opt Of(AccountInfo a) =>
 		new(a.Id, a.Display, a.Owner, $"{AppState.Store.AccountBalance(a) + AppState.Store.StockValueOf(a):N0}원", a.Kind);
 	public static Opt Of(CardInfo c) =>
-		new(c.Id, c.Display, c.Owner, c.Kind == PayMethods.Credit ? $"신용 {c.PaymentDay}일" : "체크", c.Kind == PayMethods.Credit ? "신용카드" : "체크카드");
+		new(c.Id, c.Display, c.Owner,
+			c.Kind == PayMethods.Credit ? $"신용 {c.PaymentDay}일" : c.Kind == PayMethods.EasyPay ? EasySub(c) : "체크 · 바로 출금",
+			c.Kind == PayMethods.Credit ? "신용카드" : c.Kind == PayMethods.EasyPay ? "간편결제" : "체크카드");
+	private static string EasySub(CardInfo c) =>
+		AppState.Store.CardName(c.LinkedCardId) is { Length: > 0 } card ? $"→ {card}" : AppState.Store.AccountName(c.LinkedAccountId) is { Length: > 0 } acc ? $"→ {acc}" : "간편결제";
 	public static readonly Opt None = new("", "(선택 안 함)");
 }

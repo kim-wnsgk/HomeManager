@@ -1,3 +1,4 @@
+using HomeManager.Core.Helpers;
 using System.Globalization;
 using HomeManager.Core.Services;
 using HomeManager.Mobile.Services;
@@ -153,7 +154,7 @@ public static class ShoppingDesk
 
 		private static List<(string Category, List<ShopItem> Items)> MakeGroups(IEnumerable<ShopItem> items) => items.GroupBy(i => i.Category)
 			.OrderBy(g => Array.IndexOf(Categories, g.Key) is var x && x < 0 ? 99 : x)
-			.Select(g => (g.Key, g.OrderByDescending(i => i.Urgent).ThenBy(i => i.AddedDate).ToList()))
+			.Select(g => (g.Key, g.ToList()))   // 분류 안에서는 저장된 순서 (끌어서 바꿈)
 			.ToList();
 
 		private static string NameOf(ShopItem i) => i.Name + (string.IsNullOrWhiteSpace(i.Qty) ? "" : $"  ×{i.Qty}");
@@ -251,13 +252,26 @@ public static class ShoppingDesk
 			del.Margin = new Thickness(6, 0, 0, 0);
 			ToolTipProperties.SetText(del, "지우기");
 
-			var g = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto) } };
-			g.Add(_bulk.Box(it)); g.Add(CheckCircle(it, "샀어요"), 1); g.Add(edit, 2); g.Add(price, 3); g.Add(del, 4);
-			return new Border
+			var g = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto) } };
+			g.Add(Reorder.Handle()); g.Add(_bulk.Box(it), 1); g.Add(CheckCircle(it, "샀어요"), 2); g.Add(edit, 3); g.Add(price, 4); g.Add(del, 5);
+			var row = new Border
 			{
 				BackgroundColor = Color.FromArgb("#F8F9FB"), StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = 10 },
 				Padding = new Thickness(10, 8), Margin = new Thickness(0, 0, 0, 4), Content = g,
 			};
+			Reorder.Enable(row, it, (a, b) => MoveItem((ShopItem)a, (ShopItem)b));   // 끌어서 순서 바꾸기
+			return row;
+		}
+
+		/// <summary>끌어다 놓기: 저장된 목록에서 자리 옮기기. 다른 분류 위에 놓으면 그 분류로 바뀜</summary>
+		private void MoveItem(ShopItem item, ShopItem target)
+		{
+			var moved = ListOrder.Move(_store.Data.Items, item, target);
+			var recat = item.Category != target.Category;
+			if (recat) item.Category = target.Category;
+			if (!moved && !recat) return;
+			Save(recat ? $"쇼핑 분류 바꾸기: {item.Name} → {target.Category}" : ListOrder.Label("쇼핑"));
+			Redraw();
 		}
 
 		private View DoneRow(ShopItem it)

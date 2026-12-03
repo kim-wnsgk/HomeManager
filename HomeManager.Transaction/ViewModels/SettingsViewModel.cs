@@ -323,6 +323,25 @@ namespace HomeManager.Transaction.ViewModels
             Store.Save($"카드 삭제: {list.Count}개");
         }
 
+        // ── 끌어서 순서 바꾸기 ──
+        [RelayCommand] private void ReorderAccount(HomeManager.Core.Helpers.DragReorderArgs? a) =>
+            Reorder(Data.Accounts, (a?.Item as AccountRow)?.Account, (a?.Target as AccountRow)?.Account, "계좌");
+        [RelayCommand] private void ReorderCard(HomeManager.Core.Helpers.DragReorderArgs? a) =>
+            Reorder(Data.Cards, (a?.Item as CardRow)?.Card, (a?.Target as CardRow)?.Card, "카드");
+        [RelayCommand] private void ReorderExpense(HomeManager.Core.Helpers.DragReorderArgs? a) =>
+            Reorder(Data.ExpenseCategories, (a?.Item as CategoryCheckRow)?.Name, (a?.Target as CategoryCheckRow)?.Name, "분류");
+        [RelayCommand] private void ReorderIncome(HomeManager.Core.Helpers.DragReorderArgs? a) =>
+            Reorder(Data.IncomeCategories, (a?.Item as CategoryCheckRow)?.Name, (a?.Target as CategoryCheckRow)?.Name, "분류");
+        /// <summary>예산 줄 순서: 편집 중인 줄만 옮김 — [예산 저장]을 눌러야 반영 (지금까지와 같음)</summary>
+        [RelayCommand] private void ReorderBudget(HomeManager.Core.Helpers.DragReorderArgs? a)
+        {
+            if (a?.Item is not BudgetEditRow item || a.Target is not BudgetEditRow target) return;
+            int from = Budgets.IndexOf(item), to = Budgets.IndexOf(target);
+            if (from < 0 || to < 0 || from == to) return;
+            Budgets.Move(from, to);
+            BudgetMessage = "순서를 바꿨어요. [예산 저장]을 눌러야 반영돼요.";
+        }
+
         // ── 분류 ──
         [RelayCommand] private void AddExpenseCategory()
         {
@@ -351,8 +370,8 @@ namespace HomeManager.Transaction.ViewModels
             foreach (var r in rows) r.IsChecked = false;
             if (n > 0) Store.Save($"분류 삭제: {n}개");
         }
-        [RelayCommand] private void MoveExpenseUp(string? n) { if (Move(Data.ExpenseCategories, n)) Store.Save(); }
-        [RelayCommand] private void MoveIncomeUp(string? n)  { if (Move(Data.IncomeCategories, n)) Store.Save(); }
+        [RelayCommand] private void MoveExpenseUp(string? n) { if (Move(Data.ExpenseCategories, n)) Store.Save(HomeManager.Core.Helpers.ListOrder.Label("분류")); }
+        [RelayCommand] private void MoveIncomeUp(string? n)  { if (Move(Data.IncomeCategories, n)) Store.Save(HomeManager.Core.Helpers.ListOrder.Label("분류")); }
         private static bool Move(List<string> list, string? n)
         {
             if (n == null) return false;
@@ -456,10 +475,11 @@ namespace HomeManager.Transaction.ViewModels
 
         public override void Refresh()
         {
-            Accounts = Data.Accounts.OrderBy(a => a.IsClosed).ThenBy(a => a.Owner).ThenBy(a => Array.IndexOf(AccountKinds.List, a.Kind))
+            // 순서 = 저장된 목록 순서 (끌어서 바꿈). 묶음만: 종류별(AccountKinds 순) · 해지는 맨 뒤
+            Accounts = Data.Accounts.OrderBy(a => a.IsClosed).ThenBy(a => KindOrder(a.Kind))
                                     .Select(a => new AccountCheckRow(a, Store)).ToList();
             var m = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
-            Cards = Data.Cards.OrderBy(c => c.IsClosed).ThenBy(c => c.Owner).ThenBy(c => c.Kind)
+            Cards = Data.Cards.OrderBy(c => c.IsClosed).ThenBy(c => c.Kind != PayMethods.Credit)
                               .Select(c => new CardCheckRow(c, Store, Store.CardUsage(c.Id, m, m.AddMonths(1).AddDays(-1)), 0)).ToList();
             ExpenseCategories.Clear(); foreach (var c in Data.ExpenseCategories) ExpenseCategories.Add(new CategoryCheckRow(c));
             IncomeCategories.Clear();  foreach (var c in Data.IncomeCategories)  IncomeCategories.Add(new CategoryCheckRow(c));
@@ -475,6 +495,8 @@ namespace HomeManager.Transaction.ViewModels
             OnPropertyChanged(nameof(DataFolder));
             OnPropertyChanged(nameof(FileInfoText));
         }
+
+        private static int KindOrder(string kind) { var i = Array.IndexOf(AccountKinds.List, kind); return i < 0 ? int.MaxValue : i; }
 
         private bool BudgetsDirty() =>
             Budgets.Count != Data.Budgets.Count ||

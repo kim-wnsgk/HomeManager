@@ -34,12 +34,13 @@ namespace HomeManager.Transaction.ViewModels
 
         [RelayCommand] private void Select(CardRow? r) { if (r != null) Selected = r; }
         [RelayCommand] private void AddCard() => Dialogs.EditCard(null, Root.DefaultOwner);
+        [RelayCommand] private void ReorderCard(HomeManager.Core.Helpers.DragReorderArgs? a) =>
+            Reorder(Data.Cards, (a?.Item as CardRow)?.Card, (a?.Target as CardRow)?.Card, "카드");
 
         public override void Refresh()
         {
             var m = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
             var rows = Data.Cards.Where(c => !c.IsClosed && LedgerStore.OwnerMatch(c.Owner, Owner))
-                .OrderBy(c => c.Owner).ThenBy(c => c.Issuer)
                 .Select(c => new CardRow(c, Store, Store.CardUsage(c.Id, m, m.AddMonths(1).AddDays(-1)),
                                          Store.CardUsage(c.Id, m.AddMonths(-1), m.AddDays(-1)))).ToList();
             foreach (var r in rows) r.IsSelected = r.Card.Id == _selectedId;

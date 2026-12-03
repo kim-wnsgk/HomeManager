@@ -95,9 +95,8 @@ namespace HomeManager.Transaction.Services
             e.AccountId = i.AccountId;
             if (ShowCard(i))
             {
-                // 체크카드는 연결 계좌에서 바로 빠져나감, 신용카드는 결제일에 카드대금으로 처리
-                var card = store.FindCard(i.CardId);
-                e.AccountId = i.Method == PayMethods.Check ? card?.LinkedAccountId ?? "" : "";
+                // 체크카드·간편결제는 계좌를 적어 두지 않고 카드 설정을 따름 (LedgerStore.EffectiveAccountId), 신용카드는 결제일에 카드대금
+                e.AccountId = "";
             }
             e.ToAccountId = i.Type == EntryTypes.Transfer ? i.ToAccountId : "";
             e.ToCardId = isCardPayment ? i.ToCardId : "";

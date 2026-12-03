@@ -68,6 +68,12 @@ namespace HomeManager.Transaction.ViewModels
         [RelayCommand] private void EditAccount(AccountRow? r) { if (r != null) Dialogs.EditAccount(r.Account, r.Account.Owner); }
         [RelayCommand] private void AddCard() => Dialogs.EditCard(null, Root.DefaultOwner);
         [RelayCommand] private void EditCard(CardRow? r) { if (r != null) Dialogs.EditCard(r.Card, r.Card.Owner); }
+        // 끌어서 순서 바꾸기 (계좌·대출·카드)
+        [RelayCommand] private void ReorderAccount(HomeManager.Core.Helpers.DragReorderArgs? a) =>
+            Reorder(Data.Accounts, AccountOf(a?.Item), AccountOf(a?.Target), "계좌");
+        [RelayCommand] private void ReorderCard(HomeManager.Core.Helpers.DragReorderArgs? a) =>
+            Reorder(Data.Cards, (a?.Item as CardRow)?.Card, (a?.Target as CardRow)?.Card, "카드");
+        private static AccountInfo? AccountOf(object? o) => o switch { AccountRow r => r.Account, LoanRow l => l.Account, _ => null };
         [RelayCommand] private void ShowStatement(CardRow? r) { if (r != null) Dialogs.ShowCardStatement(r.Card); }
         [RelayCommand] private void AddStock() => Dialogs.EditStock(null, Root.DefaultOwner);
         [RelayCommand] private void EditStock(StockRow? r) { if (r != null) Dialogs.EditStock(r.Holding, r.Holding.Owner); }
@@ -92,15 +98,15 @@ namespace HomeManager.Transaction.ViewModels
                                         .Select(a => new AccountRow(a, Store)).ToList();
             static bool Counted(AccountRow r) => !r.Account.IsClosed && !r.Account.ExcludeFromTotal;
             List<AccountRow> Of(params string[] kinds) => accounts.Where(a => kinds.Contains(a.Account.Kind))
-                .OrderBy(a => a.Account.IsClosed).ThenBy(a => a.Account.Owner).ThenByDescending(a => a.Balance).ToList();
+                .OrderBy(a => a.Account.IsClosed).ToList();   // 순서 = 저장된 목록 순서 (끌어서 바꿈), 해지는 뒤로
 
             CashRows    = Of(AccountKinds.Checking, AccountKinds.Cash, AccountKinds.Etc);
             SavingRows  = accounts.Where(a => AccountKinds.HasMaturity(a.Account.Kind))
-                                  .OrderBy(a => a.Account.IsClosed).ThenBy(a => a.Account.MaturityDate ?? DateTime.MaxValue).ToList();
+                                  .OrderBy(a => a.Account.IsClosed).ToList();
             InvestRows  = Of(AccountKinds.Invest);
             PensionRows = Of(AccountKinds.Pension);
             LoanRows    = Data.Accounts.Where(a => LedgerStore.IsLoan(a) && (ShowClosed || !a.IsClosed) && LedgerStore.OwnerMatch(a.Owner, Owner))
-                                       .Select(a => new LoanRow(a, Store)).OrderBy(r => r.Account.IsClosed).ThenByDescending(r => r.Remaining).ToList();
+                                       .Select(a => new LoanRow(a, Store)).OrderBy(r => r.Account.IsClosed).ToList();
 
             // 주식 (변동자산)
             var fx = Data.UsdKrw;
@@ -146,7 +152,7 @@ namespace HomeManager.Transaction.ViewModels
             var today = DateTime.Today;
             var mStart = new DateTime(today.Year, today.Month, 1);
             Cards = Data.Cards.Where(c => (ShowClosed || !c.IsClosed) && LedgerStore.OwnerMatch(c.Owner, Owner))
-                              .OrderBy(c => c.Kind).ThenBy(c => c.Owner)
+                              .OrderBy(c => c.Kind != PayMethods.Credit)   // 신용 → 체크, 그 안은 저장된 순서
                               .Select(c => new CardRow(c, Store,
                                     Store.CardUsage(c.Id, mStart, mStart.AddMonths(1).AddDays(-1)),
                                     Store.CardUsage(c.Id, mStart.AddMonths(-1), mStart.AddDays(-1))))

@@ -20,6 +20,7 @@ namespace HomeManager.Core.Services
 
         private readonly string _fileName;
         private DateTime _lastWrite;
+        private string? _savedJson;   // 마지막으로 읽거나 쓴 내용 (저장 전 합치기 기준)
         private string _folder = "";
         public T Data { get; private set; } = new();
         public string? LastError { get; private set; }
@@ -63,6 +64,7 @@ namespace HomeManager.Core.Services
                     _lastWrite = File.GetLastWriteTimeUtc(FilePath);
                 }
                 else Data = new T();
+                _savedJson = JsonSerializer.Serialize(Data, Opts);
                 LastError = null;
             }
             catch (Exception ex)
@@ -80,9 +82,31 @@ namespace HomeManager.Core.Services
             {
                 Directory.CreateDirectory(_folder);
                 string? before = null;
+                var json = JsonSerializer.Serialize(Data, Opts);
                 if (File.Exists(FilePath))
                 {
                     before = File.ReadAllText(FilePath);
+                    // 저장 직전에 파일이 다른 곳(동기화·다른 기기)에서 바뀌었으면, 내가 바꾼 것만 그 위에 합침
+                    // (안 그러면 받아 온 변경을 되돌리고, 변경 기록에 남의 수정이 내 수정처럼 중복으로 남음)
+                    if (_savedJson != null && File.GetLastWriteTimeUtc(FilePath) != _lastWrite)
+                    {
+                        try
+                        {
+                            var diskData = JsonSerializer.Deserialize<T>(before, Opts);
+                            var diskJson = diskData == null ? null : JsonSerializer.Serialize(diskData, Opts);
+                            if (diskJson != null && diskJson != _savedJson)
+                            {
+                                var merged = HomeManager.Core.Sync.JsonMerge.Merge(
+                                    System.Text.Json.Nodes.JsonNode.Parse(_savedJson), System.Text.Json.Nodes.JsonNode.Parse(json),
+                                    System.Text.Json.Nodes.JsonNode.Parse(diskJson), new HomeManager.Core.Sync.JsonMerge.Report());
+                                // 객체는 그대로 두고 값만 바꿈 (화면이 붙든 항목의 수정이 사라지지 않게)
+                                if (JsonSerializer.Deserialize<T>(merged!.ToJsonString(), Opts) is { } m) HomeManager.Core.Helpers.ObjectSync.CopyInto(Data!, m);
+                                json = JsonSerializer.Serialize(Data, Opts);
+                                AppLog.Info($"저장 전에 다른 곳에서 바뀐 내용을 먼저 합침 ({label})");
+                            }
+                        }
+                        catch (Exception ex) { AppLog.Warn($"저장 전 합치기 실패: {ex.Message}"); }
+                    }
                     File.Copy(FilePath, FilePath + ".bak", true);
                     var bdir = Path.Combine(_folder, "backup");
                     Directory.CreateDirectory(bdir);
@@ -90,10 +114,10 @@ namespace HomeManager.Core.Services
                     if (!File.Exists(daily)) File.Copy(FilePath, daily);
                 }
                 var tmp = FilePath + ".tmp";
-                var json = JsonSerializer.Serialize(Data, Opts);
                 File.WriteAllText(tmp, json);
                 File.Move(tmp, FilePath, true);
                 _lastWrite = File.GetLastWriteTimeUtc(FilePath);
+                _savedJson = json;
                 LastError = null;
                 AppLog.Info($"저장: {label}");
                 // 변경 기록 (누가·언제·무엇을) — changes.json, 동기화로 다른 기기와 공유

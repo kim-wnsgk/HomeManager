@@ -7,6 +7,7 @@
         <StackPanel Orientation="Horizontal">
             <RadioButton Style="{StaticResource SegRadio}" Content="신용카드" Padding="18,7" IsChecked="{Binding Kind, Converter={StaticResource Eq}, ConverterParameter=신용카드}"/>
             <RadioButton Style="{StaticResource SegRadio}" Content="체크카드" Padding="18,7" IsChecked="{Binding Kind, Converter={StaticResource Eq}, ConverterParameter=체크카드}"/>
+            <RadioButton Style="{StaticResource SegRadio}" Content="간편결제" Padding="18,7" IsChecked="{Binding Kind, Converter={StaticResource Eq}, ConverterParameter=간편결제}"/>
         </StackPanel>
 
         <TextBlock Text="누구 카드?" Style="{StaticResource FieldLabel}"/>
@@ -19,7 +20,7 @@
         <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
             <StackPanel>
-                <TextBlock Text="카드사" Style="{StaticResource FieldLabel}"/>
+                <TextBlock Text="{Binding IssuerLabel}" Style="{StaticResource FieldLabel}"/>
                 <ComboBox IsEditable="True" ItemsSource="{Binding IssuerList}" Text="{Binding Issuer, UpdateSourceTrigger=PropertyChanged}"/>
             </StackPanel>
             <StackPanel Grid.Column="2">
@@ -30,7 +31,7 @@
 
         <Grid>
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-            <StackPanel>
+            <StackPanel Visibility="{Binding IsNotEasy, Converter={StaticResource BoolVis}}">
                 <TextBlock Text="카드번호 끝 4자리 (선택)" Style="{StaticResource FieldLabel}"/>
                 <TextBox Style="{StaticResource InputBox}" Text="{Binding Last4, UpdateSourceTrigger=PropertyChanged}" MaxLength="4"/>
             </StackPanel>
@@ -51,6 +52,11 @@
                            Text="보통 결제일이 12~14일이면 1일(전월 1일~말일). 결제일이 1일이면 보통 13일(전전월 13일~전월 12일)."/>
             </StackPanel>
         </Border>
+
+        <StackPanel Visibility="{Binding IsEasy, Converter={StaticResource BoolVis}}">
+            <TextBlock Text="연결한 신용카드 (고르면 그 카드 청구서에 들어가요)" Style="{StaticResource FieldLabel}"/>
+            <ComboBox ItemsSource="{Binding CreditCards}" ItemTemplate="{StaticResource OptionTemplate}" SelectedValuePath="Id" SelectedValue="{Binding LinkedCardId}"/>
+        </StackPanel>
 
         <TextBlock Text="{Binding AccountLabel}" Style="{StaticResource FieldLabel}"/>
         <ComboBox ItemsSource="{Binding Accounts}" ItemTemplate="{StaticResource OptionTemplate}" SelectedValuePath="Id" SelectedValue="{Binding LinkedAccountId}"/>

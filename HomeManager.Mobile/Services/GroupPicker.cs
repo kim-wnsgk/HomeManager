@@ -68,7 +68,7 @@ public class GroupPicker : ContentView
 	{
 		var i = Array.IndexOf(AccountKinds.List, g);
 		if (i >= 0) return i;
-		return g switch { "신용카드" => 100, "체크카드" => 101, "" => -1, _ => 200 };
+		return g switch { "신용카드" => 100, "체크카드" => 101, "간편결제" => 102, "" => -1, _ => 200 };
 	}
 }
 
