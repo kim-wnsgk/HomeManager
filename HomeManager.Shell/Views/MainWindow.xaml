@@ -4,6 +4,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:vm="clr-namespace:HomeManager.Shell.ViewModels"
+        xmlns:local="clr-namespace:HomeManager.Shell.Views"
         xmlns:tv="clr-namespace:HomeManager.Transaction.ViewModels;assembly=HomeManager.Transaction"
         xmlns:mv="clr-namespace:HomeManager.Memo.ViewModels;assembly=HomeManager.Memo"
         xmlns:dv="clr-namespace:HomeManager.Diary.ViewModels;assembly=HomeManager.Diary"
@@ -35,6 +36,9 @@
         </DataTemplate>
         <DataTemplate DataType="{x:Type scv:ScheduleViewModel}">
             <scviews:ScheduleView/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:ChangeLogViewModel}">
+            <local:ChangeLogView/>
         </DataTemplate>
     </Window.Resources>
 
@@ -175,8 +179,19 @@
                     <Button Tag="&#xE7BF;" Content="쇼핑 리스트" Command="{Binding NavigateShoppingCommand}" Style="{Binding ShoppingNavStyle}"/>
                     <Button Tag="&#xE787;" Content="일정"        Command="{Binding NavigateScheduleCommand}" Style="{Binding ScheduleNavStyle}"/>
 
-                    <!-- 앱 전체 설정 (가계부 설정 탭에서 뺀 동기화·이 PC 사용자·업데이트·데이터·로그) -->
+                    <!-- 앱 전체: 변경 기록 + 설정(가계부 설정 탭에서 뺀 동기화·이 PC 사용자·업데이트·데이터·로그) — 맥과 같은 순서 -->
                     <TextBlock Text="앱" Foreground="#6E7F99" FontSize="11" FontWeight="SemiBold" Margin="22,18,0,6"/>
+                    <Grid>
+                        <Button Tag="&#xE81C;" Content="변경 기록" Command="{Binding NavigateChangeLogCommand}" Style="{Binding ChangeLogNavStyle}"
+                                ToolTip="누가 언제 무엇을 추가·수정·삭제했는지 (PC·폰·맥 모두)"/>
+                        <!-- 다른 기기에서 받아 아직 안 본 기록 수 -->
+                        <Border HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,22,0" MinWidth="20" Height="20" CornerRadius="10"
+                                Background="#E5484D" Padding="6,0" IsHitTestVisible="False"
+                                Visibility="{Binding UnseenChanges, Converter={StaticResource Vis}}">
+                            <TextBlock Text="{Binding UnseenChanges}" Foreground="White" FontSize="11" FontWeight="Bold"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </Grid>
                     <Button Tag="&#xE713;" Content="설정"        Command="{Binding NavigateAppSettingsCommand}" Style="{Binding AppSettingsNavStyle}"/>
                 </StackPanel>
             </DockPanel>

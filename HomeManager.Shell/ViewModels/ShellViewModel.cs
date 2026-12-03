@@ -41,6 +41,17 @@ namespace HomeManager.Shell.ViewModels
         public Style ShoppingNavStyle    => NavStyle("Shopping");
         public Style ScheduleNavStyle    => NavStyle("Schedule");
         public Style AppSettingsNavStyle => NavStyle("AppSettings");
+        public Style ChangeLogNavStyle   => NavStyle("ChangeLog");
+
+        // ── 변경 기록 ──
+        private ChangeLogViewModel? _changeLog;
+        /// <summary>다른 기기에서 받아 아직 안 본 변경 기록 수 (왼쪽 메뉴 빨간 숫자)</summary>
+        [ObservableProperty] private int _unseenChanges;
+
+        private void UpdateUnseen()
+        {
+            try { UnseenChanges = HomeManager.Core.Sync.ChangeLog.UnseenIds().Count; } catch { }
+        }
 
         private Style NavStyle(string menu) =>
             Application.Current.Resources[ActiveMenu == menu ? "NavButtonActive" : "NavButton"] as Style
@@ -123,8 +134,14 @@ namespace HomeManager.Shell.ViewModels
                 UpdateSyncText();
                 if (!r.Ok) AlarmMgr.Set(AlarmLevel.Warning, $"동기화: {r.Message}");
                 else StatusText = $"동기화 · {r.Message}";
+                // 두 기기가 같은 칸을 따로 고친 게 있으면 꼭 알림 (빠진 값은 변경 기록에 남아 있음)
+                if (r.Ok && r.Conflicts > 0)
+                    AlarmMgr.Set(AlarmLevel.Warning, $"두 기기에서 같은 칸을 고친 {r.Conflicts}건 — 빠진 값은 왼쪽 메뉴 '변경 기록'에서 확인하세요");
+                UpdateUnseen();
             };
             UpdateSyncText();
+            HomeManager.Core.Sync.ChangeLog.Changed += () => Application.Current?.Dispatcher.BeginInvoke(UpdateUnseen);
+            UpdateUnseen();
             var syncClock = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
             syncClock.Tick += (_, _) => { if (!SyncBusy) UpdateSyncText(); };
             syncClock.Start();
@@ -151,6 +168,7 @@ namespace HomeManager.Shell.ViewModels
         [RelayCommand] private void NavigateShopping()    => Navigate("Shopping",    AppState.Shopping);
         [RelayCommand] private void NavigateSchedule()    => Navigate("Schedule",    AppState.Schedule);
         [RelayCommand] private void NavigateAppSettings() => Navigate("AppSettings", AppState.Transaction);
+        [RelayCommand] private void NavigateChangeLog()   => Navigate("ChangeLog",   AppState.Idle);
 
         [RelayCommand]
         private void ClearAllAlarms() { AlarmMgr.ClearAll(); RefreshAlarm(); }
@@ -170,18 +188,27 @@ namespace HomeManager.Shell.ViewModels
                 "Diary"       => Shown(_diary ??= new DiaryViewModel(Logger)),
                 "Shopping"    => Shown(_shopping ??= new ShoppingViewModel(Logger)),
                 "Schedule"    => Shown(_schedule ??= new ScheduleViewModel(Logger)),
+                "ChangeLog"   => ShowChangeLog(),
                 _             => CurrentView
             };
 
             // 네비 버튼 스타일 갱신
             OnPropertyChanged(nameof(TransactionNavStyle));
             OnPropertyChanged(nameof(CarNavStyle));
-            StatusText = menu switch { "Car" => "차계부", "Transaction" => "가계부", "AppSettings" => "설정", _ => StatusText };
+            StatusText = menu switch { "Car" => "차계부", "Transaction" => "가계부", "AppSettings" => "설정", "ChangeLog" => "변경 기록", _ => StatusText };
+            OnPropertyChanged(nameof(ChangeLogNavStyle));
             OnPropertyChanged(nameof(MemoNavStyle));
             OnPropertyChanged(nameof(DiaryNavStyle));
             OnPropertyChanged(nameof(ShoppingNavStyle));
             OnPropertyChanged(nameof(ScheduleNavStyle));
             OnPropertyChanged(nameof(AppSettingsNavStyle));
+        }
+
+        private ChangeLogViewModel ShowChangeLog()
+        {
+            _changeLog ??= new ChangeLogViewModel();
+            _changeLog.Refresh();
+            return _changeLog;
         }
 
         private void OnStateChanged(object? sender, StateChangedEventArgs e)
