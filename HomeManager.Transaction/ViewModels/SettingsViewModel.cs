@@ -47,6 +47,19 @@ namespace HomeManager.Transaction.ViewModels
         public bool NeedsClientId => string.IsNullOrWhiteSpace(HomeManager.Core.Sync.GitHubAuth.ClientId);
         private CancellationTokenSource? _loginCts;
 
+        // 이 PC를 쓰는 사람 (새 내역·계좌의 기본 사용자, 변경 기록의 "누가"). 이 PC에만 저장, 동기화 안 함
+        public string Me
+        {
+            get => HomeManager.Core.Services.DeviceSettings.Me;
+            set
+            {
+                if (string.IsNullOrEmpty(value) || value == Me) return;
+                HomeManager.Core.Services.DeviceSettings.Me = value;
+                EntryEditorViewModel.LastOwner = value;
+                OnPropertyChanged();
+            }
+        }
+
         // 프로그램 업데이트
         public string AppVersion => HomeManager.Core.Update.AppUpdater.CurrentText;
         public bool IsPublishedBuild => HomeManager.Core.Update.AppUpdater.IsPublishedBuild;

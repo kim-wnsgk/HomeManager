@@ -342,6 +342,19 @@
                     </Border>
                     <TextBlock Text="{Binding SyncLast}" Style="{StaticResource SubText}" Margin="0,8,0,0"/>
 
+                    <!-- 이 PC를 쓰는 사람 (기본 사용자) -->
+                    <Border Background="#F7F8FA" CornerRadius="10" Padding="16,12" Margin="0,20,0,0">
+                        <StackPanel>
+                            <TextBlock Text="이 PC를 쓰는 사람 (기본 사용자)" FontWeight="Bold" FontSize="13.5"/>
+                            <TextBlock Style="{StaticResource SubText}" TextWrapping="Wrap" Margin="0,4,0,8"
+                                       Text="새 내역·계좌·카드를 추가할 때 기본으로 골라지고, 변경 기록의 '누가'에 남아요. 이 PC에만 저장돼요(폰·맥은 각자 설정)."/>
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton Style="{StaticResource OwnerRadio}" GroupName="SettingsMe" Content="남편" IsChecked="{Binding Me, Converter={StaticResource Eq}, ConverterParameter=남편}"/>
+                                <RadioButton Style="{StaticResource OwnerRadio}" GroupName="SettingsMe" Content="아내" IsChecked="{Binding Me, Converter={StaticResource Eq}, ConverterParameter=아내}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
                     <!-- 프로그램 업데이트 -->
                     <Border Background="{StaticResource PrimaryLightBrush}" CornerRadius="10" Padding="16,12" Margin="0,20,0,0">
                         <StackPanel>

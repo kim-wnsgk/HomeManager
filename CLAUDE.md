@@ -34,4 +34,5 @@
   DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer dotnet build HomeManager.Mobile/HomeManager.Mobile.csproj -p:MacOnly=true -f net9.0-maccatalyst -p:ValidateXcodeVersion=false
   ```
   (`MacOnly=true`가 없으면 안드로이드 워크로드까지 찾다가 실패)
+- PC(WPF)도 맥에서 **컴파일 확인은 가능**: `dotnet build HomeManager.Shell/HomeManager.Shell.csproj -p:EnableWindowsTargeting=true` (실행·화면 확인은 윈도우에서만)
 - 맥 전용 모양 창(UIDeviceFamily 6)은 RefreshView 때문에 바로 꺼짐 → 아이패드 모양(2) 유지.

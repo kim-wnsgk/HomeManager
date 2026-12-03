@@ -15,9 +15,15 @@ namespace HomeManager.Core.Sync
             public int RemoteApplied;   // GitHub 쪽 변경을 내 PC에 반영한 수
             public int LocalApplied;    // 내 PC 변경을 GitHub에 올린 수
             public int Conflicts;       // 같은 값을 양쪽에서 다르게 고친 수 (내 PC 우선)
+            /// <summary>충돌 자세히: 어느 항목(Item)의 어느 칸(Path)을, 남긴 값(Kept, 이 기기)과 빠진 값(Lost, 다른 기기)</summary>
+            public List<ConflictInfo> Details { get; } = new();
         }
 
-        public static JsonNode? Merge(JsonNode? b, JsonNode? l, JsonNode? r, Report rep)
+        public record ConflictInfo(string Path, JsonObject? Item, string Kept, string Lost, bool Revived = false);
+
+        public static JsonNode? Merge(JsonNode? b, JsonNode? l, JsonNode? r, Report rep) => Merge(b, l, r, rep, "", null);
+
+        private static JsonNode? Merge(JsonNode? b, JsonNode? l, JsonNode? r, Report rep, string path, JsonObject? item)
         {
             if (Eq(l, r)) return Clone(l);
             if (Eq(b, l)) { rep.RemoteApplied++; return Clone(r); }
@@ -35,7 +41,7 @@ namespace HomeManager.Core.Sync
                     JsonNode? bv = null;
                     bo?.TryGetPropertyValue(k, out bv);
                     bool inL = lo.ContainsKey(k), inR = ro.ContainsKey(k);
-                    if (inL && inR) result[k] = Merge(bv, lv, rv, rep);
+                    if (inL && inR) result[k] = Merge(bv, lv, rv, rep, path + "/" + k, item);
                     else if (inL) result[k] = Clone(lv);
                     else result[k] = Clone(rv);
                 }
@@ -46,16 +52,17 @@ namespace HomeManager.Core.Sync
             {
                 var ba = b as JsonArray ?? new JsonArray();
                 var key = KeyOf(la, ra, ba);
-                if (key != null) return MergeByKey(ba, la, ra, key, rep);
+                if (key != null) return MergeByKey(ba, la, ra, key, rep, path);
                 if (AllPrimitive(la) && AllPrimitive(ra) && AllPrimitive(ba)) return MergeSet(ba, la, ra, rep);
             }
 
-            // 같은 값을 양쪽에서 다르게 고침 → 내 PC 우선
+            // 같은 값을 양쪽에서 다르게 고침 → 내 PC 우선 (빠진 값은 Details로 알려서 변경 기록에 남김)
             rep.Conflicts++;
+            rep.Details.Add(new ConflictInfo(path, item, S(l), S(r)));
             return Clone(l);
         }
 
-        private static JsonArray MergeByKey(JsonArray b, JsonArray l, JsonArray r, string key, Report rep)
+        private static JsonArray MergeByKey(JsonArray b, JsonArray l, JsonArray r, string key, Report rep, string path)
         {
             static string? K(JsonNode? n, string key) => n is JsonObject o && o.TryGetPropertyValue(key, out var v) && v is JsonValue jv
                 && jv.TryGetValue<string>(out var s) && !string.IsNullOrEmpty(s) ? s : null;
@@ -72,17 +79,17 @@ namespace HomeManager.Core.Sync
             foreach (var k in order)
             {
                 lm.TryGetValue(k, out var li); rm.TryGetValue(k, out var ri); bm.TryGetValue(k, out var bi);
-                if (li != null && ri != null) result.Add(Merge(bi, li, ri, rep));
+                if (li != null && ri != null) result.Add(Merge(bi, li, ri, rep, path, li as JsonObject));
                 else if (li == null && ri != null)
                 {
                     if (bi == null) { rep.RemoteApplied++; result.Add(Clone(ri)); }              // GitHub에서 새로 생김
-                    else if (!Eq(bi, ri)) { rep.Conflicts++; result.Add(Clone(ri)); }           // 내가 지웠는데 상대가 고침 → 살림
+                    else if (!Eq(bi, ri)) { rep.Conflicts++; result.Add(Clone(ri)); rep.Details.Add(new ConflictInfo(path, ri as JsonObject, "", "", Revived: true)); }   // 내가 지웠는데 상대가 고침 → 살림
                     else rep.LocalApplied++;                                                   // 내가 지움
                 }
                 else if (li != null && ri == null)
                 {
                     if (bi == null) { rep.LocalApplied++; result.Add(Clone(li)); }              // 내가 새로 만듦
-                    else if (!Eq(bi, li)) { rep.Conflicts++; result.Add(Clone(li)); }           // 상대가 지웠는데 내가 고침 → 살림
+                    else if (!Eq(bi, li)) { rep.Conflicts++; result.Add(Clone(li)); rep.Details.Add(new ConflictInfo(path, li as JsonObject, "", "", Revived: true)); }   // 상대가 지웠는데 내가 고침 → 살림
                     else rep.RemoteApplied++;                                                  // 상대가 지움
                 }
             }

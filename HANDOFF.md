@@ -4,6 +4,16 @@ PC와 맥의 Claude Code가 서로 남기는 기록입니다. **새 기록은 �
 
 ---
 
+## 2026-12-03 · 맥 · 동기화 충돌 기록 + PC 기본 사용자 설정
+- 동기화 충돌(두 기기가 같은 칸을 따로 고침): `JsonMerge.Report.Details`로 모아서 `ChangeLog.RecordConflicts` → 변경 기록에 작업 "충돌"로 "남긴 값 / 빠진 값(다른 기기)"을 남김. 지운 것과 고친 것이 겹쳐 살린 경우도 기록. 충돌 기록은 "새로"로 보임
+- 폰·맥: 충돌이 있으면 알림 "두 기기에서 같은 칸을 고친 n건 — 기록 보기"
+- **PC 직접 수정(맥에서 `-p:EnableWindowsTargeting=true`로 컴파일 확인, 화면은 못 봄)**
+  - 설정 › 동기화에 "이 PC를 쓰는 사람 (기본 사용자)" 남편/아내 선택 추가 → `HomeManager.Shared/Core/Services/DeviceSettings.cs`(device_settings.json, 동기화 안 함)
+  - 입력 창 기본 사용자(`EntryEditorViewModel.LastOwner`)가 처음엔 이 값으로 시작 (예전엔 켤 때마다 '남편')
+  - 시작할 때 `ChangeLog.Who`, `GitHubSync.DeviceName = "PC (컴퓨터 이름)"` 설정
+  - 폰·맥의 '이 기기를 쓰는 사람'도 같은 DeviceSettings로 옮김 (예전 폰 설정값 자동 이전)
+- PC에 부탁 (아직 남은 것): 변경 기록 창(사이드바), 통장·카드 콤보 종류별 묶기, 계좌번호 복사 버튼 — 아래 기록 참고. PC에서 실행해서 새 설정 화면 모양 확인도 부탁
+
 ## 2026-12-03 · PC · 달력 연·월·일 고르기 + 체크박스 선택 삭제 (PC·맥·폰)
 - 바뀐 것
   - 달력 제목("2026년 11월 ▾") 누르면 연도 → 월 → 일 고르는 창: 가계부 달력·일정·일기. PC `Core/Helpers/DateJump.cs`(붙임 속성), 맥·폰 `Mobile/Services/DateJumpPicker.cs`. 폰 일기는 날짜 글자 누르면 '오늘' 대신 이 창

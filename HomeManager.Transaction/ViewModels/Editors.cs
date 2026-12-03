@@ -36,7 +36,8 @@ namespace HomeManager.Transaction.ViewModels
     // ═════════════════════════════════════════════════════════════════
     public partial class EntryEditorViewModel : EditorBase
     {
-        public static string LastOwner = Owners.Husband;
+        /// <summary>새로 쓸 때 기본 사용자. 처음엔 설정의 '이 PC를 쓰는 사람', 이후엔 마지막으로 고른 사람</summary>
+        public static string LastOwner = HomeManager.Core.Services.DeviceSettings.Me;
         private static string _lastMethod = PayMethods.Credit;
         private static string _lastCardId = "";
 

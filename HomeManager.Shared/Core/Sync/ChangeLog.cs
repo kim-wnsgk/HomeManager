@@ -103,8 +103,13 @@ namespace HomeManager.Core.Sync
             var seen = LoadSeen();
             var me = GitHubSync.DeviceName;
             // 처음 쓰는 기기: 지금까지 것은 모두 본 걸로
-            if (!File.Exists(SeenPath)) { MarkAllSeen(); return new(); }
-            return (items ?? Load()).Where(r => r.Device != me && !seen.Contains(r.Id)).Select(r => r.Id).ToHashSet();
+            if (!File.Exists(SeenPath))
+            {
+                try { File.WriteAllLines(SeenPath, (items ?? Load()).Where(r => r.Action != "충돌").Select(r => r.Id)); } catch { }
+                seen = LoadSeen();
+            }
+            // 다른 기기에서 온 것 + 이 기기에서 난 동기화 충돌(빠진 값이 있으니 꼭 보게)
+            return (items ?? Load()).Where(r => (r.Device != me || r.Action == "충돌") && !seen.Contains(r.Id)).Select(r => r.Id).ToHashSet();
         }
 
         /// <summary>지금까지 기록을 모두 본 것으로</summary>
@@ -112,6 +117,43 @@ namespace HomeManager.Core.Sync
         {
             try { File.WriteAllLines(SeenPath, Load().Select(r => r.Id)); } catch (Exception ex) { AppLog.Warn($"변경 기록 확인 표시 실패: {ex.Message}"); }
             Changed?.Invoke();
+        }
+
+        /// <summary>
+        /// 동기화 때 두 기기가 같은 칸을 따로 고친 것(충돌)을 남김: 어느 항목의 어느 칸을, 이 기기 값으로 남기고 다른 기기 값은 빠졌는지.
+        /// 빠진 값은 이 기록과 backup 폴더(…_동기화전_…json)에서 찾아 다시 넣을 수 있음
+        /// </summary>
+        public static void RecordConflicts(string file, IEnumerable<JsonMerge.ConflictInfo> details)
+        {
+            var recs = new List<ChangeRecord>();
+            foreach (var g in details.GroupBy(d => (d.Item is { } o ? Key(o) : null) ?? d.Path))
+            {
+                var first = g.First();
+                var top = first.Path.Split('/', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
+                var area = AreaOf(file, top);
+                var summary = first.Item is { } it ? Summary(it) : (top == "" ? file : top);
+                string detail;
+                if (first.Revived) detail = "한 기기에서 지웠는데 다른 기기에서 고쳐서, 지우지 않고 살려 뒀어요";
+                else detail = string.Join(" · ", g.Select(d =>
+                {
+                    var field = d.Path.Split('/').Last();
+                    var name = FieldNames.TryGetValue(field, out var n) ? n : field;
+                    return $"{name}: 남긴 값 {Val(d.Kept, field)} / 빠진 값(다른 기기) {Val(d.Lost, field)}";
+                }));
+                recs.Add(New(area, "충돌", summary, detail, "동기화 충돌"));
+            }
+            Add(recs);
+        }
+
+        private static string Val(string json, string field)
+        {
+            try
+            {
+                var n = JsonNode.Parse(json);
+                if (n is JsonValue v && field is "Amount" or "OpeningBalance" or "Price" && decimal.TryParse(v.ToString(), out var d)) return $"{d:N0}원";
+                return n is JsonValue v2 ? $"'{Short(v2.ToString(), 30)}'" : Short(json, 30);
+            }
+            catch { return Short(json, 30); }
         }
 
         /// <summary>동기화 결과도 한 줄 남김 (받은/올린 변경 수)</summary>

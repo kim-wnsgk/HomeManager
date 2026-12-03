@@ -1,4 +1,5 @@
 using HomeManager.Core.Infrastructure.Logging;
+using HomeManager.Core.Services;
 using HomeManager.Core.Sync;
 using HomeManager.Transaction.Models;
 using HomeManager.Transaction.Services;
@@ -13,8 +14,13 @@ public static class AppState
 	/// <summary>이 폰을 쓰는 사람 (새 내역 기본값)</summary>
 	public static string Me
 	{
-		get => Preferences.Default.Get("me", Owners.Husband);
-		set => Preferences.Default.Set("me", value);
+		get
+		{
+			// PC와 같은 곳(DeviceSettings)에 저장. 예전에 폰 설정(Preferences)에 저장한 값이 있으면 한 번 옮김
+			if (DeviceSettings.IsNew) DeviceSettings.Me = Preferences.Default.Get("me", Owners.Husband);
+			return DeviceSettings.Me;
+		}
+		set => DeviceSettings.Me = value;
 	}
 
 	/// <summary>화면에 보여줄 사람 필터</summary>
@@ -72,6 +78,8 @@ public static class AppState
 			RaiseChanged();
 			if (!r.Ok) Toast.Show($"동기화: {r.Message}");
 			// 다른 기기에서 바꾼 걸 받았으면 조용한 자동 동기화여도 알려주고, 변경 기록으로 바로 갈 수 있게
+			// 두 기기가 같은 칸을 따로 고친 게 있으면 꼭 알림 (빠진 값은 변경 기록에)
+			else if (r.Conflicts > 0) Toast.Show($"두 기기에서 같은 칸을 고친 {r.Conflicts}건이 있어요 — 빠진 값은 변경 기록에서 확인", "기록 보기", OpenChangeLog);
 			else if (r.FromRemote > 0) Toast.Show($"동기화 · {r.Message}", "기록 보기", OpenChangeLog);
 			else if (!quiet) Toast.Show($"동기화 · {r.Message}");
 			return r;

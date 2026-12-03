@@ -13,6 +13,9 @@ namespace HomeManager.Shell
         {
             // 날짜/요일/숫자를 항상 한국어 형식으로 (날짜칸은 2026.11.29 (일))
             HomeManager.Core.Helpers.AppCulture.Apply();
+            // 변경 기록·동기화에 남을 "누가·어느 기기" (폰·맥과 같은 형식)
+            HomeManager.Core.Sync.ChangeLog.Who = () => HomeManager.Core.Services.DeviceSettings.Me;
+            HomeManager.Core.Sync.GitHubSync.DeviceName = $"PC ({Environment.MachineName})";
 
             DispatcherUnhandledException += OnUnhandled;
             AppDomain.CurrentDomain.UnhandledException += (_, ev) => AppLog.Error($"치명적 오류: {ev.ExceptionObject}");

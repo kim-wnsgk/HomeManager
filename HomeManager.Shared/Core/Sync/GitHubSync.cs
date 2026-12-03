@@ -270,6 +270,7 @@ namespace HomeManager.Core.Sync
                 var folder = LifeStore<object>.Folder;
                 var device = DeviceName;
                 var dataChanged = 0;   // 변경 기록 파일 말고 실제 데이터가 오간 수
+                var conflicts = new List<(string file, List<JsonMerge.ConflictInfo> details)>();
 
                 foreach (var file in Files)
                 {
@@ -322,6 +323,7 @@ namespace HomeManager.Core.Sync
 
                         result.FromRemote += rep.RemoteApplied; result.FromLocal += rep.LocalApplied; result.Conflicts += rep.Conflicts;
                         if (file != ChangeLog.FileName) dataChanged += rep.RemoteApplied + rep.LocalApplied;
+                        if (file != ChangeLog.FileName && rep.Details.Count > 0) conflicts.Add((file, rep.Details.ToList()));
                         AppLog.Info($"동기화 {file}: 받음 {rep.RemoteApplied} · 올림 {rep.LocalApplied} · 충돌 {rep.Conflicts}");
                         break;
                     }
@@ -335,6 +337,8 @@ namespace HomeManager.Core.Sync
                 // 실제로 주고받은 게 있을 때만 변경 기록에 한 줄 (다음 동기화 때 다른 기기로 전해짐)
                 // (변경 기록 파일만 오간 경우는 빼서, 동기화 기록 한 줄이 또 동기화를 부르지 않게)
                 if (dataChanged > 0) ChangeLog.AddSync(result.Message);
+                // 두 기기가 같은 칸을 따로 고친 것: 어떤 값이 빠졌는지 변경 기록에 남김 (알림에서 "기록 보기"로 확인)
+                foreach (var (file, details) in conflicts) ChangeLog.RecordConflicts(file, details);
                 return result;
             }
             catch (HttpRequestException ex) { AppLog.Error("동기화 실패 (인터넷)", ex); return new SyncResult { Message = $"인터넷 연결을 확인해 주세요. ({ex.Message})" }; }
