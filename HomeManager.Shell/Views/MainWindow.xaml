@@ -43,6 +43,7 @@
     </Window.Resources>
 
     <Grid>
+    <Grid x:Name="MainArea">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="212"/>
             <ColumnDefinition Width="*"/>
@@ -201,5 +202,39 @@
         <Border Grid.Column="1" Padding="26,20,26,18">
             <ContentControl Content="{Binding CurrentView}" Focusable="False"/>
         </Border>
+    </Grid>
+
+    <!-- ══ 끌 때: 동기화하고 닫는 중 (멈춘 것처럼 보이지 않게) ══ -->
+    <Grid x:Name="ClosingOverlay" Visibility="Collapsed" Background="#99101828">
+        <Border Background="White" CornerRadius="16" Padding="34,28" HorizontalAlignment="Center" VerticalAlignment="Center" MinWidth="380">
+            <Border.Effect><DropShadowEffect BlurRadius="30" ShadowDepth="4" Opacity="0.25"/></Border.Effect>
+            <StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE895;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="26" Foreground="{StaticResource PrimaryBrush}"
+                               VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+                        <TextBlock.RenderTransform><RotateTransform x:Name="ClosingSpin"/></TextBlock.RenderTransform>
+                        <TextBlock.Triggers>
+                            <EventTrigger RoutedEvent="Loaded">
+                                <BeginStoryboard>
+                                    <Storyboard RepeatBehavior="Forever">
+                                        <DoubleAnimation Storyboard.TargetName="ClosingSpin" Storyboard.TargetProperty="Angle" From="0" To="360" Duration="0:0:1"/>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </EventTrigger>
+                        </TextBlock.Triggers>
+                    </TextBlock>
+                    <StackPanel Margin="16,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="동기화하고 닫는 중이에요" FontSize="17" FontWeight="Bold" Foreground="{StaticResource TextBrush}"/>
+                        <TextBlock x:Name="ClosingDetail" Text="바뀐 내용을 다른 기기와 맞추고 있어요. 잠시만 기다려 주세요." FontSize="12.5"
+                                   Foreground="{StaticResource SubTextBrush}" Margin="0,4,0,0"/>
+                    </StackPanel>
+                </StackPanel>
+                <ProgressBar IsIndeterminate="True" Height="4" Margin="0,18,0,0" Foreground="{StaticResource PrimaryBrush}" Background="#E8ECF3" BorderThickness="0"/>
+                <!-- 오래 걸리면 (인터넷이 느릴 때) 기다리지 않고 닫기 -->
+                <Button x:Name="ClosingSkip" Style="{StaticResource LinkButton}" Content="기다리지 않고 닫기 (다음에 켤 때 동기화)" Margin="0,14,0,0"
+                        HorizontalAlignment="Right" Visibility="Collapsed" Click="ClosingSkip_Click"/>
+            </StackPanel>
+        </Border>
+    </Grid>
     </Grid>
 </Window>

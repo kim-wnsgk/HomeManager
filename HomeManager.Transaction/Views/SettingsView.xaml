@@ -71,7 +71,28 @@
                         </DataGridTemplateColumn>
                         <DataGridTextColumn Header="종류" Binding="{Binding Account.Kind}" Width="80"/>
                         <DataGridTextColumn Header="은행 · 이름" Binding="{Binding Title}" Width="*"/>
-                        <DataGridTextColumn Header="계좌번호" Binding="{Binding Account.Number}" Width="150"/>
+                        <DataGridTemplateColumn Header="계좌번호" Width="190">
+                            <DataGridTemplateColumn.CellTemplate><DataTemplate>
+                                <DockPanel VerticalAlignment="Center">
+                                    <DockPanel.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="계좌번호 복사" Command="{x:Static h:Clip.CopyAccountNumber}" CommandParameter="{Binding Account.Number}"/>
+                                        </ContextMenu>
+                                    </DockPanel.ContextMenu>
+                                    <Button DockPanel.Dock="Right" Content="복사" Cursor="Hand" Margin="6,0,0,0" Padding="7,2" FontSize="11" FontWeight="SemiBold"
+                                            Foreground="{StaticResource PrimaryBrush}" ToolTip="계좌번호 복사"
+                                            Command="{x:Static h:Clip.CopyAccountNumber}" CommandParameter="{Binding Account.Number}"
+                                            Visibility="{Binding Account.Number, Converter={StaticResource Vis}}">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border Background="#EEF2FD" CornerRadius="6" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                    </Button>
+                                    <TextBlock Text="{Binding Account.Number}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
+                            </DataTemplate></DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
                         <DataGridTextColumn Header="이율" Binding="{Binding RateText}" Width="80"/>
                         <DataGridTextColumn Header="만기" Binding="{Binding Account.MaturityDate, StringFormat=yyyy.MM.dd}" Width="90"/>
                         <DataGridTextColumn Header="상태" Binding="{Binding StatusText}" Width="70"/>

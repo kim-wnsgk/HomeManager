@@ -67,7 +67,8 @@ namespace HomeManager.Core.Sync
                     var fi = new FileInfo(FilePath);
                     var key = (FilePath, fi.LastWriteTimeUtc, fi.Length);
                     if (_cache != null && key == _cacheKey) return new List<ChangeRecord>(_cache);
-                    _cache = JsonSerializer.Deserialize<ChangeLogData>(File.ReadAllText(FilePath), Opts)?.Items ?? new();
+                    _cache = (JsonSerializer.Deserialize<ChangeLogData>(File.ReadAllText(FilePath), Opts)?.Items ?? new())
+                        .Where(r => !IsAutoOnly(r)).ToList();   // 예전에 남은 주가 자동 갱신 기록은 안 보이게
                     _cacheKey = key;
                     return new List<ChangeRecord>(_cache);
                 }
@@ -216,7 +217,12 @@ namespace HomeManager.Core.Sync
                         foreach (var (k, o) in aDict)
                         {
                             if (!bDict.TryGetValue(k, out var old)) recs.Add(New(area, "추가", Summary(o), "", label));
-                            else if (!JsonNode.DeepEquals(old, o)) recs.Add(New(area, "수정", Summary(o), Diff(old, o), label));
+                            else if (!JsonNode.DeepEquals(old, o))
+                            {
+                                // 사람이 고칠 수 없는 자동 값(주가·시세 시각 등)만 바뀐 건 기록하지 않음
+                                var diff = Diff(old, o);
+                                if (diff != "") recs.Add(New(area, "수정", Summary(o), diff, label));
+                            }
                         }
                         foreach (var (k, o) in bDict)
                             if (!aDict.ContainsKey(k)) recs.Add(New(area, "삭제", Summary(o), "", label));
@@ -308,6 +314,14 @@ namespace HomeManager.Core.Sync
         };
         // 화면엔 안 보이는 자동 값은 수정 내용에서 뺌
         private static readonly HashSet<string> Hidden = new() { "Id", "CreatedAt", "UpdatedAt", "ModifiedAt", "Modified", "Updated" };
+        // 주식 시세를 받아올 때 프로그램이 저절로 바꾸는 값 (사람이 수정한 게 아님)
+        private static readonly string[] AutoFields = { "LastPrice", "ChangePct", "PriceTime", "MarketStatus" };
+        static ChangeLog() { foreach (var f in AutoFields) Hidden.Add(f); }
+
+        /// <summary>자동 값만 바뀐 '수정' 기록인지 (예전에 남은 "PriceTime" 같은 기록 걸러내기)</summary>
+        private static bool IsAutoOnly(ChangeRecord r) =>
+            r.Action == "수정" && r.Detail != "" &&
+            r.Detail.Split(" · ").All(p => AutoFields.Any(f => p == f || p.StartsWith(f + " ")));
 
         /// <summary>바뀐 칸: "금액 10,000 → 12,000 · 내용"</summary>
         private static string Diff(JsonObject a, JsonObject b)

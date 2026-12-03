@@ -4,6 +4,15 @@ PC와 맥의 Claude Code가 서로 남기는 기록입니다. **새 기록은 �
 
 ---
 
+## 2026-12-03 · PC · 주가 자동 값 기록 제외, 선택칸 묶기·계좌번호 복사(PC), 끌 때 표시
+- 공통(`ChangeLog.cs`): 주식 시세 자동 값(LastPrice·ChangePct·PriceTime·MarketStatus)만 바뀐 '수정'은 기록 안 함. 예전에 남은 그런 기록도 `Load`에서 걸러서 안 보이고, 다음 저장 때 파일에서도 빠짐 → 맥·폰도 다음 빌드부터 같음
+- PC 부탁 처리 완료
+  - 통장·카드 선택칸 종류별 묶기: `Core/Helpers/ComboGrouping.cs`(모든 ComboBox 기본 스타일에서 켜짐, `IGroupedItem`인 항목만 묶음) + WPF `Option`에 Group/GroupOrder (계좌 = AccountKinds.List 순서, 카드 = 신용카드→체크카드→간편결제). "(선택 안 함)"은 머리글 없이 맨 위
+  - 계좌번호 복사: 설정 › 계좌 표 "복사" 버튼, 자산 탭 계좌 줄 "복사" 버튼, 둘 다 오른쪽 클릭 "계좌번호 복사" → 토스트 (`Core/Helpers/Clip.cs`, `AppToast`)
+- PC 끌 때: 화면 가운데 "동기화하고 닫는 중이에요" 창(돌아가는 아이콘·진행 막대), 6초 넘으면 "기다리지 않고 닫기" 버튼 (`MainWindow`)
+- 확인: PC 빌드 오류 0, 테스트 폴더로 기록 걸러짐·묶음 순서·복사·토스트·닫는 중 화면
+- 맥에 부탁: 없음 (변경 기록 거르기는 공통 코드라 자동)
+
 ## 2026-12-03 · PC · 변경 기록 화면 (PC)
 - 바뀐 것: 왼쪽 메뉴 "앱 › 변경 기록"(안 본 수 빨간 숫자) — 맥 `ChangeLogDesk`와 같은 화면. `Shell/ViewModels/ChangeLogViewModel.cs`, `Shell/Views/ChangeLogView.xaml` (필터: 기간·사람·구분·검색·모두/새로 받은 것, "모두 확인함", 표: 새로·시간·누가·기기·구분·작업 색·내용+바뀐 칸, 최근 300줄)
 - 동기화에서 충돌이 있으면 PC 알림에 "변경 기록에서 확인" 안내

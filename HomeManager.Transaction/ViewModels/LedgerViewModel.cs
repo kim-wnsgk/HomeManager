@@ -55,6 +55,7 @@ namespace HomeManager.Transaction.ViewModels
             Store.Changed += (_, _) => Application.Current?.Dispatcher.BeginInvoke(() => { CurrentPage?.Render(); CheckAlarms(); });
             Store.HistoryChanged += (_, _) => Application.Current?.Dispatcher.BeginInvoke(() => OnHistoryChanged());
             _toastTimer.Tick += (_, _) => { _toastTimer.Stop(); Toast = ""; };
+            HomeManager.Core.Helpers.AppToast.Requested += t => Application.Current?.Dispatcher.BeginInvoke(() => ShowToast(t, canUndo: false));
 
             _syncTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
             var lastDay = DateTime.Today;

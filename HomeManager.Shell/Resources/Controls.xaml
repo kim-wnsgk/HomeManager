@@ -116,6 +116,8 @@
     </Style>
 
     <Style TargetType="ComboBox">
+        <!-- 통장·카드 선택칸은 종류별로 묶어서 (묶음이 없는 목록은 그대로) -->
+        <Setter Property="h:ComboGrouping.Enabled" Value="True"/>
         <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
         <Setter Property="Background" Value="White"/>
         <Setter Property="BorderBrush" Value="{StaticResource FieldBorderBrush}"/>
