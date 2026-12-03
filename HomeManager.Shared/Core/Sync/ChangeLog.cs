@@ -51,6 +51,12 @@ namespace HomeManager.Core.Sync
         public static event Action? Changed;
 
         // ── 읽기 ──
+        // 파일이 그대로면 다시 읽지 않음 (메뉴 누를 때마다 읽으면 느려짐)
+        private static (string path, DateTime time, long len) _cacheKey;
+        private static List<ChangeRecord>? _cache;
+        private static HashSet<string>? _unseenCache;
+        private static (DateTime log, DateTime seen) _unseenKey;
+
         public static List<ChangeRecord> Load()
         {
             lock (_lock)
@@ -58,7 +64,12 @@ namespace HomeManager.Core.Sync
                 try
                 {
                     if (!File.Exists(FilePath)) return new();
-                    return JsonSerializer.Deserialize<ChangeLogData>(File.ReadAllText(FilePath), Opts)?.Items ?? new();
+                    var fi = new FileInfo(FilePath);
+                    var key = (FilePath, fi.LastWriteTimeUtc, fi.Length);
+                    if (_cache != null && key == _cacheKey) return new List<ChangeRecord>(_cache);
+                    _cache = JsonSerializer.Deserialize<ChangeLogData>(File.ReadAllText(FilePath), Opts)?.Items ?? new();
+                    _cacheKey = key;
+                    return new List<ChangeRecord>(_cache);
                 }
                 catch (Exception ex) { AppLog.Warn($"변경 기록 읽기 실패: {ex.Message}"); return new(); }
             }
@@ -99,6 +110,17 @@ namespace HomeManager.Core.Sync
 
         /// <summary>다른 기기에서 한 변경 중 아직 안 본 것의 Id</summary>
         public static HashSet<string> UnseenIds(IEnumerable<ChangeRecord>? items = null)
+        {
+            // 기록·확인 파일이 그대로면 지난 결과를 씀
+            DateTime T(string p) { try { return File.Exists(p) ? File.GetLastWriteTimeUtc(p) : DateTime.MinValue; } catch { return DateTime.MinValue; } }
+            var k = (T(FilePath), T(SeenPath));
+            if (items == null && _unseenCache != null && k == _unseenKey && k.Item2 != DateTime.MinValue) return new HashSet<string>(_unseenCache);
+            var r = UnseenCore(items);
+            if (items == null) { _unseenCache = r; _unseenKey = (T(FilePath), T(SeenPath)); }
+            return new HashSet<string>(r);
+        }
+
+        private static HashSet<string> UnseenCore(IEnumerable<ChangeRecord>? items)
         {
             var seen = LoadSeen();
             var me = GitHubSync.DeviceName;

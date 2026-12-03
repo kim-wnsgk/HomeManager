@@ -163,7 +163,7 @@ public static class SettingsDesk
 		if (app) st.Section = "동기화";
 		var host = new ContentView();
 		Action render = () => { };
-		var page = new DK.DPage(app ? "앱 설정" : "설정", () => render());
+		var page = new DK.DPage(app ? "앱 설정" : "설정", () => render()) { RefreshOnSyncState = app };
 
 		var (side, _) = DK.SideList(app
 			? new (string, string, string?)[] { ("동기화", "동기화·이 기기", null), ("데이터", "데이터·백업", null), ("로그", "로그(기록)", null) }

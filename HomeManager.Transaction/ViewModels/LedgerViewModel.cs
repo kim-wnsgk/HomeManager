@@ -52,7 +52,7 @@ namespace HomeManager.Transaction.ViewModels
             Home = new(this); Calendar = new(this); History = new(this); Assets = new(this);
             Recurring = new(this); Stats = new(this); Settings = new(this); Car = new(this); Cards = new(this);
 
-            Store.Changed += (_, _) => Application.Current?.Dispatcher.BeginInvoke(() => { CurrentPage?.Refresh(); CheckAlarms(); });
+            Store.Changed += (_, _) => Application.Current?.Dispatcher.BeginInvoke(() => { CurrentPage?.Render(); CheckAlarms(); });
             Store.HistoryChanged += (_, _) => Application.Current?.Dispatcher.BeginInvoke(() => OnHistoryChanged());
             _toastTimer.Tick += (_, _) => { _toastTimer.Stop(); Toast = ""; };
 
@@ -65,7 +65,7 @@ namespace HomeManager.Transaction.ViewModels
                 {
                     // 켜둔 채 날짜가 바뀌면 고정지출 자동 기록 + 화면 갱신
                     lastDay = DateTime.Today;
-                    if (Store.ProcessRecurrings() + Store.ProcessCommutes() == 0) CurrentPage?.Refresh();
+                    if (Store.ProcessRecurrings() + Store.ProcessCommutes() == 0) CurrentPage?.Render();
                 }
             };
             _syncTimer.Start();
@@ -81,7 +81,7 @@ namespace HomeManager.Transaction.ViewModels
             CheckAlarms();
         }
 
-        partial void OnOwnerChanged(string value) { AppLog.Info($"보기 전환: {value}"); CurrentPage?.Refresh(); }
+        partial void OnOwnerChanged(string value) { AppLog.Info($"보기 전환: {value}"); CurrentPage?.Render(); }
 
         partial void OnTabChanged(string value)
         {
@@ -99,7 +99,7 @@ namespace HomeManager.Transaction.ViewModels
                 "Settings"  => Settings,
                 _           => Home,
             };
-            CurrentPage.Refresh();
+            CurrentPage.RenderIfStale();   // 데이터가 그대로면 지난번 화면 그대로 (빠른 탭 이동)
         }
 
         // ── 가계부 / 차계부 전환 (사이드바 하위 메뉴) ──
@@ -131,7 +131,7 @@ namespace HomeManager.Transaction.ViewModels
             Settings.AppMode = true;
             AppLog.Info("화면: 앱 설정");
             CurrentPage = Settings;
-            Settings.Refresh();
+            Settings.Render();
             return this;
         }
         public LedgerViewModel ShowCar()
@@ -140,7 +140,7 @@ namespace HomeManager.Transaction.ViewModels
             AppLog.Info("화면: 차계부");
             Store.ReloadIfChanged();
             CurrentPage = Car;
-            Car.Refresh();
+            Car.RenderIfStale();
             return this;
         }
 
@@ -241,7 +241,7 @@ namespace HomeManager.Transaction.ViewModels
                 var ok = await StockQuoteService.RefreshAsync(Store.Data);
                 LastQuoteRefresh = DateTime.Now;
                 if (manual) { AppLog.Info($"주식 시세 새로고침: {ok}/{Store.Data.Stocks.Count}종목"); ShowToast(ok > 0 ? $"시세를 새로 받았어요 ({ok}종목)" : "시세를 받지 못했어요. 인터넷 연결을 확인해 주세요.", false); }
-                if (CurrentPage is AssetsViewModel or DashboardViewModel) CurrentPage.Refresh();
+                if (CurrentPage is AssetsViewModel or DashboardViewModel) CurrentPage.Render();
             }
             finally { _quoting = false; }
         }
@@ -298,6 +298,13 @@ namespace HomeManager.Transaction.ViewModels
         protected string Owner => Root.Owner;
         protected LedgerPageBase(LedgerViewModel root) => Root = root;
         public abstract void Refresh();
+
+        // 탭을 옮길 때 데이터·보기 필터·날짜가 그대로면 다시 계산하지 않음 (화면 이동이 빨라짐)
+        private (int version, string owner, DateTime day) _drawn = (-1, "", default);
+        /// <summary>새로 그리고 표시해 둠 (데이터가 바뀌었을 때)</summary>
+        public void Render() { _drawn = (Store.Version, Owner, DateTime.Today); Refresh(); }
+        /// <summary>지난번 그린 뒤 바뀐 게 있을 때만 새로 그림 (탭 이동)</summary>
+        public void RenderIfStale() { if (_drawn != (Store.Version, Owner, DateTime.Today)) Render(); }
 
         /// <summary>끌어서 놓기: item을 target 자리로 옮기고 저장 (되돌리기·변경 기록·동기화 됨)</summary>
         protected void Reorder<T>(List<T> list, T? item, T? target, string what) where T : class

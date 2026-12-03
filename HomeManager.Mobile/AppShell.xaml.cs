@@ -53,9 +53,11 @@ public partial class AppShell : Shell
 		foreach (var s in screens)
 		{
 			var item = new FlyoutItem { Title = s.Route, Route = s.Route };
-			item.Items.Add(new ShellContent { Route = s.Route + "_page", ContentTemplate = new DataTemplate(s.Create) });
+			var sc = new ShellContent { Route = s.Route + "_page", ContentTemplate = new DataTemplate(s.Create) };
+			item.Items.Add(sc);
 			Items.Add(item);
 		}
+
 
 		FlyoutBehavior = FlyoutBehavior.Locked;
 		FlyoutWidth = 212;
@@ -133,32 +135,44 @@ public partial class AppShell : Shell
 	private bool IsActive(NavEntry n) => n.ActiveFor.Contains(CurrentItem?.Route ?? "");
 
 	/// <summary>지금 화면에 맞춰 메뉴 강조 (PC: 파란 배경 + 흰 글씨)</summary>
+	// 메뉴 줄 부품을 한 번만 만들고, 이동할 때는 색·굵기·배지만 바꿈 (매번 새로 만들면 이동이 느려짐)
+	private readonly Dictionary<Border, (Microsoft.Maui.Controls.Shapes.Path Icon, Label Text, Border Badge, Label BadgeText)> _navParts = new();
+	private readonly Dictionary<Border, bool> _navOn = new();
+
 	private void UpdateActive()
 	{
 		var unseen = 0;
 		try { unseen = ChangeLog.UnseenIds().Count; } catch { }
 		foreach (var (n, b) in _navViews)
 		{
-			var on = IsActive(n);
-			var fg = on ? Colors.White : SidebarText;
-			b.BackgroundColor = on ? Primary : Colors.Transparent;
-			b.Shadow = on ? new Shadow { Brush = Primary, Opacity = 0.35f, Radius = 12, Offset = new Point(0, 2) } : null!;
-			b.Content = new HorizontalStackLayout
+			if (!_navParts.TryGetValue(b, out var parts))
 			{
-				Spacing = 10,
-				Children =
-				{
-					new Grid { WidthRequest = 22, Children = { Icon(n.Icon, fg, 16) } },
-					new Label { Text = n.Title, FontSize = 14, TextColor = fg, FontAttributes = on ? FontAttributes.Bold : FontAttributes.None, VerticalOptions = LayoutOptions.Center },
-				}
-			};
-			if (n.Route == "changes" && unseen > 0)
-				((HorizontalStackLayout)b.Content).Add(new Border
+				var icon = Icon(n.Icon, SidebarText, 16);
+				var text = new Label { Text = n.Title, FontSize = 14, TextColor = SidebarText, VerticalOptions = LayoutOptions.Center };
+				var badgeText = new Label { FontSize = 11, FontAttributes = FontAttributes.Bold, TextColor = Colors.White };
+				var badge = new Border
 				{
 					BackgroundColor = Color.FromArgb("#E5484D"), StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = 9 },
-					Padding = new Thickness(7, 1), VerticalOptions = LayoutOptions.Center,
-					Content = new Label { Text = unseen > 99 ? "99+" : unseen.ToString(), FontSize = 11, FontAttributes = FontAttributes.Bold, TextColor = Colors.White },
-				});
+					Padding = new Thickness(7, 1), VerticalOptions = LayoutOptions.Center, IsVisible = false, Content = badgeText,
+				};
+				b.Content = new HorizontalStackLayout { Spacing = 10, Children = { new Grid { WidthRequest = 22, Children = { icon } }, text, badge } };
+				parts = (icon, text, badge, badgeText);
+				_navParts[b] = parts;
+			}
+			var on = IsActive(n);
+			if (!_navOn.TryGetValue(b, out var was) || was != on)
+			{
+				_navOn[b] = on;
+				var fg = on ? Colors.White : SidebarText;
+				b.BackgroundColor = on ? Primary : Colors.Transparent;
+				b.Shadow = on ? new Shadow { Brush = Primary, Opacity = 0.35f, Radius = 12, Offset = new Point(0, 2) } : null!;
+				parts.Icon.Stroke = fg;
+				parts.Text.TextColor = fg;
+				parts.Text.FontAttributes = on ? FontAttributes.Bold : FontAttributes.None;
+			}
+			var showBadge = n.Route == "changes" && unseen > 0;
+			if (parts.Badge.IsVisible != showBadge) parts.Badge.IsVisible = showBadge;
+			if (showBadge) parts.BadgeText.Text = unseen > 99 ? "99+" : unseen.ToString();
 		}
 	}
 

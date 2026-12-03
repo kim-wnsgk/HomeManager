@@ -4,6 +4,13 @@ PC와 맥의 Claude Code가 서로 남기는 기록입니다. **새 기록은 �
 
 ---
 
+## 2026-12-03 · 맥 · 화면 이동 속도 최적화
+- 측정(내역 3,000건): 화면 다시 가기 0.34~0.83초 → 0.09~0.12초. 원인은 계산이 아니라 화면을 매번 처음부터 다시 그리는 것
+- 맥: `DK.DPage`가 데이터 버전(`AppState.DataVersion`)·날짜가 그대로면 다시 그리지 않음. `RaiseChanged` 여러 번 → 한 번만 그림. 동기화 시작·끝에는 앱 설정 화면만 다시 그림(`RefreshOnSyncState`). 왼쪽 메뉴는 부품을 한 번만 만들고 색만 바꿈. 내역 처음 100줄(더 보기), 변경 기록 200줄
+- 공통: `LedgerStore.Version`, `ChangeLog.Load/UnseenIds`는 파일이 그대로면 캐시
+- PC: `LedgerPageBase.Render/RenderIfStale` — 탭 이동 때 데이터·보기 필터·날짜가 그대로면 다시 계산 안 함 (데이터 바뀜·보기 전환은 바로 다시 그림)
+- PC에 부탁: 탭 이동 속도 체감 확인, 혹시 어떤 화면이 갱신 안 되는 곳이 있으면 그 화면은 `Render()`로 바꾸기
+
 ## 2026-12-03 · 맥 · 앱 설정을 왼쪽 메뉴로 분리 + 체크카드 결제일 정리
 - **가계부 › 설정 탭**은 계좌·카드·분류·예산만. **왼쪽 메뉴 › 앱 › 설정**에 동기화·이 기기(PC) 사용자·업데이트·데이터·백업·로그 (PC: `LedgerViewModel.ShowAppSettings`, `SettingsViewModel.AppMode`, `ShellViewModel.NavigateAppSettings` / 맥: `SettingsDesk.Create(app: true)`, 사이드바 "앱" 구역에 변경 기록·설정)
 - **체크카드·간편결제는 결제일 없음**: 저장할 때 PaymentDay·CycleStartDay = 0. 목록·청구서 문구는 `LedgerStore.CardFlowText` ("국민 통장에서 바로 출금" / "현대카드 M 청구로" / "매월 14일 결제 · …")

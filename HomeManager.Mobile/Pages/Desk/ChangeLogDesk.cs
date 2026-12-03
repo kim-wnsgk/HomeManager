@@ -75,8 +75,8 @@ public static class ChangeLogDesk
 				.OrderByDescending(r => r.Time)
 				.Select(r => new Row(r, unseen.Contains(r.Id)))
 				.ToList();
-			var shown = rows.Take(500).ToList();
-			summary.Text = $"{rows.Count:N0}건" + (unseen.Count > 0 ? $"  ·  새로 받은 것 {unseen.Count}건" : "") + (rows.Count > 500 ? "  (최근 500건만 표시)" : "");
+			var shown = rows.Take(200).ToList();
+			summary.Text = $"{rows.Count:N0}건" + (unseen.Count > 0 ? $"  ·  새로 받은 것 {unseen.Count}건" : "") + (rows.Count > 200 ? "  (최근 200건만 표시 — 기간·검색으로 좁혀 보세요)" : "");
 			fill(shown);
 		}
 

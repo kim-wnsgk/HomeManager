@@ -23,6 +23,8 @@ namespace HomeManager.Transaction.Services
         private static string LocationFile => Path.Combine(DataService.DataDir, "ledger_location.txt");
 
         public LedgerData Data { get; private set; } = new();
+        /// <summary>데이터가 바뀔 때마다(읽기·저장·되돌리기) 1씩 늘어남 — 화면이 "안 바뀌었으면 다시 그리지 않기"에 씀</summary>
+        public int Version { get; private set; }
         public string DataFolder { get; private set; } = DataService.DataDir;
         public string FilePath => Path.Combine(DataFolder, "ledger.json");
         public string BackupFolder => Path.Combine(DataFolder, "backup");
@@ -69,7 +71,7 @@ namespace HomeManager.Transaction.Services
                 if (File.Exists(FilePath))
                 {
                     Data = JsonSerializer.Deserialize<LedgerData>(File.ReadAllText(FilePath), Opts) ?? new LedgerData();
-                    _lastWrite = File.GetLastWriteTimeUtc(FilePath);
+                    _lastWrite = File.GetLastWriteTimeUtc(FilePath); Version++;
                 }
                 else Data = new LedgerData();
                 LastError = null;
@@ -191,7 +193,7 @@ namespace HomeManager.Transaction.Services
                 var tmp = FilePath + ".tmp";
                 File.WriteAllText(tmp, json);
                 File.Move(tmp, FilePath, true);
-                _lastWrite = File.GetLastWriteTimeUtc(FilePath);
+                _lastWrite = File.GetLastWriteTimeUtc(FilePath); Version++;
                 _savedJson = json;
                 LastError = null;
                 // 변경 기록 (누가·언제·무엇을) — changes.json, 동기화로 다른 기기와 공유

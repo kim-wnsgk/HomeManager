@@ -27,12 +27,23 @@ public static class AppState
 	public static string Owner
 	{
 		get => Preferences.Default.Get("owner", Owners.All);
-		set { Preferences.Default.Set("owner", value); Changed?.Invoke(); }
+		set { Preferences.Default.Set("owner", value); DataVersion++; Changed?.Invoke(); }
 	}
+
+	/// <summary>데이터·보기 필터가 바뀔 때마다 1씩 늘어남 — 맥 화면이 "안 바뀌었으면 다시 그리지 않기"에 씀</summary>
+	public static int DataVersion { get; private set; }
+	private static bool _raisePending;
 
 	/// <summary>데이터나 보기 필터가 바뀜 → 화면 새로 그리기</summary>
 	public static event Action? Changed;
-	public static void RaiseChanged() => MainThread.BeginInvokeOnMainThread(() => Changed?.Invoke());
+	/// <summary>잇달아 여러 번 불려도(저장 + 화면에서 한 번 더 등) 화면은 한 번만 다시 그림</summary>
+	public static void RaiseChanged()
+	{
+		DataVersion++;
+		if (_raisePending) return;
+		_raisePending = true;
+		MainThread.BeginInvokeOnMainThread(() => { _raisePending = false; Changed?.Invoke(); });
+	}
 
 	static AppState()
 	{

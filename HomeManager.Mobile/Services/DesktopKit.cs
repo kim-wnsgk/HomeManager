@@ -318,13 +318,29 @@ public static class DK
 	public class DPage : ContentPage
 	{
 		private readonly Action _refresh;
+		private int _drawnVersion = -1;
+		private DateTime _drawnDay;
+		/// <summary>동기화 시작·끝에도 다시 그릴지 (동기화 상태를 보여주는 설정 화면만)</summary>
+		public bool RefreshOnSyncState { get; set; }
 		public DPage(string title, Action refresh)
 		{
 			Title = title; _refresh = refresh; BackgroundColor = Bg;
 			Shell.SetNavBarIsVisible(this, false);
 		}
-		protected override void OnAppearing() { base.OnAppearing(); AppState.Changed += OnChanged; AppState.SyncStateChanged += OnChanged; _refresh(); }
-		protected override void OnDisappearing() { AppState.Changed -= OnChanged; AppState.SyncStateChanged -= OnChanged; base.OnDisappearing(); }
-		private void OnChanged() => MainThread.BeginInvokeOnMainThread(_refresh);
+		protected override void OnAppearing()
+		{
+			base.OnAppearing();
+			AppState.Changed += OnChanged; AppState.SyncStateChanged += OnSyncState;
+			// 데이터·보기 필터·날짜가 그대로면 지난번 화면을 그대로 보여줌 (메뉴 이동이 빨라짐)
+			if (_drawnVersion != AppState.DataVersion || _drawnDay != DateTime.Today) Draw();
+		}
+		protected override void OnDisappearing() { AppState.Changed -= OnChanged; AppState.SyncStateChanged -= OnSyncState; base.OnDisappearing(); }
+		private void OnChanged() => MainThread.BeginInvokeOnMainThread(Draw);
+		private void OnSyncState() { if (RefreshOnSyncState) MainThread.BeginInvokeOnMainThread(Draw); }
+		private void Draw()
+		{
+			_drawnVersion = AppState.DataVersion; _drawnDay = DateTime.Today;
+			_refresh();
+		}
 	}
 }

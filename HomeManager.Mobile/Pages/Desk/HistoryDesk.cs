@@ -15,7 +15,7 @@ public static class HistoryDesk
 {
 	private const string All = "전체";
 	/// <summary>한 번에 그리는 줄 수 (PC는 가상화 표라 제한 없음. 맥은 '더 보기'로 늘림)</summary>
-	private const int PageSize = 300;
+	private const int PageSize = 100;   // 처음엔 100줄만 그려서 빨리 열림 (아래 '더 보기'로 늘림)
 
 	private static LedgerStore Store => AppState.Store;
 
