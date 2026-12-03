@@ -179,7 +179,7 @@ public static class SettingsDesk
 			new("사용자", "70", o => DK.OwnerBadge(((AccRow)o).A.Owner)),
 			DK.TextCol("종류", "80", o => ((AccRow)o).A.Kind),
 			DK.TextCol("은행 · 이름", "*", o => ((AccRow)o).Title),
-			DK.TextCol("계좌번호", "150", o => ((AccRow)o).A.Number),
+			new("계좌번호", "190", o => NumberCell(((AccRow)o).A.Number)),
 			DK.TextCol("이율", "80", o => ((AccRow)o).RateText),
 			DK.TextCol("만기", "90", o => ((AccRow)o).A.MaturityDate?.ToString("yyyy.MM.dd") ?? ""),
 			DK.TextCol("상태", "70", o => ((AccRow)o).StatusText),
@@ -845,4 +845,9 @@ public static class SettingsDesk
 		Desktop.Tap(cell, () => { }, Color.FromArgb("#F6F8FB"));
 		return new VerticalStackLayout { Children = { cell, new BoxView { HeightRequest = 1, Color = Color.FromArgb("#F0F2F5") } } };
 	}
+
+	/// <summary>계좌번호 + 복사 버튼</summary>
+	private static View NumberCell(string number) => string.IsNullOrWhiteSpace(number)
+		? new ContentView()
+		: new HorizontalStackLayout { Spacing = 6, VerticalOptions = LayoutOptions.Center, Children = { DK.T(number, 13), Clip.Button(() => number) } };
 }

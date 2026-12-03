@@ -42,6 +42,19 @@ public partial class AccountsVM : ObservableObject
 	[RelayCommand] private Task Open(RowItem r) => VmPage.Push(AccountEditPage.Create((AccountInfo)r.Tag!));
 }
 
+/// <summary>계좌번호 입력칸 + 복사 버튼 (폰)</summary>
+internal static class AccountNumberView
+{
+	public static View Create(AccountEditVM vm)
+	{
+		var g = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, ColumnSpacing = 8 };
+		g.Add(UI.Box(UI.Entry(nameof(AccountEditVM.Number))), 0);
+		var b = Clip.Button(() => vm.Number ?? "", fontSize: 13); b.HeightRequest = 34;
+		g.Add(b, 1);
+		return g;
+	}
+}
+
 public static class AccountsPage
 {
 	public static Page Create()
@@ -188,7 +201,7 @@ public static class AccountEditPage
 				Field("은행·증권사", Entry(nameof(AccountEditVM.Bank), "예: KB국민, 키움증권")),
 				Chips(vm, nameof(AccountEditVM.BankChips), nameof(AccountEditVM.SetBankCommand)),
 				Field("별칭 (예: 월급통장)", Entry(nameof(AccountEditVM.Name))),
-				Field("계좌번호 (선택)", Entry(nameof(AccountEditVM.Number))),
+				Field("계좌번호 (선택)", AccountNumberView.Create(vm), boxed: false),
 				bal, Box(Money(nameof(AccountEditVM.Balance))),
 				Field("기준일 (이 날의 잔액)", Date(nameof(AccountEditVM.OpeningDate))),
 				BoundHint(nameof(AccountEditVM.CurrentText)),

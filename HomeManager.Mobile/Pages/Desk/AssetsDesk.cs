@@ -436,7 +436,7 @@ public static class AssetsDesk
 	/// <summary>계좌 한 줄 (PC AccountRowT)</summary>
 	private static View AccountRowView(AccountRow r)
 	{
-		var g = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) } };
+		var g = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto) } };
 		var badge = DK.OwnerBadge(r.Account.Owner); badge.Margin = new Thickness(0, 0, 10, 0);
 		g.Add(badge, 0);
 		var title = Spans(13.5, (r.Title, DK.Text, true, 13.5), (r.StatusText == "" ? "" : " " + r.StatusText, DK.Warning, false, 11.0));
@@ -445,8 +445,10 @@ public static class AssetsDesk
 						(r.BreakdownText == "" ? "" : " " + r.BreakdownText, Brown, false));
 		sub.LineBreakMode = LineBreakMode.TailTruncation;
 		g.Add(new VerticalStackLayout { VerticalOptions = LayoutOptions.Center, Children = { title, sub } }, 1);
+		// 계좌번호가 있으면 복사 버튼
+		if (r.NumberText != "") { var copy = Clip.Button(() => r.NumberText); copy.Margin = new Thickness(8, 0, 0, 0); g.Add(copy, 2); }
 		var bal = DK.T(r.BalanceText, 14.5, true); bal.Margin = new Thickness(10, 0, 0, 0);
-		g.Add(bal, 2);
+		g.Add(bal, 3);
 		return RowButton(g, () => EditAccount(r.Account), "눌러서 수정");
 	}
 
