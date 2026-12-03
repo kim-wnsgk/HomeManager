@@ -93,6 +93,48 @@ namespace HomeManager.Schedule.ViewModels
 
         public override void Refresh()
         {
+            // 체크 상태는 새로 읽어도 유지
+            var dayIds = DayEvents.Where(o => o.IsChecked).Select(o => o.Item.Id).ToHashSet();
+            var searchIds = SearchResults.Where(o => o.IsChecked).Select(o => o.Item.Id).ToHashSet();
+            RefreshCore();
+            foreach (var o in DayEvents) { o.IsChecked = dayIds.Contains(o.Item.Id); o.CheckChanged = NotifyChecks; }
+            foreach (var o in SearchResults) { o.IsChecked = searchIds.Contains(o.Item.Id); o.CheckChanged = NotifyChecks; }
+            NotifyChecks();
+        }
+
+        // ── 체크해서 한꺼번에 삭제 (그날 일정 / 검색 결과 중 보이는 쪽) ──
+        private List<Occurrence> CheckRows => IsSearching ? SearchResults : DayEvents;
+        public int CheckedCount => CheckRows.Count(o => o.IsChecked);
+        public bool HasChecked => CheckedCount > 0;
+        public string DeleteCheckedText => $"선택 삭제 ({CheckedCount})";
+        /// <summary>보이는 목록 전체 선택/해제</summary>
+        public bool AllChecked
+        {
+            get => CheckRows.Count > 0 && CheckRows.All(o => o.IsChecked);
+            set { foreach (var o in CheckRows) o.IsChecked = value; NotifyChecks(); }
+        }
+        private void NotifyChecks()
+        {
+            foreach (var p in new[] { nameof(CheckedCount), nameof(HasChecked), nameof(DeleteCheckedText), nameof(AllChecked) }) OnPropertyChanged(p);
+        }
+
+        [RelayCommand]
+        private void DeleteChecked()
+        {
+            var del = CheckRows.Where(o => o.IsChecked).Select(o => o.Item).Distinct().ToList();
+            if (del.Count == 0) return;
+            var msg = $"{del.Count}개를 삭제할까요?" + (del.Any(i => i.Repeat != "없음") ? "\n(반복 일정은 모든 회차가 지워져요)" : "");
+            if (System.Windows.MessageBox.Show(msg, "삭제 확인",
+                System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning) != System.Windows.MessageBoxResult.Yes) return;
+            foreach (var it in del) _store.Data.Items.Remove(it);
+            foreach (var o in DayEvents.Concat(SearchResults)) o.IsChecked = false;
+            _store.Save($"일정 삭제: {del.Count}개");
+            Refresh();
+            ShowToast($"일정 {del.Count}개를 지웠어요", () => { _store.Data.Items.AddRange(del); _store.Save($"일정 복구: {del.Count}개"); Refresh(); });
+        }
+
+        private void RefreshCore()
+        {
             var start = Month.AddDays(-(int)Month.DayOfWeek);
             var end = start.AddDays(41);
             var occ = Expand(Filtered, start, end).ToList();

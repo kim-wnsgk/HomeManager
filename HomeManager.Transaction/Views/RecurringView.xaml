@@ -23,14 +23,21 @@
                     <TextBlock Style="{StaticResource EmptyText}"
                                Text="관리비, 통신비, 보험료, 구독료, 월급, 적금 자동이체처럼 정해진 날 반복되는 걸 등록하면&#x0a;날짜가 되면 가계부에 자동으로 적히고, 달력과 '예정'에 미리 보여요."
                                Visibility="{Binding Items, Converter={StaticResource Vis}, ConverterParameter=!}"/>
+                    <!-- 여러 개 선택 → 한 번에 삭제 -->
+                    <DockPanel Margin="4,0,0,6" Visibility="{Binding Items, Converter={StaticResource Vis}}">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource DangerButton}" Content="{Binding DeleteCheckedText}" Command="{Binding DeleteCheckedCommand}"
+                                Visibility="{Binding HasChecked, Converter={StaticResource BoolVis}}"/>
+                        <CheckBox Content="전체 선택" IsChecked="{Binding AllChecked}" VerticalAlignment="Center" FontSize="12"/>
+                    </DockPanel>
                 </StackPanel>
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <ItemsControl ItemsSource="{Binding Items}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Grid Margin="0,0,0,2">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                    <Button Style="{StaticResource RowButton}" ToolTip="눌러서 수정"
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <CheckBox IsChecked="{Binding IsChecked}" VerticalAlignment="Center" Margin="4,0,2,0"/>
+                                    <Button Grid.Column="1" Style="{StaticResource RowButton}" ToolTip="눌러서 수정"
                                             Command="{Binding DataContext.EditCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
                                         <Grid>
                                             <Grid.Style>
@@ -55,7 +62,7 @@
                                                        Foreground="{Binding Item.Type, Converter={StaticResource TypeBrush}}"/>
                                         </Grid>
                                     </Button>
-                                    <Button Grid.Column="1" Style="{StaticResource LinkButton}" Content="{Binding ToggleText}" VerticalAlignment="Center" Margin="4,0,0,0"
+                                    <Button Grid.Column="2" Style="{StaticResource LinkButton}" Content="{Binding ToggleText}" VerticalAlignment="Center" Margin="4,0,0,0"
                                             Command="{Binding DataContext.ToggleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
                                 </Grid>
                             </DataTemplate>
@@ -83,12 +90,31 @@
                     </Border>
                     <TextBlock Style="{StaticResource SubText}" FontSize="11" Margin="0,0,0,8" TextWrapping="Wrap"
                                Text="고정 항목 + 신용카드 결제 예정(이용기간 사용액 - 낸 대금) + 예적금 만기가 함께 보여요. 날짜가 안 된 회차의 [기록]은 확인 창이 떠요."/>
+                    <!-- 여러 개 선택 → 한 번에 삭제 (= 그 회차 건너뛰기, 고정 항목 회차만) -->
+                    <DockPanel Margin="4,0,0,6" Visibility="{Binding Upcoming, Converter={StaticResource Vis}}">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource DangerButton}" Content="{Binding SkipCheckedText}" Command="{Binding SkipCheckedCommand}"
+                                ToolTip="고른 회차를 건너뜁니다 (고정 항목은 그대로)"
+                                Visibility="{Binding HasUpcomingChecked, Converter={StaticResource BoolVis}}"/>
+                        <CheckBox Content="전체 선택" IsChecked="{Binding AllUpcomingChecked}" VerticalAlignment="Center" FontSize="12"/>
+                    </DockPanel>
                 </StackPanel>
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                     <StackPanel>
                         <TextBlock Style="{StaticResource EmptyText}" Text="예정된 항목이 없어요."
                                    Visibility="{Binding Upcoming, Converter={StaticResource Vis}, ConverterParameter=!}"/>
-                        <ItemsControl ItemsSource="{Binding Upcoming}" ItemTemplate="{StaticResource UpcomingTemplate}"/>
+                        <ItemsControl ItemsSource="{Binding UpcomingRows}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel>
+                                        <Grid DockPanel.Dock="Left" Width="26">
+                                            <CheckBox IsChecked="{Binding IsChecked}" VerticalAlignment="Center" Margin="4,0,2,0"
+                                                      Visibility="{Binding CanCheck, Converter={StaticResource BoolVis}}"/>
+                                        </Grid>
+                                        <ContentPresenter Content="{Binding Item}" ContentTemplate="{StaticResource UpcomingTemplate}"/>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </StackPanel>
                 </ScrollViewer>
             </DockPanel>

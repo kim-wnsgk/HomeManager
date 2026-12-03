@@ -36,13 +36,16 @@ public partial class MemoListVM : ObservableObject
 	[ObservableProperty] private List<Chip> _authorChips = new();
 	partial void OnSearchChanged(string value) => Refresh();
 	partial void OnAuthorChanged(string value) => Refresh();
+	/// <summary>선택 모드 (체크해서 한꺼번에 삭제)</summary>
+	public LifeSelect Selection { get; }
+	public MemoListVM() => Selection = new LifeSelect(t => ((MemoItem)t).Id, DeleteMany);
 
 	public void Refresh()
 	{
 		Store.ReloadIfChanged();
 		AuthorChips = new[] { "전체", Owners.Husband, Owners.Wife, Owners.Joint }.Select(o => new Chip(o, o == Author, AppState.OwnerColor(o))).ToList();
 		var q = Search.Trim();
-		Rows = Store.Data.Items
+		var rows = Store.Data.Items
 			.Where(m => Author == "전체" || m.Author == Author)
 			.Where(m => q == "" || m.Title.Contains(q, StringComparison.OrdinalIgnoreCase) || m.Content.Contains(q, StringComparison.OrdinalIgnoreCase))
 			.OrderByDescending(m => m.Pinned).ThenByDescending(m => m.UpdatedAt)
@@ -55,6 +58,25 @@ public partial class MemoListVM : ObservableObject
 				RightSub = m.UpdatedAt.Date == DateTime.Today ? m.UpdatedAt.ToString("HH:mm") : m.UpdatedAt.ToString("M.d"),
 				Bg = Color.FromArgb(Bg(m.Color)), Tag = m
 			}).ToList();
+		Selection.SetRows(rows);
+		Rows = rows;
+	}
+
+	/// <summary>체크한 메모 한꺼번에 삭제 (한 개 삭제와 같은 방법, 저장은 한 번, 되돌리기 가능)</summary>
+	private void DeleteMany(List<object> tags)
+	{
+		var ids = tags.OfType<MemoItem>().Select(m => m.Id).ToHashSet();
+		var removed = Store.Data.Items.Select((m, i) => (Idx: i, Item: m)).Where(x => ids.Contains(x.Item.Id)).ToList();
+		if (removed.Count == 0) return;
+		foreach (var (_, m) in removed) Store.Data.Items.Remove(m);
+		Store.Save($"메모 삭제: {removed.Count}개");
+		Refresh();
+		Toast.Show($"메모 {removed.Count}개를 지웠어요", "되돌리기", () =>
+		{
+			foreach (var (idx, m) in removed) Store.Data.Items.Insert(Math.Min(idx, Store.Data.Items.Count), m);
+			Store.Save($"메모 복구: {removed.Count}개");
+			AppState.RaiseChanged();
+		});
 	}
 	private static string FirstLine(string s) => (s.Split('\n').FirstOrDefault() ?? "").Trim() is { Length: > 0 } l ? (l.Length > 30 ? l[..30] + "…" : l) : "(빈 메모)";
 	private static string Preview(string s, bool skipFirst = false)
@@ -138,7 +160,8 @@ public static class MemoListPage
 					Pad(Box(Entry(nameof(MemoListVM.Search), "메모 검색")), 12, 4, 4),
 					Pad(Chips(vm, nameof(MemoListVM.AuthorChips), nameof(MemoListVM.SetAuthorCommand)), 12, 2, 2),
 					Pad(Hint("메모가 없어요. + 를 눌러 새로 써보세요.").Visible($"{nameof(MemoListVM.Rows)}.Count", invert: true), 16),
-					Card(Rows(nameof(MemoListVM.Rows), vm.OpenCommand)).Visible($"{nameof(MemoListVM.Rows)}.Count")) },
+					Pad(LifeSelectUI.Header(vm.Selection), 12, 2, 0),
+					Card(LifeSelectUI.Rows(nameof(MemoListVM.Rows), vm.OpenCommand, vm.Selection)).Visible($"{nameof(MemoListVM.Rows)}.Count")) },
 				Fab(vm.AddCommand)
 			}
 		};
@@ -203,7 +226,7 @@ public partial class DiaryVM : ObservableObject
 	[ObservableProperty] private List<RowItem> _recent = new();
 	[ObservableProperty] private string _other = "";
 
-	public string DateLabel => Date.ToString("yyyy년 M월 d일 dddd") + (KoreanHolidays.Name(Date) is { } h ? $" · {h}" : "");
+	public string DateLabel => Date.ToString("yyyy년 M월 d일 dddd") + (KoreanHolidays.Name(Date) is { } h ? $" · {h}" : "") + " ▾";
 	public List<Chip> AuthorChips => new[] { Owners.Husband, Owners.Wife }.Select(o => new Chip($"{o}의 일기", o == Author, AppState.OwnerColor(o), o)).ToList();
 	public List<Chip> MoodChips => Moods.List.Select(m => new Chip(m.Name, m.Name == Mood, Color.FromArgb(m.Color))).ToList();
 	public List<Chip> WeatherChips => Moods.Weathers.Select(w => new Chip(w, w == Weather)).ToList();
@@ -216,6 +239,8 @@ public partial class DiaryVM : ObservableObject
 	[RelayCommand] private void Prev() => Date = Date.AddDays(-1);
 	[RelayCommand] private void Next() => Date = Date.AddDays(1);
 	[RelayCommand] private void Today() => Date = DateTime.Today;
+	/// <summary>날짜 누르면 연도 → 월 → 일 고르기</summary>
+	[RelayCommand] private async Task Jump() { if (await DateJumpPicker.PickAsync(Date) is { } d) Date = d; }
 	[RelayCommand] private void SetAuthor(string a) { SaveIfChanged(); Author = a; }
 	[RelayCommand] private void SetMood(string m) => Mood = m;
 	[RelayCommand] private void SetWeather(string w) => Weather = Weather == w ? "" : w;
@@ -233,14 +258,33 @@ public partial class DiaryVM : ObservableObject
 		SavedText = _item == null ? "아직 안 쓴 날이에요" : $"{_item.UpdatedAt:M.d HH:mm} 저장됨";
 		var other = Store.Data.Items.FirstOrDefault(d => d.Date.Date == Date.Date && d.Author != Author);
 		Other = other == null ? "" : $"{other.Author}의 일기도 있어요 · {other.Mood}" + (string.IsNullOrWhiteSpace(other.Title) ? "" : $" · {other.Title}");
-		Recent = Store.Data.Items.OrderByDescending(d => d.Date).Take(40).Select(d => new RowItem
+		var recent = Store.Data.Items.OrderByDescending(d => d.Date).Take(40).Select(d => new RowItem
 		{
 			Title = string.IsNullOrWhiteSpace(d.Title) ? (d.Body.Length > 24 ? d.Body[..24] + "…" : d.Body) : d.Title,
 			Sub = $"{d.Date:yyyy.M.d (ddd)} · {d.Mood}" + (d.Weather == "" ? "" : $" · {d.Weather}"),
 			Badge = d.Author, BadgeColor = AppState.OwnerColor(d.Author),
 			Icon = "●", Tag = d
 		}).ToList();
+		Selection.SetRows(recent);
+		Recent = recent;
 		_loading = false;
+	}
+
+	/// <summary>지난 일기 선택 모드 (체크해서 한꺼번에 삭제)</summary>
+	public LifeSelect Selection { get; }
+	public DiaryVM() => Selection = new LifeSelect(t => ((DiaryItem)t).Id, DeleteMany);
+
+	/// <summary>체크한 일기 한꺼번에 삭제 (한 개 삭제와 같은 방법, 저장은 한 번, 되돌리기 가능)</summary>
+	private void DeleteMany(List<object> tags)
+	{
+		SaveIfChanged();   // 쓰던 일기 먼저 저장
+		var ids = tags.OfType<DiaryItem>().Select(d => d.Id).ToHashSet();
+		var del = Store.Data.Items.Where(d => ids.Contains(d.Id)).ToList();
+		if (del.Count == 0) return;
+		foreach (var d in del) Store.Data.Items.Remove(d);
+		Store.Save($"일기 삭제: {del.Count}개");
+		Load();
+		Toast.Show($"일기 {del.Count}개를 지웠어요", "되돌리기", () => { Store.Data.Items.AddRange(del); Store.Save($"일기 복구: {del.Count}개"); Load(); });
 	}
 
 	public void SaveIfChanged()
@@ -280,7 +324,7 @@ public static class DiaryPageBuilder
 		var title = Entry(nameof(DiaryVM.Title), "오늘의 제목");
 		title.FontSize = 17; title.FontAttributes = FontAttributes.Bold;
 		page.Content = WithBottomBar(Stack(
-			Nav(nameof(DiaryVM.DateLabel), vm.PrevCommand, vm.NextCommand, vm.TodayCommand),
+			Nav(nameof(DiaryVM.DateLabel), vm.PrevCommand, vm.NextCommand, vm.JumpCommand),
 			Pad(Chips(vm, nameof(DiaryVM.AuthorChips), nameof(DiaryVM.SetAuthorCommand)), 12, 0, 0),
 			Card(
 				new Label { Text = "기분", Style = Sty("Field") },
@@ -291,7 +335,7 @@ public static class DiaryPageBuilder
 				Box(Editor(nameof(DiaryVM.Body), "오늘 있었던 일을 적어보세요", 220)),
 				BoundHint(nameof(DiaryVM.SavedText)),
 				BoundHint(nameof(DiaryVM.Other))),
-			Card(CardTitle("지난 일기"), Rows(nameof(DiaryVM.Recent), vm.OpenCommand)),
+			Card(CardTitle("지난 일기"), LifeSelectUI.Header(vm.Selection), LifeSelectUI.Rows(nameof(DiaryVM.Recent), vm.OpenCommand, vm.Selection)),
 			Pad(new Button { Text = "이 날 일기 지우기", Style = Sty("Small"), BackgroundColor = Color.FromArgb("#FDECEC"), TextColor = Color.FromArgb("#E5484D"), HorizontalOptions = LayoutOptions.Start, Command = vm.DeleteCommand })),
 			Button("저장", "Primary", vm.SaveCommand));
 		return page;
@@ -332,14 +376,20 @@ public partial class ShoppingVM : ObservableObject
 		if (h != null) { InCategory = h.Category; if (string.IsNullOrEmpty(InPrice) && h.Price > 0) InPrice = h.Price.ToString("N0"); }
 	}
 
+	/// <summary>살 것 선택 모드 (체크해서 한꺼번에 삭제)</summary>
+	public LifeSelect Selection { get; }
+	public ShoppingVM() => Selection = new LifeSelect(t => ((ShopItem)t).Id, DeleteMany);
+
 	public void Refresh()
 	{
 		_store.ReloadIfChanged();
 		_store.Data.History ??= new();
 		var todo = _store.Data.Items.Where(i => !i.IsDone).ToList();
-		Groups = todo.GroupBy(i => i.Category)
+		var groups = todo.GroupBy(i => i.Category)
 			.OrderBy(g => Array.IndexOf(Categories, g.Key) is var x && x < 0 ? 99 : x)
 			.Select(g => new Section(g.Key, g.OrderByDescending(i => i.Urgent).ThenBy(i => i.AddedDate).Select(Row), $"{g.Count()}개")).ToList();
+		Selection.SetRows(groups.SelectMany(s => s.Rows));
+		Groups = groups;
 		Done = _store.Data.Items.Where(i => i.IsDone).OrderByDescending(i => i.DoneAt).Select(Row).ToList();
 		Summary = todo.Count == 0 ? "살 것이 없어요 🎉" : $"살 것 {todo.Count}개" + (todo.Count(i => i.Urgent) is var u && u > 0 ? $" (급한 것 {u}개)" : "") + (todo.Sum(i => i.Price) is var t && t > 0 ? $" · 예상 {t:N0}원" : "");
 		var unrec = _store.Data.Items.Where(i => i.IsDone && string.IsNullOrEmpty(i.LedgerEntryId)).ToList();
@@ -437,6 +487,23 @@ public partial class ShoppingVM : ObservableObject
 		Toast.Show($"'{it.Name}' 지웠어요", "되돌리기", () => { _store.Data.Items.Insert(Math.Min(idx, _store.Data.Items.Count), it); _store.Save($"쇼핑 복구: {it.Name}"); MainThread.BeginInvokeOnMainThread(Refresh); });
 	}
 
+	/// <summary>체크한 살 것 한꺼번에 삭제 (한 개 삭제와 같은 방법, 저장은 한 번, 되돌리기 가능)</summary>
+	private void DeleteMany(List<object> tags)
+	{
+		var ids = tags.OfType<ShopItem>().Select(i => i.Id).ToHashSet();
+		var removed = _store.Data.Items.Select((it, i) => (Idx: i, Item: it)).Where(x => ids.Contains(x.Item.Id)).ToList();
+		if (removed.Count == 0) return;
+		foreach (var (_, it) in removed) _store.Data.Items.Remove(it);
+		_store.Save($"쇼핑 삭제: {removed.Count}개");
+		Refresh();
+		Toast.Show($"{removed.Count}개를 지웠어요", "되돌리기", () =>
+		{
+			foreach (var (idx, it) in removed) _store.Data.Items.Insert(Math.Min(idx, _store.Data.Items.Count), it);
+			_store.Save($"쇼핑 복구: {removed.Count}개");
+			MainThread.BeginInvokeOnMainThread(Refresh);
+		});
+	}
+
 	[RelayCommand]
 	private void ClearDone()
 	{
@@ -497,7 +564,7 @@ public static class ShoppingPage
 		}.Visible(nameof(ShoppingVM.ShowMore));
 		var moreBtn = new Button { Text = "분류·수량·가격 ▾", Style = Sty("Small"), BackgroundColor = Colors.Transparent, HorizontalOptions = LayoutOptions.Start, Command = vm.ToggleMoreCommand };
 
-		var groups = Sections(nameof(ShoppingVM.Groups), vm.TapCommand);
+		var groups = LifeSelectUI.Sections(nameof(ShoppingVM.Groups), vm.TapCommand, vm.Selection);
 		var done = Rows(nameof(ShoppingVM.Done), vm.TapCommand);
 		page.Content = new ScrollView
 		{
@@ -505,6 +572,7 @@ public static class ShoppingPage
 				Card(addRow, moreBtn, more, BoundHint(nameof(ShoppingVM.Summary))),
 				Card(CardTitle("자주 사는 것 (누르면 바로 추가)"), Chips(vm, nameof(ShoppingVM.Frequent), nameof(ShoppingVM.QuickAddCommand))).Visible($"{nameof(ShoppingVM.Frequent)}.Count"),
 				Pad(Hint("물건을 누르면 '샀음'으로 체크돼요."), 16),
+				Pad(LifeSelectUI.Header(vm.Selection), 12, 2, 0),
 				groups,
 				Card(
 					CardTitle("산 것 (누르면 되돌리기·지우기)"),
@@ -549,7 +617,7 @@ public partial class ScheduleVM : ObservableObject
 	[ObservableProperty] private List<SchedCell> _cells = new();
 	[ObservableProperty] private List<RowItem> _dayRows = new();
 	[ObservableProperty] private List<RowItem> _upcoming = new();
-	public string MonthLabel => Month.ToString("yyyy년 M월");
+	public string MonthLabel => Month.ToString("yyyy년 M월") + " ▾";
 	public string SelectedLabel => Selected.ToString("M월 d일 dddd") + (KoreanHolidays.Name(Selected) is { } h ? $" · {h}" : "");
 	partial void OnMonthChanged(DateTime value) { OnPropertyChanged(nameof(MonthLabel)); Refresh(); }
 	partial void OnSelectedChanged(DateTime value)
@@ -560,6 +628,8 @@ public partial class ScheduleVM : ObservableObject
 	[RelayCommand] private void PrevMonth() => Month = Month.AddMonths(-1);
 	[RelayCommand] private void NextMonth() => Month = Month.AddMonths(1);
 	[RelayCommand] private void Today() => Selected = DateTime.Today;
+	/// <summary>제목 누르면 연도 → 월 → 일 고르기</summary>
+	[RelayCommand] private async Task Jump() { if (await DateJumpPicker.PickAsync(Selected) is { } d) { Month = new(d.Year, d.Month, 1); Selected = d; } }
 	[RelayCommand] private void Pick(SchedCell c) => Selected = c.Date;
 	[RelayCommand] private Task Add() => VmPage.Push(ScheduleEditPage.Create(this, null, Selected));
 	[RelayCommand]
@@ -577,6 +647,26 @@ public partial class ScheduleVM : ObservableObject
 			Refresh();
 		}
 		else if (a == "지우기") await DeleteAsync(o.Item);
+	}
+
+	/// <summary>그날 일정 선택 모드 (체크해서 한꺼번에 삭제)</summary>
+	public LifeSelect Selection { get; }
+	public ScheduleVM() => Selection = new LifeSelect(t => ((Occurrence)t).Item.Id, DeleteMany, list =>
+	{
+		var items = list.OfType<Occurrence>().Select(o => o.Item).Distinct().ToList();
+		return $"{items.Count}개를 삭제할까요?" + (items.Any(i => i.Repeat != "없음") ? "\n(반복 일정은 모든 회차가 지워져요)" : "");
+	});
+
+	/// <summary>체크한 일정 한꺼번에 삭제 (한 개 삭제와 같은 방법, 저장은 한 번, 되돌리기 가능)</summary>
+	private void DeleteMany(List<object> tags)
+	{
+		var ids = tags.OfType<Occurrence>().Select(o => o.Item.Id).ToHashSet();
+		var del = Store.Data.Items.Where(i => ids.Contains(i.Id)).ToList();
+		if (del.Count == 0) return;
+		foreach (var it in del) Store.Data.Items.Remove(it);
+		Store.Save($"일정 삭제: {del.Count}개");
+		Refresh();
+		Toast.Show($"일정 {del.Count}개를 지웠어요", "되돌리기", () => { Store.Data.Items.AddRange(del); Store.Save($"일정 복구: {del.Count}개"); MainThread.BeginInvokeOnMainThread(Refresh); });
 	}
 
 	public async Task DeleteAsync(ScheduleItem it)
@@ -604,7 +694,9 @@ public partial class ScheduleVM : ObservableObject
 				Dots = occ.Where(o => o.Start <= d && o.End >= d).Take(3).Select(o => Color.FromArgb(o.Color)).ToList()
 			};
 		}).ToList();
-		DayRows = ScheduleLogic.Expand(Store.Data.Items, Selected.Date, Selected.Date).OrderBy(o => o.Item.IsAllDay ? 0 : 1).ThenBy(o => o.Item.StartTime).Select(Row).ToList();
+		var dayRows = ScheduleLogic.Expand(Store.Data.Items, Selected.Date, Selected.Date).OrderBy(o => o.Item.IsAllDay ? 0 : 1).ThenBy(o => o.Item.StartTime).Select(Row).ToList();
+		Selection.SetRows(dayRows);
+		DayRows = dayRows;
 		Upcoming = ScheduleLogic.Expand(Store.Data.Items, DateTime.Today, DateTime.Today.AddDays(60)).Where(o => !o.IsDone).OrderBy(o => o.Start).Take(15).Select(Row).ToList();
 	}
 
@@ -739,10 +831,11 @@ public static class SchedulePage
 			Children =
 			{
 				new ScrollView { Content = Stack(
-					Nav(nameof(ScheduleVM.MonthLabel), vm.PrevMonthCommand, vm.NextMonthCommand),
+					Nav(nameof(ScheduleVM.MonthLabel), vm.PrevMonthCommand, vm.NextMonthCommand, vm.JumpCommand),
 					today,
 					new Border { Style = Sty("Card"), Padding = new Thickness(6, 8), Content = new VerticalStackLayout { Children = { week, grid } } },
-					Card(Bound(nameof(ScheduleVM.SelectedLabel), 15, true), Hint("일정이 없어요. + 로 추가하세요.").Visible($"{nameof(ScheduleVM.DayRows)}.Count", invert: true), Rows(nameof(ScheduleVM.DayRows), vm.OpenCommand)),
+					Card(Bound(nameof(ScheduleVM.SelectedLabel), 15, true), Hint("일정이 없어요. + 로 추가하세요.").Visible($"{nameof(ScheduleVM.DayRows)}.Count", invert: true),
+						LifeSelectUI.Header(vm.Selection), LifeSelectUI.Rows(nameof(ScheduleVM.DayRows), vm.OpenCommand, vm.Selection)),
 					Card(CardTitle("다가오는 일정 (60일)"), Rows(nameof(ScheduleVM.Upcoming), vm.OpenCommand))) },
 				Fab(vm.AddCommand)
 			}
@@ -786,5 +879,161 @@ public static class ScheduleEditPage
 			}
 		}, Button("저장", "Primary", vm.SaveCommand));
 		return page;
+	}
+}
+
+// ═══════════════════════ 생활 목록 공통: 선택 모드 (체크해서 한꺼번에 삭제) ═══════════════════════
+/// <summary>
+/// 목록의 "선택" 모드: 줄마다 체크 칸, 줄을 누르면 (열지 않고) 체크만 바뀜, 전체 선택, 선택 삭제 (N), 취소.
+/// 체크 상태는 화면에만 두고 저장 데이터에는 안 넣음. 줄은 RowItem.Tag의 key(Id)로 기억해서 목록을 새로 그려도 유지.
+/// </summary>
+public partial class LifeSelect : ObservableObject
+{
+	private readonly Func<object, string> _key;
+	private readonly Action<List<object>> _delete;
+	private readonly Func<List<object>, string>? _confirm;
+	private readonly HashSet<string> _checked = new();
+	private readonly Dictionary<CheckBox, string> _boxes = new();
+	private List<RowItem> _rows = new();
+
+	[ObservableProperty] private bool _isOn;
+	[ObservableProperty] private int _count;
+	public bool HasChecked => Count > 0;
+	public string DeleteText => $"선택 삭제 ({Count})";
+	public bool AllChecked => _rows.Count > 0 && Count == _rows.Count;
+	public string AllText => AllChecked ? "☑ 전체 선택" : "☐ 전체 선택";
+	public bool CanStart => !IsOn && _rows.Count > 0;
+
+	public LifeSelect(Func<object, string> key, Action<List<object>> delete, Func<List<object>, string>? confirm = null)
+	{
+		_key = key; _delete = delete; _confirm = confirm;
+	}
+
+	partial void OnIsOnChanged(bool value) { if (!value) _checked.Clear(); Sync(); }
+	partial void OnCountChanged(int value) { OnPropertyChanged(nameof(HasChecked)); OnPropertyChanged(nameof(DeleteText)); }
+
+	/// <summary>목록을 새로 만들기 직전에 (지금 보이는 줄). 안 보이게 된 줄의 체크는 지움</summary>
+	public void SetRows(IEnumerable<RowItem> rows)
+	{
+		_rows = rows.Where(r => r.Tag != null).ToList();
+		_checked.IntersectWith(_rows.Select(r => _key(r.Tag!)));
+		_boxes.Clear();
+		if (_rows.Count == 0 && IsOn) IsOn = false; else Sync();
+	}
+
+	public bool IsChecked(RowItem r) => r.Tag != null && _checked.Contains(_key(r.Tag));
+
+	public void Toggle(RowItem r)
+	{
+		if (r.Tag == null) return;
+		var k = _key(r.Tag);
+		if (!_checked.Remove(k)) _checked.Add(k);
+		Sync();
+	}
+
+	/// <summary>줄의 체크 칸을 기억 (BindingContext가 바뀔 때)</summary>
+	public void Register(CheckBox cb, RowItem? r)
+	{
+		if (r?.Tag == null) { _boxes.Remove(cb); return; }
+		var k = _key(r.Tag);
+		_boxes[cb] = k;
+		cb.IsChecked = _checked.Contains(k);
+	}
+
+	[RelayCommand] private void Start() => IsOn = true;
+	[RelayCommand] private void Cancel() => IsOn = false;
+
+	[RelayCommand]
+	private void ToggleAll()
+	{
+		if (AllChecked) _checked.Clear();
+		else foreach (var r in _rows) _checked.Add(_key(r.Tag!));
+		Sync();
+	}
+
+	[RelayCommand]
+	private async Task DeleteChecked()
+	{
+		var list = _rows.Where(IsChecked).Select(r => r.Tag!).ToList();
+		if (list.Count == 0) return;
+		var msg = _confirm?.Invoke(list) ?? $"{list.Count}개를 삭제할까요?";
+		if (!await Shell.Current.DisplayAlert("삭제 확인", msg, "삭제", "취소")) return;
+		IsOn = false;   // 체크도 지움
+		_delete(list);
+	}
+
+	private void Sync()
+	{
+		foreach (var (cb, k) in _boxes) cb.IsChecked = _checked.Contains(k);
+		Count = _rows.Count(IsChecked);
+		OnPropertyChanged(nameof(AllChecked)); OnPropertyChanged(nameof(AllText)); OnPropertyChanged(nameof(CanStart));
+	}
+}
+
+/// <summary>선택 모드 화면 부품: 머리줄 버튼 + 체크 칸이 붙는 목록 (UI.Rows / UI.Sections와 같은 모양)</summary>
+public static class LifeSelectUI
+{
+	/// <summary>"선택" 버튼 / 선택 모드: 전체 선택 · 선택 삭제 (N) · 취소</summary>
+	public static View Header(LifeSelect sel)
+	{
+		var start = new Button { Text = "선택", Style = Sty("Small"), BackgroundColor = Color.FromArgb("#F1F3F6"), TextColor = Col("Sub"), HorizontalOptions = LayoutOptions.End, Command = sel.StartCommand };
+		start.SetBinding(VisualElement.IsVisibleProperty, new Binding(nameof(LifeSelect.CanStart), source: sel));
+		var all = new Button { Style = Sty("Small"), BackgroundColor = Color.FromArgb("#F1F3F6"), TextColor = Col("Text"), Command = sel.ToggleAllCommand };
+		all.SetBinding(Microsoft.Maui.Controls.Button.TextProperty, new Binding(nameof(LifeSelect.AllText), source: sel));
+		var del = new Button { Style = Sty("Small"), BackgroundColor = Color.FromArgb("#FDECEC"), TextColor = Color.FromArgb("#E5484D"), Command = sel.DeleteCheckedCommand };
+		del.SetBinding(Microsoft.Maui.Controls.Button.TextProperty, new Binding(nameof(LifeSelect.DeleteText), source: sel));
+		del.SetBinding(VisualElement.IsVisibleProperty, new Binding(nameof(LifeSelect.HasChecked), source: sel));
+		var cancel = new Button { Text = "취소", Style = Sty("Small"), BackgroundColor = Colors.Transparent, TextColor = Col("Sub"), Command = sel.CancelCommand };
+		var mode = new HorizontalStackLayout { Spacing = 6, Children = { all, del, cancel } };
+		mode.SetBinding(VisualElement.IsVisibleProperty, new Binding(nameof(LifeSelect.IsOn), source: sel));
+		var g = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) } };
+		g.Add(mode, 0); g.Add(start, 1);
+		return g;
+	}
+
+	/// <summary>RowItem 목록 + 선택 모드 체크 칸</summary>
+	public static VerticalStackLayout Rows(string itemsPath, System.Windows.Input.ICommand tap, LifeSelect sel)
+	{
+		var v = new VerticalStackLayout();
+		v.SetBinding(BindableLayout.ItemsSourceProperty, itemsPath);
+		BindableLayout.SetItemTemplate(v, new DataTemplate(() => Row(tap, sel)));
+		return v;
+	}
+
+	/// <summary>Section 목록 (묶음마다 카드) + 선택 모드 체크 칸</summary>
+	public static VerticalStackLayout Sections(string itemsPath, System.Windows.Input.ICommand tap, LifeSelect sel)
+	{
+		var v = new VerticalStackLayout();
+		v.SetBinding(BindableLayout.ItemsSourceProperty, itemsPath);
+		BindableLayout.SetItemTemplate(v, new DataTemplate(() =>
+		{
+			var head = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) } };
+			head.Add(Bound(nameof(Section.Title), 15, true)); head.Add(Bound(nameof(Section.Right), 13.5, true, "Sub"), 1);
+			head.SetBinding(VisualElement.IsVisibleProperty, nameof(Section.HasTitle));
+			var rows = new VerticalStackLayout();
+			rows.SetBinding(BindableLayout.ItemsSourceProperty, nameof(Section.Rows));
+			BindableLayout.SetItemTemplate(rows, new DataTemplate(() => Row(tap, sel)));
+			return new Border { Style = Sty("Card"), Content = new VerticalStackLayout { Children = { head, rows } } };
+		}));
+		return v;
+	}
+
+	/// <summary>한 줄: 선택 모드면 왼쪽에 체크 칸이 보이고, 누르면 체크만 바뀜 (아니면 원래 동작)</summary>
+	private static View Row(System.Windows.Input.ICommand tap, LifeSelect sel)
+	{
+		var cb = new CheckBox { InputTransparent = true, VerticalOptions = LayoutOptions.Center, MinimumWidthRequest = 0, Margin = new Thickness(-8, 0, 4, 0), Color = Col("Brand") };
+		cb.SetBinding(VisualElement.IsVisibleProperty, new Binding(nameof(LifeSelect.IsOn), source: sel));
+		cb.BindingContextChanged += (_, _) => sel.Register(cb, cb.BindingContext as RowItem);
+		var g = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star) }, BackgroundColor = Colors.Transparent };
+		g.Add(cb, 0); g.Add(RowView(null), 1);
+		var t = new TapGestureRecognizer();
+		t.Tapped += (_, _) =>
+		{
+			if (g.BindingContext is not RowItem r) return;
+			if (sel.IsOn) sel.Toggle(r);
+			else if (tap.CanExecute(r)) tap.Execute(r);
+		};
+		g.GestureRecognizers.Add(t);
+		return g;
 	}
 }

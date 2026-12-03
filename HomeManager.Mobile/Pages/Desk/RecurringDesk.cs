@@ -77,8 +77,12 @@ public static class RecurringDesk
 		if (items.Count == 0)
 			leftTop.Add(CardsDesk.Empty("관리비, 통신비, 보험료, 구독료, 월급, 적금 자동이체처럼 정해진 날 반복되는 걸 등록하면\n날짜가 되면 가계부에 자동으로 적히고, 달력과 '예정'에 미리 보여요."));
 
+		// 여러 개 선택 → 한 번에 삭제
+		var recChecks = new Checks(keys => RecurringBulk.DeleteRecurringsAsync(keys.Cast<RecurringItem>().ToList()));
+		if (items.Count > 0) leftTop.Add(recChecks.Bar);
+
 		var list = new VerticalStackLayout();
-		foreach (var r in items) list.Add(RecurringLine(r));
+		foreach (var r in items) list.Add(recChecks.Wrap(r.Item, RecurringLine(r)));
 		var left = new Grid { RowDefinitions = { new(GridLength.Auto), new(GridLength.Star) } };
 		left.Add(leftTop, 0, 0);
 		left.Add(new ScrollView { Content = list }, 0, 1);
@@ -111,9 +115,13 @@ public static class RecurringDesk
 		hint.FontSize = 11; hint.Margin = new Thickness(0, 0, 0, 8);
 		rightTop.Add(hint);
 
+		// 여러 개 선택 → 한 번에 삭제 (= 그 회차 건너뛰기, 고정 항목 회차만 체크 가능)
+		var upChecks = new Checks(keys => RecurringBulk.SkipUpcomingAsync(keys.Cast<UpcomingItem>().ToList()));
+		if (upcoming.Count > 0) rightTop.Add(upChecks.Bar);
+
 		var upList = new VerticalStackLayout();
 		if (upcoming.Count == 0) upList.Add(CardsDesk.Empty("예정된 항목이 없어요."));
-		foreach (var u in upcoming) upList.Add(UpcomingLine(u));
+		foreach (var u in upcoming) upList.Add(upChecks.Wrap(u, UpcomingLine(u), u.CanSkip));
 		var right = new Grid { RowDefinitions = { new(GridLength.Auto), new(GridLength.Star) } };
 		right.Add(rightTop, 0, 0);
 		right.Add(new ScrollView { Content = upList }, 0, 1);
@@ -257,6 +265,77 @@ public static class RecurringDesk
 		};
 		Desktop.Tap(b, onTap, DK.Bg);
 		return b;
+	}
+
+	/// <summary>한 목록의 체크 묶음: 머리의 [전체 선택]·[선택 삭제 (N)] + 줄마다 체크 칸 (체크는 화면에서만)</summary>
+	private sealed class Checks
+	{
+		private readonly Dictionary<object, CheckBox> _boxes = new();
+		private readonly HashSet<object> _set = new();
+		private readonly CheckBox _all;
+		private readonly Border _del;
+		private readonly Label _delLabel;
+		private bool _sync;
+		public View Bar { get; }
+
+		public Checks(Func<IReadOnlyCollection<object>, Task<bool>> onDelete)
+		{
+			_all = Box(false);
+			_all.CheckedChanged += (_, a) =>
+			{
+				if (_sync) return;
+				_sync = true;
+				foreach (var cb in _boxes.Values) cb.IsChecked = a.Value;
+				_sync = false;
+				Update();
+			};
+			var allLabel = new Label { Text = "전체 선택", FontSize = 12, TextColor = DK.Text, VerticalOptions = LayoutOptions.Center };
+			Desktop.Tap(allLabel, () => _all.IsChecked = !_all.IsChecked, null);
+			_del = DK.DangerButton("선택 삭제 (0)", async () =>
+			{
+				if (await onDelete(_set.ToList())) _set.Clear();
+			});
+			_delLabel = (Label)((HorizontalStackLayout)_del.Content!).Children[0];
+			_del.IsVisible = false;
+			var g = DK.Cols("*,Auto", 10, DK.Row(2, _all, allLabel), _del);
+			g.Margin = new Thickness(0, 0, 0, 6);
+			Bar = g;
+		}
+
+		private static CheckBox Box(bool v) => new()
+		{
+			IsChecked = v, Color = DK.Primary, VerticalOptions = LayoutOptions.Center,
+			MinimumHeightRequest = 0, MinimumWidthRequest = 0, HeightRequest = 26, WidthRequest = 26, Margin = new Thickness(2, 0, 4, 0),
+		};
+
+		/// <summary>줄 왼쪽에 체크 칸 (enabled=false면 빈 칸만 둬서 줄 맞춤)</summary>
+		public View Wrap(object key, View row, bool enabled = true)
+		{
+			var g = new Grid { ColumnDefinitions = { new(new GridLength(32)), new(GridLength.Star) } };
+			if (enabled)
+			{
+				var cb = Box(false);
+				cb.CheckedChanged += (_, a) =>
+				{
+					if (a.Value) _set.Add(key); else _set.Remove(key);
+					if (!_sync) Update();
+				};
+				_boxes[key] = cb;
+				g.Add(cb, 0);
+			}
+			g.Add(row, 1);
+			return g;
+		}
+
+		private void Update()
+		{
+			var n = _set.Count;
+			_delLabel.Text = $"선택 삭제 ({n})";
+			_del.IsVisible = n > 0;
+			_sync = true;
+			_all.IsChecked = _boxes.Count > 0 && _boxes.Keys.All(_set.Contains);
+			_sync = false;
+		}
 	}
 
 	/// <summary>예정 항목 이름 클릭: 대출 → 계좌 수정, 카드대금 → 청구서, 고정 → 수정, 만기 → 자산 탭</summary>

@@ -96,11 +96,52 @@ public static class HistoryDesk
 		var sumLabel = new Label { FontSize = 14, VerticalOptions = LayoutOptions.Center };
 		var dupButton = DK.SecondaryButton("복사해서 새로", () => { if (Need(selected)) _ = Duplicate(selected!); });
 		ToolTipProperties.SetText(dupButton, "선택한 내역을 오늘 날짜로 복사");
+		// 체크해서 여러 개 지우기 (체크 상태는 화면에만, 저장 데이터에는 안 넣음)
+		var checkedSet = new HashSet<LedgerEntry>();
+		var rowChecks = new Dictionary<LedgerEntry, CheckBox>();
+		bool checkSync = false;
+		DateTime lastCheck = DateTime.MinValue;
+		var allBox = new CheckBox { Color = DK.Primary, VerticalOptions = LayoutOptions.Center, HorizontalOptions = LayoutOptions.Center, MinimumHeightRequest = 0, MinimumWidthRequest = 0, HeightRequest = 26, WidthRequest = 26, Margin = new Thickness(4, 0) };
+		ToolTipProperties.SetText(allBox, "전체 선택");
+		var delChecked = DK.DangerButton("선택 삭제 (0)", () => _ = DeleteChecked());
+		ToolTipProperties.SetText(delChecked, "체크한 내역을 한 번에 삭제");
+		var delCheckedLabel = ((Layout)delChecked.Content).Children.OfType<Label>().First();
+		delChecked.IsVisible = false;
+		void updateChecked()
+		{
+			var n = checkedSet.Count;
+			delChecked.IsVisible = n > 0;
+			delCheckedLabel.Text = $"선택 삭제 ({n})";
+			checkSync = true;
+			allBox.IsChecked = rows.Count > 0 && n == rows.Count;
+			checkSync = false;
+		}
+		allBox.CheckedChanged += (_, e) =>
+		{
+			if (checkSync) return;
+			// 지금 보이는(필터된) 내역 모두
+			if (e.Value) foreach (var r in rows) checkedSet.Add(r); else checkedSet.Clear();
+			checkSync = true;
+			foreach (var (en, cb) in rowChecks) cb.IsChecked = checkedSet.Contains(en);
+			checkSync = false;
+			updateChecked();
+		};
+		async Task DeleteChecked()
+		{
+			var list = rows.Where(checkedSet.Contains).ToList();
+			if (list.Count == 0) return;
+			if (!await Shell.Current.DisplayAlert("삭제 확인", $"{list.Count}개를 삭제할까요?", "삭제", "취소")) return;
+			// 한 개 삭제와 같은 방법으로 지우고 한 번만 저장 (되돌리기 한 번에)
+			foreach (var e in list) Store.Data.Entries.Remove(e);
+			checkedSet.Clear();
+			AppState.Save($"삭제: {list.Count}개");
+		}
 		var buttons = DK.Row(8,
 			DK.SecondaryButton("엑셀(CSV)로 내보내기", () => _ = ExportCsvAsync(rows, period)),
 			dupButton,
 			DK.SecondaryButton("수정", () => { if (Need(selected)) _ = Edit(selected!); }),
-			DK.DangerButton("삭제", () => { if (Need(selected)) Delete(selected!); }));
+			DK.DangerButton("삭제", () => { if (Need(selected)) Delete(selected!); }),
+			delChecked);
 		var sumRow = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, Margin = new Thickness(2, 0, 0, 10) };
 		sumRow.Add(sumLabel, 0);
 		sumRow.Add(buttons, 1);
@@ -118,6 +159,21 @@ public static class HistoryDesk
 
 		var cols = new List<DK.Col>
 		{
+			// 체크 칸 (머리줄은 아래에서 "전체 선택" 체크로 바꿈)
+			new("", "40", o =>
+			{
+				var e = (LedgerEntry)o;
+				var cb = new CheckBox { IsChecked = checkedSet.Contains(e), Color = DK.Primary, VerticalOptions = LayoutOptions.Center, HorizontalOptions = LayoutOptions.Center, MinimumHeightRequest = 0, MinimumWidthRequest = 0, HeightRequest = 26, WidthRequest = 26, Margin = new Thickness(4, 0) };
+				cb.CheckedChanged += (_, a) =>
+				{
+					if (checkSync) return;
+					lastCheck = DateTime.Now;
+					if (a.Value) checkedSet.Add(e); else checkedSet.Remove(e);
+					updateChecked();
+				};
+				rowChecks[e] = cb;
+				return cb;
+			}),
 			new("날짜", "125", o =>
 			{
 				var e = (LedgerEntry)o;
@@ -128,7 +184,8 @@ public static class HistoryDesk
 					if (l.Parent is not Grid g) return;
 					rowGrids[e] = g;
 					var dbl = new TapGestureRecognizer { NumberOfTapsRequired = 2 };
-					dbl.Tapped += (_, _) => _ = Edit(e);
+					// 체크 칸을 빠르게 두 번 눌렀을 때는 수정 창을 열지 않음
+					dbl.Tapped += (_, _) => { if ((DateTime.Now - lastCheck).TotalMilliseconds > 600) _ = Edit(e); };
 					g.GestureRecognizers.Add(dbl);
 					if (ReferenceEquals(e, selected)) select(e);
 				};
@@ -164,6 +221,13 @@ public static class HistoryDesk
 			}, TextAlignment.End),
 		};
 		var (tableView, fill) = DK.Table(cols, null, o => select((LedgerEntry)o), "조건에 맞는 내역이 없어요.");
+		// 머리줄 첫 칸 = "전체 선택" 체크
+		if (tableView is VerticalStackLayout hv && hv.Children.Count > 0 && hv.Children[0] is Grid hg)
+		{
+			var old = hg.Children.OfType<View>().FirstOrDefault(c => Grid.GetColumn(c) == 0);
+			if (old != null) hg.Children.Remove(old);
+			hg.Add(allBox, 0, 0);
+		}
 
 		// 머리줄은 고정, 줄만 스크롤 (PC DataGrid처럼)
 		Label more = null!;
@@ -186,7 +250,7 @@ public static class HistoryDesk
 
 		void draw()
 		{
-			rowGrids.Clear(); selGrid = null;
+			rowGrids.Clear(); selGrid = null; rowChecks.Clear();
 			fill(rows.Take(shown).ToList());
 			var left = rows.Count - shown;
 			more.IsVisible = left > 0;
@@ -226,6 +290,10 @@ public static class HistoryDesk
 			}
 			rows = q.OrderByDescending(e => e.Date).ThenByDescending(e => e.CreatedAt).ToList();
 			if (selected != null && !rows.Contains(selected)) selected = null;
+			// 다시 그려도 아직 보이는 내역의 체크는 유지
+			var rowSet = rows.ToHashSet();
+			checkedSet.RemoveWhere(e => !rowSet.Contains(e));
+			updateChecked();
 
 			decimal sum(string t) => rows.Where(e => e.Type == t).Sum(e => e.Amount);
 			var fs = new FormattedString();

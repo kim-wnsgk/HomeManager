@@ -31,7 +31,16 @@
             <Border BackgroundColor="White" StrokeShape="RoundRectangle 12" Stroke="{StaticResource Line}" Padding="10,0">
                 <Entry Placeholder="검색 (내용, 분류, 카드, 금액…) — 전체 기간" Text="{Binding Search}" FontSize="14" ClearButtonVisibility="WhileEditing" />
             </Border>
-            <Label Text="{Binding Summary}" Style="{StaticResource SubText}" Margin="4,6,0,0" />
+            <!-- 합계 + 선택 모드 (체크해서 여러 개 지우기) -->
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" Margin="4,6,0,0">
+                <Label Text="{Binding Summary}" Style="{StaticResource SubText}" VerticalOptions="Center" />
+                <Button Grid.Column="1" Style="{StaticResource Small}" Text="{Binding AllText}" Command="{Binding ToggleAllCommand}" IsVisible="{Binding SelectMode}" />
+                <Button Grid.Column="2" Style="{StaticResource Small}" Text="선택" Command="{Binding ToggleSelectCommand}">
+                    <Button.Triggers>
+                        <DataTrigger TargetType="Button" Binding="{Binding SelectMode}" Value="True"><Setter Property="Text" Value="취소" /></DataTrigger>
+                    </Button.Triggers>
+                </Button>
+            </Grid>
         </VerticalStackLayout>
 
         <CollectionView x:Name="EntryList" Grid.Row="4" ItemsSource="{Binding Groups}" IsGrouped="True" SelectionMode="None">
@@ -48,11 +57,15 @@
             </CollectionView.GroupHeaderTemplate>
             <CollectionView.ItemTemplate>
                 <DataTemplate>
-                    <Border BackgroundColor="White" StrokeThickness="0" StrokeShape="RoundRectangle 12" Margin="12,2" Padding="12,10">
+                    <Border BackgroundColor="{Binding CheckBg}" StrokeThickness="0" StrokeShape="RoundRectangle 12" Margin="12,2" Padding="12,10">
                         <Border.GestureRecognizers>
-                            <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:HistoryVM}}, Path=EditCommand}" CommandParameter="{Binding .}" />
+                            <!-- 선택 모드면 체크, 아니면 수정 -->
+                            <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:HistoryVM}}, Path=TapCommand}" CommandParameter="{Binding .}" />
                         </Border.GestureRecognizers>
-                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                        <Grid ColumnDefinitions="Auto,*">
+                        <CheckBox IsChecked="{Binding IsChecked}" InputTransparent="True" VerticalOptions="Center" MinimumWidthRequest="0" Margin="-8,0,4,0"
+                                  IsVisible="{Binding Source={RelativeSource AncestorType={x:Type vm:HistoryVM}}, Path=SelectMode}" />
+                        <Grid Grid.Column="1" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
                             <Border Style="{StaticResource Badge}" BackgroundColor="{Binding OwnerColor}">
                                 <Label Text="{Binding OwnerText}" FontSize="11" TextColor="White" />
                             </Border>
@@ -65,6 +78,7 @@
                                 <Label Text="{Binding TypeMark}" FontSize="10.5" TextColor="{StaticResource Sub}" HorizontalOptions="End" IsVisible="{Binding HasTypeMark}" />
                             </VerticalStackLayout>
                         </Grid>
+                        </Grid>
                     </Border>
                 </DataTemplate>
             </CollectionView.ItemTemplate>
@@ -73,6 +87,11 @@
 
         <Button Grid.Row="4" Text="+" FontSize="30" WidthRequest="60" HeightRequest="60" CornerRadius="30" Padding="0,-4,0,0"
                 BackgroundColor="{StaticResource Brand}" TextColor="White" HorizontalOptions="End" VerticalOptions="End" Margin="0,0,18,18"
-                Command="{Binding AddCommand}" />
+                Command="{Binding AddCommand}" IsVisible="{Binding ShowAdd}" />
+
+        <!-- 선택 삭제 (체크가 1개 이상일 때) -->
+        <Button Grid.Row="4" Text="{Binding DeleteCheckedText}" Command="{Binding DeleteCheckedCommand}" IsVisible="{Binding HasChecked}"
+                BackgroundColor="{StaticResource Expense}" TextColor="White" FontAttributes="Bold" CornerRadius="12" HeightRequest="48"
+                VerticalOptions="End" Margin="16,0,16,18" />
     </Grid>
 </ContentPage>

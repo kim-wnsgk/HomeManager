@@ -50,18 +50,108 @@ public static class SettingsDesk
 		public bool LogErrorsOnly, LogHideScreens = true;
 	}
 
-	private sealed class BudgetRow
+	/// <summary>체크 상태 (화면에서만, 저장 안 함)</summary>
+	private interface ICheck { bool IsChecked { get; set; } }
+
+	private sealed class BudgetRow : ICheck
 	{
 		public string Owner = Owners.All, Category = "전체", AmountText = "";
+		public bool IsChecked { get; set; }
 	}
 
-	private record AccRow(AccountInfo A, decimal Balance)
+	private record AccRow(AccountInfo A, decimal Balance) : ICheck
 	{
 		public string Title => string.IsNullOrWhiteSpace(A.Name) ? A.Bank : $"{A.Bank} · {A.Name}";
 		public string RateText => A.InterestRate > 0 ? $"연 {A.InterestRate:0.###}%" : "";
 		public string StatusText => A.IsClosed ? "해지" : A.ExcludeFromTotal ? "합계 제외" : "";
+		public bool IsChecked { get; set; }
 	}
-	private record CardRow(CardInfo C, string LinkedAccount, decimal ThisMonth);
+	private record CardRow(CardInfo C, string LinkedAccount, decimal ThisMonth) : ICheck
+	{
+		public bool IsChecked { get; set; }
+	}
+	private sealed class CatRow : ICheck
+	{
+		public CatRow(string name) { Name = name; }
+		public string Name { get; }
+		public bool IsChecked { get; set; }
+	}
+
+	/// <summary>
+	/// 한 목록의 체크 선택 (PC CheckGroup과 같음): 줄마다 체크칸(Box), 머리줄 '전체 선택'(All), 빨간 '선택 삭제 (N)'(DeleteButton — 0개면 숨김)
+	/// </summary>
+	private sealed class Picks
+	{
+		private readonly List<(ICheck Row, CheckBox Box)> _rows = new();
+		private readonly Label _delText;
+		private bool _sync;
+		public CheckBox All { get; }
+		public Border DeleteButton { get; }
+
+		public Picks(Func<Task> onDelete)
+		{
+			All = NewBox();
+			All.CheckedChanged += (_, a) =>
+			{
+				if (_sync) return;
+				_sync = true;
+				foreach (var (r, b) in _rows) { r.IsChecked = a.Value; b.IsChecked = a.Value; }
+				_sync = false;
+				Update();
+			};
+			DeleteButton = DK.DangerButton("선택 삭제 (0)", () => _ = onDelete());
+			_delText = (Label)((HorizontalStackLayout)DeleteButton.Content).Children[0];
+			DeleteButton.IsVisible = false;
+		}
+
+		/// <summary>줄 하나의 체크칸</summary>
+		public CheckBox Box(ICheck row)
+		{
+			var cb = NewBox();
+			cb.IsChecked = row.IsChecked;
+			cb.CheckedChanged += (_, a) => { CheckedAt = DateTime.Now; row.IsChecked = a.Value; if (!_sync) Update(); };
+			_rows.Add((row, cb));
+			return cb;
+		}
+
+		/// <summary>'전체 선택' + 글자 붙은 줄 (분류 목록 머리)</summary>
+		public View AllWithLabel()
+		{
+			var l = DK.T("전체 선택", 12);
+			Desktop.Tap(l, () => All.IsChecked = !All.IsChecked, null);
+			return DK.Row(2, All, l);
+		}
+
+		public void Update()
+		{
+			var n = _rows.Count(x => x.Row.IsChecked);
+			_delText.Text = $"선택 삭제 ({n})";
+			DeleteButton.IsVisible = n > 0;
+			_sync = true;
+			All.IsChecked = _rows.Count > 0 && n == _rows.Count;
+			_sync = false;
+		}
+
+		private static CheckBox NewBox() => new() { Color = DK.Primary, VerticalOptions = LayoutOptions.Center, HorizontalOptions = LayoutOptions.Center };
+	}
+
+	/// <summary>마지막으로 체크칸을 누른 때 — 체크칸을 누를 때 줄 열기(수정)가 같이 되지 않게</summary>
+	private static DateTime CheckedAt;
+	private static Action<object> OpenUnlessChecked(Action<object> open) => o =>
+		Application.Current!.Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(60), () =>
+		{
+			if ((DateTime.Now - CheckedAt).TotalMilliseconds > 400) open(o);
+		});
+
+	/// <summary>DK.Table 머리줄 첫 칸에 '전체 선택' 체크칸 넣기</summary>
+	private static void PutHeaderCheck(View table, CheckBox all)
+	{
+		if (table is VerticalStackLayout v && v.Children.Count > 0 && v.Children[0] is Grid header)
+		{
+			ToolTipProperties.SetText(all, "전체 선택");
+			header.Add(all, 0, 0);
+		}
+	}
 
 	public static Page Create()
 	{
@@ -174,8 +264,24 @@ public static class SettingsDesk
 		var s = AppState.Store;
 		var rows = s.Data.Accounts.OrderBy(a => a.IsClosed).ThenBy(a => a.Owner).ThenBy(a => Array.IndexOf(AccountKinds.List, a.Kind))
 			.Select(a => new AccRow(a, s.AccountBalance(a) + s.StockValueOf(a))).ToList();
+		// 체크한 계좌 한꺼번에 삭제 (한 개 삭제와 같은 방법 · 저장은 한 번)
+		var picks = new Picks(async () =>
+		{
+			var list = rows.Where(r => r.IsChecked).Select(r => r.A).ToList();
+			if (list.Count == 0) return;
+			var ids = list.Select(a => a.Id).ToHashSet();
+			var used = s.Data.Entries.Count(e => ids.Contains(e.AccountId) || ids.Contains(e.ToAccountId));
+			var msg = $"{list.Count}개를 삭제할까요?" + (used > 0
+				? $"\n\n선택한 계좌를 쓴 내역이 {used}건 있습니다.\n삭제하면 그 내역들에서 계좌 정보가 빠집니다. (내역 자체는 남음)\n삭제 대신 '해지됨'으로 표시하는 걸 추천해요."
+				: "");
+			if (!await Shell.Current.DisplayAlert("삭제 확인", msg, "삭제", "취소")) return;
+			foreach (var a in list) s.Data.Accounts.Remove(a);
+			foreach (var r in rows) r.IsChecked = false;
+			AppState.Save($"계좌 삭제: {list.Count}개");
+		});
 		var cols = new List<DK.Col>
 		{
+			new("", "40", o => picks.Box((AccRow)o)),
 			new("사용자", "70", o => DK.OwnerBadge(((AccRow)o).A.Owner)),
 			DK.TextCol("종류", "80", o => ((AccRow)o).A.Kind),
 			DK.TextCol("은행 · 이름", "*", o => ((AccRow)o).Title),
@@ -186,10 +292,12 @@ public static class SettingsDesk
 			DK.TextCol("현재 잔액", "130", o => DK.Won(((AccRow)o).Balance), TextAlignment.End, bold: true),
 			DK.TextCol("", "60", _ => "수정", color: _ => DK.Primary),
 		};
-		var (table, _) = DK.Table(cols, rows, o => _ = Push(AccountEditPage.Create(((AccRow)o).A)), "등록된 계좌가 없어요.");
+		var (table, _) = DK.Table(cols, rows, OpenUnlessChecked(o => _ = Push(AccountEditPage.Create(((AccRow)o).A))), "등록된 계좌가 없어요.");
+		PutHeaderCheck(table, picks.All);
+		picks.Update();
 		return Section(DK.Stack(0,
 			HeaderRow("내 계좌·자산 목록", "입출금통장, 예금, 적금, 증권, 현금지갑 등을 등록하세요. 행을 누르면 수정합니다.",
-				DK.PrimaryButton("＋ 계좌·자산 추가", () => _ = Push(AccountEditPage.Create(null)))),
+				DK.Row(8, picks.DeleteButton, DK.PrimaryButton("＋ 계좌·자산 추가", () => _ = Push(AccountEditPage.Create(null))))),
 			table));
 	}
 
@@ -200,8 +308,24 @@ public static class SettingsDesk
 		var m = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
 		var rows = s.Data.Cards.OrderBy(c => c.IsClosed).ThenBy(c => c.Owner).ThenBy(c => c.Kind)
 			.Select(c => new CardRow(c, s.AccountName(c.LinkedAccountId), s.CardUsage(c.Id, m, m.AddMonths(1).AddDays(-1)))).ToList();
+		// 체크한 카드 한꺼번에 삭제
+		var picks = new Picks(async () =>
+		{
+			var list = rows.Where(r => r.IsChecked).Select(r => r.C).ToList();
+			if (list.Count == 0) return;
+			var ids = list.Select(c => c.Id).ToHashSet();
+			var used = s.Data.Entries.Count(e => ids.Contains(e.CardId));
+			var msg = $"{list.Count}개를 삭제할까요?" + (used > 0
+				? $"\n\n선택한 카드로 쓴 내역이 {used}건 있습니다.\n삭제하면 통계에서 카드 이름이 사라집니다. 삭제 대신 '해지됨' 표시를 추천해요."
+				: "");
+			if (!await Shell.Current.DisplayAlert("삭제 확인", msg, "삭제", "취소")) return;
+			foreach (var c in list) s.Data.Cards.Remove(c);
+			foreach (var r in rows) r.IsChecked = false;
+			AppState.Save($"카드 삭제: {list.Count}개");
+		});
 		var cols = new List<DK.Col>
 		{
+			new("", "40", o => picks.Box((CardRow)o)),
 			new("사용자", "70", o => DK.OwnerBadge(((CardRow)o).C.Owner)),
 			DK.TextCol("종류", "80", o => ((CardRow)o).C.Kind),
 			DK.TextCol("카드", "*", o => ((CardRow)o).C.Display),
@@ -211,10 +335,12 @@ public static class SettingsDesk
 			DK.TextCol("이번 달 사용", "110", o => DK.Won(((CardRow)o).ThisMonth)),
 			DK.TextCol("", "60", _ => "수정", color: _ => DK.Primary),
 		};
-		var (table, _) = DK.Table(cols, rows, o => _ = Push(CardEditPage.Create(((CardRow)o).C)), "등록된 카드가 없어요.");
+		var (table, _) = DK.Table(cols, rows, OpenUnlessChecked(o => _ = Push(CardEditPage.Create(((CardRow)o).C))), "등록된 카드가 없어요.");
+		PutHeaderCheck(table, picks.All);
+		picks.Update();
 		return Section(DK.Stack(0,
 			HeaderRow("내 카드 목록", "카드사·카드 이름·결제일·결제 계좌를 등록해두면 입력할 때 골라 쓰기만 하면 돼요.",
-				DK.PrimaryButton("＋ 카드 추가", () => _ = Push(CardEditPage.Create(null)))),
+				DK.Row(8, picks.DeleteButton, DK.PrimaryButton("＋ 카드 추가", () => _ = Push(CardEditPage.Create(null))))),
 			table));
 	}
 
@@ -247,10 +373,25 @@ public static class SettingsDesk
 			var addBtn = DK.PrimaryButton("추가", add); addBtn.Padding = new Thickness(12, 6);
 			var inputRow = DK.Cols("*,6,Auto", 0, TextInput(get(), set, enter: add), new ContentView(), addBtn);
 			inputRow.Margin = new Thickness(0, 0, 0, 8);
-			var items = new VerticalStackLayout();
-			foreach (var c in list.ToList())
+			// 체크 선택 → 한꺼번에 삭제 (한 개 삭제와 같은 방법 · 저장은 한 번)
+			var catRows = list.Select(c => new CatRow(c)).ToList();
+			var picks = new Picks(async () =>
 			{
-				var name = c;
+				var names = catRows.Where(r => r.IsChecked).Select(r => r.Name).ToList();
+				if (names.Count == 0) return;
+				if (!await Shell.Current.DisplayAlert("삭제 확인", $"{names.Count}개를 삭제할까요?\n(이 분류로 적은 기존 내역은 그대로 남습니다)", "삭제", "취소")) return;
+				int n = names.Count(list.Remove);
+				foreach (var r in catRows) r.IsChecked = false;
+				if (n > 0) AppState.Save($"분류 삭제: {n}개");
+			});
+			picks.DeleteButton.Padding = new Thickness(12, 5);
+			var checkHead = DK.Cols("*,Auto", 0, picks.AllWithLabel(), picks.DeleteButton);
+			checkHead.Margin = new Thickness(6, 0, 0, 6);
+			checkHead.MinimumHeightRequest = 28;
+			var items = new VerticalStackLayout();
+			foreach (var cr in catRows)
+			{
+				var name = cr.Name;
 				var right = DK.Row(12,
 					DK.LinkButton("▲", () =>
 					{
@@ -260,13 +401,16 @@ public static class SettingsDesk
 						AppState.Store.Save(); AppState.RaiseChanged();
 					}),
 					RedLink("삭제", () => { if (list.Remove(name)) AppState.Save($"분류 삭제: {name}"); }));
-				var row = DK.Cols("*,Auto", 0, DK.T(name, 13), right);
+				var box = picks.Box(cr);
+				box.Margin = new Thickness(0, 0, 8, 0);
+				var row = DK.Cols("Auto,*,Auto", 0, box, DK.T(name, 13), right);
 				items.Add(new VerticalStackLayout
 				{
 					Children = { new ContentView { Padding = new Thickness(6, 5), Content = row }, new BoxView { HeightRequest = 1, Color = DK.Line } }
 				});
 			}
-			return DK.Stack(0, lbl, inputRow, items);
+			picks.Update();
+			return DK.Stack(0, lbl, inputRow, checkHead, items);
 		}
 
 		var cols = DK.Cols("*,24,*", 0,
@@ -290,12 +434,24 @@ public static class SettingsDesk
 
 		var owners = new List<string> { Owners.All, Owners.Husband, Owners.Wife, Owners.Joint };
 		var cats = new[] { "전체" }.Concat(d.ExpenseCategories).ToList();
-		const string widths = "120,10,160,10,160,*";
+		const string widths = "40,120,10,160,10,160,*";
+
+		// 체크한 예산 줄 한꺼번에 지우기 — 한 줄 삭제처럼 목록에서만 빼고, [예산 저장]을 눌러야 반영
+		var picks = new Picks(async () =>
+		{
+			var list = st.Budgets.Where(b => b.IsChecked).ToList();
+			if (list.Count == 0) return;
+			if (!await Shell.Current.DisplayAlert("삭제 확인", $"{list.Count}개를 삭제할까요?", "삭제", "취소")) return;
+			foreach (var b in list) st.Budgets.Remove(b);
+			st.BudgetMessage = $"{list.Count}줄을 지웠어요. [예산 저장]을 눌러야 반영돼요.";
+			render();
+		});
+		ToolTipProperties.SetText(picks.All, "전체 선택");
 
 		var title = DK.CardTitle("월 예산"); title.Margin = 0;
 		var sub = DK.SubText("한 달에 쓸 금액을 정해두면 '한눈에' 화면에 막대로 보여주고, 80%/100%가 되면 알림을 드려요. 전체 예산 + 분류별 예산(예: 외식 30만원)을 섞어서 쓸 수 있어요.");
 		sub.Margin = new Thickness(0, 4, 0, 12);
-		var head = DK.Cols(widths, 0, DK.SubText("누구"), new ContentView(), DK.SubText("분류"), new ContentView(), DK.SubText("한 달 금액"));
+		var head = DK.Cols(widths, 0, picks.All, DK.SubText("누구"), new ContentView(), DK.SubText("분류"), new ContentView(), DK.SubText("한 달 금액"));
 		head.Margin = new Thickness(0, 0, 0, 4);
 
 		Border pick(List<string> items, string sel, Action<string> set)
@@ -313,6 +469,7 @@ public static class SettingsDesk
 			var del = RedLink("삭제", () => { st.Budgets.Remove(r); render(); });
 			del.Margin = new Thickness(8, 0, 0, 0);
 			var g = DK.Cols(widths, 0,
+				picks.Box(r),
 				pick(owners, r.Owner, v => r.Owner = v), new ContentView(),
 				pick(cats, r.Category, v => r.Category = v), new ContentView(),
 				TextInput(r.AmountText, v => r.AmountText = v, align: TextAlignment.End), del);
@@ -332,7 +489,8 @@ public static class SettingsDesk
 			AppState.Save("예산 변경");
 			render();
 		});
-		var buttons = DK.Row(8, addBtn, saveBtn, msg);
+		picks.Update();
+		var buttons = DK.Row(8, addBtn, saveBtn, picks.DeleteButton, msg);
 		buttons.Margin = new Thickness(0, 8, 0, 0);
 		return Section(DK.Stack(0, title, sub, head, rows, buttons));
 	}

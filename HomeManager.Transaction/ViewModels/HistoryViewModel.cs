@@ -60,6 +60,49 @@ namespace HomeManager.Transaction.ViewModels
             Data.Entries.Remove(row.Entry);
             Store.Save($"삭제: {row.Description} {row.AmountText}");
         }
+
+        // ── 체크해서 여러 개 지우기 ──
+        [ObservableProperty] private int _checkedCount;
+        public bool HasChecked => CheckedCount > 0;
+        public string DeleteCheckedText => $"선택 삭제 ({CheckedCount})";
+        partial void OnCheckedCountChanged(int value) { OnPropertyChanged(nameof(HasChecked)); OnPropertyChanged(nameof(DeleteCheckedText)); }
+        private bool _allChecked, _syncing;
+        /// <summary>머리줄 "전체 선택": 지금 보이는(필터된) 줄 모두</summary>
+        public bool AllChecked
+        {
+            get => _allChecked;
+            set
+            {
+                if (_allChecked == value) return;
+                _allChecked = value; OnPropertyChanged();
+                if (_syncing) return;
+                _syncing = true;
+                foreach (var r in Rows) r.IsChecked = value;
+                _syncing = false;
+                UpdateChecked();
+            }
+        }
+        private void UpdateChecked()
+        {
+            CheckedCount = Rows.Count(r => r.IsChecked);
+            _syncing = true;
+            AllChecked = Rows.Count > 0 && CheckedCount == Rows.Count;
+            _syncing = false;
+        }
+        private void OnRowChanged(object? s, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(EntryRow.IsChecked) && !_syncing) UpdateChecked();
+        }
+        [RelayCommand] private void DeleteChecked()
+        {
+            var list = Rows.Where(r => r.IsChecked).ToList();
+            if (list.Count == 0) return;
+            if (MessageBox.Show($"{list.Count}개를 삭제할까요?", "삭제 확인", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            // 한 개 삭제와 같은 방법으로 지우고 한 번만 저장 (되돌리기 한 번에)
+            foreach (var r in list) Data.Entries.Remove(r.Entry);
+            foreach (var r in list) r.IsChecked = false;
+            Store.Save($"삭제: {list.Count}개");
+        }
         private bool _quiet;
         [RelayCommand] private void ClearFilters()
         {
@@ -100,7 +143,12 @@ namespace HomeManager.Transaction.ViewModels
                               || e.Amount.ToString().Contains(s.Replace(",", "")));
             }
             var list = q.OrderByDescending(e => e.Date).ThenByDescending(e => e.CreatedAt).ToList();
-            Rows = list.Select(e => new EntryRow(e, Store)).ToList();
+            // 다시 그려도 아직 보이는 내역의 체크는 유지
+            var keep = Rows.Where(r => r.IsChecked).Select(r => r.Entry).ToHashSet();
+            foreach (var r in Rows) r.PropertyChanged -= OnRowChanged;
+            Rows = list.Select(e => new EntryRow(e, Store) { IsChecked = keep.Contains(e) }).ToList();
+            foreach (var r in Rows) r.PropertyChanged += OnRowChanged;
+            UpdateChecked();
             SumIncome   = list.Where(e => e.Type == EntryTypes.Income).Sum(e => e.Amount);
             SumExpense  = list.Where(e => e.Type == EntryTypes.Expense).Sum(e => e.Amount);
             SumTransfer = list.Where(e => e.Type == EntryTypes.Transfer).Sum(e => e.Amount);

@@ -90,7 +90,7 @@ internal sealed class CarDeskView
 		(_from, _to) = (_month, _month.AddMonths(1).AddDays(-1));
 
 		// 왼쪽: 기록 목록 카드 / 오른쪽: 빠른 입력·우리 차·통계 (WPF Grid * / 16 / 360)
-		var left = DK.Card(DK.Stack(0, BuildTabs(), _list));
+		var left = DK.Card(DK.Stack(0, BuildTabs(), BuildSelectBar(), _list));
 		left.VerticalOptions = LayoutOptions.Start;
 		var right = new VerticalStackLayout
 		{
@@ -237,7 +237,7 @@ internal sealed class CarDeskView
 					Padding = new Thickness(14, 8), Margin = new Thickness(0, 0, 2, 0), Content = h,
 				};
 				var k = key;
-				Desktop.Tap(b, () => { _subTab = k; draw(k); Refresh(); }, on ? null : DK.Bg);
+				Desktop.Tap(b, () => { _subTab = k; _checked.Clear(); draw(k); Refresh(); }, on ? null : DK.Bg);
 				row.Add(b);
 			}
 		}
@@ -362,7 +362,7 @@ internal sealed class CarDeskView
 
 	private void FocusQuickInput()
 	{
-		if (_subTab != "날짜별") { _subTab = "날짜별"; _drawTabs(_subTab); Refresh(); }
+		if (_subTab != "날짜별") { _subTab = "날짜별"; _checked.Clear(); _drawTabs(_subTab); Refresh(); }
 		_qDistanceEntry.Focus();
 	}
 
@@ -485,6 +485,7 @@ internal sealed class CarDeskView
 
 		// 기록 목록
 		Func<string, string>? vn = multi ? VName : null;
+		_boxes.Clear();
 		_list.Content = _subTab switch
 		{
 			"주유" => FuelList(fuels, vn, lastPrice),
@@ -492,6 +493,8 @@ internal sealed class CarDeskView
 			"정비" => MaintList(maints, vn),
 			_ => DayList(fuels, trips, maints, vn),
 		};
+		_checked.IntersectWith(_boxes.Keys);   // 안 보이는(지워진) 줄의 체크는 버림
+		UpdateSelectBar();
 
 		// 비용 구성 / 목적별 거리
 		var cost = CarKit.Bars(new[]
@@ -569,7 +572,7 @@ internal sealed class CarDeskView
 	// ── 날짜별 (WPF CarDaily.BuildDays) ──
 	private record CarItem(DateTime Date, CarRecordKind Kind, object Log, string Owner, string Icon, string Title, string Detail, string Main, decimal Cost, string Color);
 
-	private static View DayList(List<FuelLog> fuels, List<TripLog> trips, List<MaintenanceLog> maints, Func<string, string>? vName)
+	private View DayList(List<FuelLog> fuels, List<TripLog> trips, List<MaintenanceLog> maints, Func<string, string>? vName)
 	{
 		string V(string id) => vName == null ? "" : " · " + vName(id);
 		var items = new List<CarItem>();
@@ -649,7 +652,7 @@ internal sealed class CarDeskView
 				var row = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) } };
 				row.Add(icon, 0); row.Add(mid, 1); row.Add(right, 2);
 				var log = it.Log;
-				rows.Add(CarKit.RowButton(row, () => EditLog(log), "눌러서 수정"));
+				rows.Add(WithCheck(log, CarKit.RowButton(row, () => EditLog(log), "눌러서 수정")));
 			}
 
 			stack.Add(new Border
@@ -675,7 +678,7 @@ internal sealed class CarDeskView
 		return CarKit.RowButton(g, open, string.IsNullOrWhiteSpace(tip) ? null : tip);
 	}
 
-	private static View FuelList(List<FuelLog> fuels, Func<string, string>? vName, string lastPrice)
+	private View FuelList(List<FuelLog> fuels, Func<string, string>? vName, string lastPrice)
 	{
 		var s = new VerticalStackLayout();
 		if (lastPrice != "") { var l = DK.SubText(lastPrice); l.Margin = new Thickness(8, 0, 0, 6); s.Add(l); }
@@ -685,12 +688,12 @@ internal sealed class CarDeskView
 			var title = (string.IsNullOrWhiteSpace(f.Station) ? "주유" : f.Station) + (vName == null ? "" : $" · {vName(f.VehicleId)}");
 			var right = new Label { Text = $"{f.Amount:N0}원", FontSize = 14, FontAttributes = FontAttributes.Bold, TextColor = DK.Expense, HorizontalOptions = LayoutOptions.End, VerticalOptions = LayoutOptions.Start };
 			var log = f;
-			s.Add(LogRow(f.Owner, title, f.Date.ToString("yyyy.MM.dd (ddd)"), $"{f.FuelType} {f.Liters:0.##}L × {f.UnitPrice:N0}원", right, () => EditLog(log)));
+			s.Add(WithCheck(log, LogRow(f.Owner, title, f.Date.ToString("yyyy.MM.dd (ddd)"), $"{f.FuelType} {f.Liters:0.##}L × {f.UnitPrice:N0}원", right, () => EditLog(log))));
 		}
 		return s;
 	}
 
-	private static View TripList(List<TripLog> trips, Func<string, string>? vName)
+	private View TripList(List<TripLog> trips, Func<string, string>? vName)
 	{
 		var s = new VerticalStackLayout();
 		if (trips.Count == 0) s.Add(CarKit.Empty("[＋ 운행]으로 날짜·목적·출발/도착·거리를 적으면 목적별 주행거리와 하이패스·주차비를 정리해 드려요."));
@@ -705,12 +708,12 @@ internal sealed class CarDeskView
 			}.Where(x => x != ""));
 			var right = new Label { Text = $"{t.Distance:N1} km", FontSize = 14, FontAttributes = FontAttributes.Bold, TextColor = DK.Primary, VerticalOptions = LayoutOptions.Center };
 			var log = t;
-			s.Add(LogRow(t.Owner, route, t.Date.ToString("yyyy.MM.dd (ddd)"), detail, right, () => EditLog(log), t.Memo));
+			s.Add(WithCheck(log, LogRow(t.Owner, route, t.Date.ToString("yyyy.MM.dd (ddd)"), detail, right, () => EditLog(log), t.Memo)));
 		}
 		return s;
 	}
 
-	private static View MaintList(List<MaintenanceLog> maints, Func<string, string>? vName)
+	private View MaintList(List<MaintenanceLog> maints, Func<string, string>? vName)
 	{
 		var s = new VerticalStackLayout();
 		if (maints.Count == 0) s.Add(CarKit.Empty("엔진오일·타이어·검사·보험 등을 [＋ 정비]로 적고 '다음 교체 km/날짜'를 넣으면 때가 되면 알려드려요."));
@@ -720,8 +723,77 @@ internal sealed class CarDeskView
 			var detail = string.Join(" · ", new[] { m.Shop, m.NextDate.HasValue ? $"다음 {m.NextDate:yyyy.MM.dd}" : "" }.Where(x => !string.IsNullOrWhiteSpace(x)));
 			var right = new Label { Text = $"{m.Amount:N0}원", FontSize = 14, FontAttributes = FontAttributes.Bold, TextColor = DK.Expense, VerticalOptions = LayoutOptions.Center };
 			var log = m;
-			s.Add(LogRow(m.Owner, title, m.Date.ToString("yyyy.MM.dd (ddd)"), detail, right, () => EditLog(log)));
+			s.Add(WithCheck(log, LogRow(m.Owner, title, m.Date.ToString("yyyy.MM.dd (ddd)"), detail, right, () => EditLog(log))));
 		}
 		return s;
+	}
+
+	// ═════════════ 여러 개 선택 → 한 번에 삭제 (보이는 탭 기준) ═════════════
+	private readonly HashSet<object> _checked = new();                     // 체크한 기록 (화면에서만, 저장 안 됨)
+	private readonly Dictionary<object, CheckBox> _boxes = new();          // 지금 보이는 줄의 체크 칸
+	private CheckBox _allBox = null!;
+	private Border _deleteChecked = null!;
+	private Label _deleteCheckedLabel = null!;
+	private bool _syncChecks;
+
+	private View BuildSelectBar()
+	{
+		var all = (HorizontalStackLayout)CarKit.Check("전체 선택", false, v => { if (!_syncChecks) SetAllChecked(v); });
+		_allBox = (CheckBox)all.Children[0];
+		((Label)all.Children[1]).FontSize = 12;
+		_deleteChecked = DK.DangerButton("선택 삭제 (0)", () => _ = DeleteChecked());
+		_deleteCheckedLabel = (Label)((HorizontalStackLayout)_deleteChecked.Content!).Children[0];
+		_deleteChecked.IsVisible = false;
+		var g = DK.Cols("*,Auto", 10, all, _deleteChecked);
+		g.Margin = new Thickness(4, 0, 0, 8);
+		return g;
+	}
+
+	/// <summary>줄 왼쪽에 체크 칸 (체크 칸을 눌러도 수정 창은 안 열림)</summary>
+	private View WithCheck(object log, View row)
+	{
+		var cb = new CheckBox
+		{
+			IsChecked = _checked.Contains(log), Color = DK.Primary, VerticalOptions = LayoutOptions.Center,
+			MinimumHeightRequest = 0, MinimumWidthRequest = 0, HeightRequest = 26, WidthRequest = 26, Margin = new Thickness(2, 0, 4, 0),
+		};
+		cb.CheckedChanged += (_, a) =>
+		{
+			if (a.Value) _checked.Add(log); else _checked.Remove(log);
+			if (!_syncChecks) UpdateSelectBar();
+		};
+		_boxes[log] = cb;
+		var g = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star) } };
+		g.Add(cb, 0); g.Add(row, 1);
+		return g;
+	}
+
+	private void SetAllChecked(bool v)
+	{
+		_syncChecks = true;
+		foreach (var cb in _boxes.Values) cb.IsChecked = v;
+		_syncChecks = false;
+		UpdateSelectBar();
+	}
+
+	private void UpdateSelectBar()
+	{
+		var n = _checked.Count;
+		_deleteCheckedLabel.Text = $"선택 삭제 ({n})";
+		_deleteChecked.IsVisible = n > 0;
+		_syncChecks = true;
+		_allBox.IsChecked = _boxes.Count > 0 && _boxes.Keys.All(_checked.Contains);
+		_syncChecks = false;
+	}
+
+	private async Task DeleteChecked()
+	{
+		var logs = _checked.ToList();
+		if (logs.Count == 0) return;
+		if (!await Shell.Current.DisplayAlert("삭제 확인", $"{logs.Count}개를 삭제할까요?\n(연결된 가계부 지출도 함께 삭제됩니다)", "삭제", "취소")) return;
+		// 하나 지울 때와 같은 규칙 (연결된 가계부 지출도 같이)
+		foreach (var l in logs) CarWriter.Delete(Store, l);
+		_checked.Clear();
+		AppState.Save($"삭제: {logs.Count}개");
 	}
 }

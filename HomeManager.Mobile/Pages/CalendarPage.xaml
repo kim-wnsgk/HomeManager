@@ -10,7 +10,9 @@
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto" Padding="8,10,8,0">
                     <Button Text="‹" Style="{StaticResource NavArrow}" Command="{Binding PrevMonthCommand}" />
                     <VerticalStackLayout Grid.Column="1" HorizontalOptions="Center">
-                        <Label Text="{Binding MonthLabel}" FontSize="20" FontAttributes="Bold" TextColor="{StaticResource Text}" HorizontalOptions="Center" />
+                        <Label Text="{Binding MonthLabel}" FontSize="20" FontAttributes="Bold" TextColor="{StaticResource Text}" HorizontalOptions="Center">
+                            <Label.GestureRecognizers><TapGestureRecognizer Command="{Binding JumpCommand}" /></Label.GestureRecognizers>
+                        </Label>
                         <Label Text="{Binding MonthSummary}" Style="{StaticResource SubText}" HorizontalOptions="Center" />
                     </VerticalStackLayout>
                     <Button Grid.Column="2" Text="›" Style="{StaticResource NavArrow}" Command="{Binding NextMonthCommand}" />

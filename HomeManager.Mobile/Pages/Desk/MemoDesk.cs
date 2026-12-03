@@ -85,10 +85,12 @@ public static class MemoDesk
 		private readonly ContentView _pinHolder = new();
 		private Action<string> _ownerSel = _ => { };
 		private Entry? _searchEntry;
+		private readonly BulkSelect<MemoItem> _bulk;   // 체크해서 한꺼번에 삭제
 
 		public State()
 		{
 			_auto = new Debounce(800, SaveCurrent);
+			_bulk = new BulkSelect<MemoItem>(m => m.Id, DeleteMany);
 			FixIds();
 		}
 
@@ -114,7 +116,8 @@ public static class MemoDesk
 			_listEmpty.HorizontalOptions = LayoutOptions.Center;
 			_listEmpty.Margin = new Thickness(0, 30, 0, 0);
 			var listArea = new Grid { Children = { new ScrollView { Content = _list }, _listEmpty } };
-			var left = Rows(("Auto", searchRow), ("Auto", authors), ("*", listArea));
+			_bulk.Header.Margin = new Thickness(2, 0, 6, 8);
+			var left = Rows(("Auto", searchRow), ("Auto", authors), ("Auto", _bulk.Header), ("*", listArea));
 
 			// ── 오른쪽: 편집 ──
 			_editor.Content = BuildEditor();
@@ -242,6 +245,7 @@ public static class MemoDesk
 			_order = cards;
 			if (_sel != null && !cards.Contains(_sel)) { _auto.Flush(); _sel = null; UpdateVisibility(); }
 			_count.Text = $"메모 {_store.Data.Items.Count}개 · 쓰는 대로 자동 저장돼요";
+			_bulk.SetRows(cards);
 			_list.Children.Clear();
 			foreach (var m in cards) _list.Add(Card(m));
 			_listEmpty.IsVisible = cards.Count == 0;
@@ -274,13 +278,20 @@ public static class MemoDesk
 				}, 1);
 			foot.Add(new Label { Text = DateText(m.UpdatedAt), FontSize = 11, TextColor = DK.Sub, HorizontalOptions = LayoutOptions.End, VerticalOptions = LayoutOptions.Center }, 2);
 
+			// 왼쪽 체크 칸은 탭 영역 밖 (체크만 바뀌고 메모는 안 열림)
+			var main = new VerticalStackLayout { BackgroundColor = Colors.Transparent, Padding = new Thickness(4, 11, 14, 11), Children = { head, preview, foot } };
+			Desktop.Tap(main, () => Select(m), null);
+			var cb = _bulk.Box(m);
+			cb.VerticalOptions = LayoutOptions.Start;
+			cb.Margin = new Thickness(8, 8, 2, 0);
+			var row = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star) } };
+			row.Add(cb); row.Add(main, 1);
 			var b = new Border
 			{
 				BackgroundColor = Color.FromArgb(BgOf(m.Color)), StrokeShape = new RoundRectangle { CornerRadius = 12 }, StrokeThickness = 2,
-				Stroke = on ? accent : Colors.Transparent, Padding = new Thickness(14, 11), Margin = new Thickness(0, 0, 0, 8),
-				Content = new VerticalStackLayout { Children = { head, preview, foot } },
+				Stroke = on ? accent : Colors.Transparent, Padding = 0, Margin = new Thickness(0, 0, 0, 8),
+				Content = row,
 			};
-			Desktop.Tap(b, () => Select(m), null);
 			if (!on) HoverStroke(b, () => Colors.Transparent, Color.FromArgb("#D6DCE6"));
 			return b;
 		}
@@ -482,6 +493,30 @@ public static class MemoDesk
 				_sel = m;
 				LoadEditor();
 				RebuildList(keepOrder: true);
+			});
+		}
+
+		/// <summary>체크한 메모 한꺼번에 삭제 (한 개 삭제와 같은 방법, 저장은 한 번, 되돌리기 가능)</summary>
+		private void DeleteMany(List<MemoItem> del)
+		{
+			if (_sel != null && del.Contains(_sel)) _auto.Stop(); else _auto.Flush();
+			var removed = del.Select(m => (Idx: _store.Data.Items.IndexOf(m), Item: m)).Where(x => x.Idx >= 0).OrderBy(x => x.Idx).ToList();
+			foreach (var m in del) _store.Data.Items.Remove(m);
+			_store.Save($"메모 삭제: {removed.Count}개");
+			if (_store.LastError != null) Toast.Show(_store.LastError);
+			if (_sel != null && del.Contains(_sel)) _sel = null;
+			RebuildList();
+			if (_sel == null)
+			{
+				_sel = _order.FirstOrDefault();
+				LoadEditor();
+				RebuildList(keepOrder: true);
+			}
+			ToastUndo($"메모 {removed.Count}개를 지웠어요", () =>
+			{
+				foreach (var (idx, m) in removed) _store.Data.Items.Insert(Math.Min(idx, _store.Data.Items.Count), m);
+				_store.Save($"메모 복구: {removed.Count}개");
+				RebuildList();
 			});
 		}
 

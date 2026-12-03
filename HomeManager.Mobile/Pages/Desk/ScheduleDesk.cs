@@ -68,9 +68,14 @@ public static class ScheduleDesk
 		private readonly Label _eError = new() { FontSize = 13, TextColor = DK.Error, Margin = new Thickness(0, 10, 0, 0) };
 		private Border _delBtn = null!, _copyBtn = null!;
 
+		// 체크해서 한꺼번에 삭제: 그날 일정 / 검색 결과
+		private readonly BulkSelect<Occurrence> _dayBulk, _searchBulk;
+
 		public State()
 		{
 			if (ScheduleLogic.FixUp(_store.Data)) _store.Save("일정 형식 정리");
+			_dayBulk = new BulkSelect<Occurrence>(o => o.Item.Id, DeleteMany, ConfirmText);
+			_searchBulk = new BulkSelect<Occurrence>(o => o.Item.Id, DeleteMany, ConfirmText);
 		}
 
 		public View Build()
@@ -89,6 +94,7 @@ public static class ScheduleDesk
 			// ── 왼쪽: 달력 ──
 			var today = SmallButton("오늘", () => { _month = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1); Select(DateTime.Today); });
 			today.Margin = new Thickness(6, 0, 0, 0);
+			DateJumpPicker.Attach(_monthLabel, () => _selected, Select);
 			var nav = new HorizontalStackLayout
 			{
 				Margin = new Thickness(0, 0, 0, 8),
@@ -128,7 +134,8 @@ public static class ScheduleDesk
 			var addDay = SmallButton("＋ 이 날 추가", New);
 			var dayHead = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, Margin = new Thickness(0, 0, 0, 8) };
 			dayHead.Add(_selectedLabel); dayHead.Add(addDay, 1);
-			var dayCard = DK.Card(DK.Stack(0, dayHead, _dayEmpty, _dayRows));
+			_dayBulk.Header.Margin = new Thickness(0, 0, 0, 6);
+			var dayCard = DK.Card(DK.Stack(0, dayHead, _dayEmpty, _dayBulk.Header, _dayRows));
 			dayCard.Margin = new Thickness(0, 0, 0, 14);
 			_upcomingEmpty.VerticalOptions = LayoutOptions.Start;
 			var upCard = DK.Card(Rows(
@@ -146,7 +153,8 @@ public static class ScheduleDesk
 			var sHint = DK.SubText("누르면 그 날짜로 가요 · 반복 일정은 다음 회차");
 			sHint.FontSize = 11; sHint.Margin = new Thickness(0, 0, 0, 6);
 			_resultsEmpty.VerticalOptions = LayoutOptions.Start;
-			_searchCard.Content = Rows(("Auto", sHead), ("Auto", sHint), ("*", new Grid { Children = { new ScrollView { Content = _results }, _resultsEmpty } }));
+			_searchBulk.Header.Margin = new Thickness(0, 0, 0, 6);
+			_searchCard.Content = Rows(("Auto", sHead), ("Auto", sHint), ("Auto", _searchBulk.Header), ("*", new Grid { Children = { new ScrollView { Content = _results }, _resultsEmpty } }));
 
 			// 편집
 			_editCard.VerticalOptions = LayoutOptions.Start;
@@ -229,7 +237,7 @@ public static class ScheduleDesk
 
 		private void Redraw()
 		{
-			_monthLabel.Text = _month.ToString("yyyy년 M월");
+			_monthLabel.Text = _month.ToString("yyyy년 M월") + " ▾";
 			var start = _month.AddDays(-(int)_month.DayOfWeek);
 			var end = start.AddDays(41);
 			var occ = ScheduleLogic.Expand(Filtered, start, end).ToList();
@@ -265,6 +273,7 @@ public static class ScheduleDesk
 			// 그날 일정
 			_selectedLabel.Text = _selected.ToString("M월 d일 dddd") + (KoreanHolidays.Name(_selected) is { } h ? $" · {h}" : "");
 			var day = ScheduleLogic.Expand(Filtered, _selected.Date, _selected.Date).OrderBy(o => o.Item.IsAllDay ? 0 : 1).ThenBy(o => o.Item.StartTime).ToList();
+			_dayBulk.SetRows(day);
 			_dayRows.Children.Clear();
 			foreach (var o in day) _dayRows.Add(EventRow(o));
 			_dayEmpty.IsVisible = day.Count == 0;
@@ -293,8 +302,9 @@ public static class ScheduleDesk
 					new Span { Text = $"{results.Count}건", TextColor = DK.Sub },
 				}
 			};
+			_searchBulk.SetRows(results);
 			_results.Children.Clear();
-			foreach (var o in results) _results.Add(JumpRow(o, o.Start.ToString("yyyy.M.d (ddd)")));
+			foreach (var o in results) _results.Add(JumpRow(o, o.Start.ToString("yyyy.M.d (ddd)"), _searchBulk.Box(o)));
 			_resultsEmpty.IsVisible = results.Count == 0;
 
 			// 요약: 오늘 · 이번 주
@@ -332,11 +342,21 @@ public static class ScheduleDesk
 			g.Add(text, 1); g.Add(badge, 2);
 			var rb = RowButton(g, () => Edit(o));
 			ToolTipProperties.SetText(rb, "눌러서 수정");
-			return rb;
+			return WithBox(_dayBulk.Box(o), rb);
 		}
 
-		/// <summary>다가오는 일정·검색 결과 한 줄: D-day | 이름·설명 (누르면 그 날짜로)</summary>
-		private View JumpRow(Occurrence o, string date)
+		/// <summary>체크 칸은 줄 버튼 밖 왼쪽에 (체크만 바뀌고 일정은 안 열림)</summary>
+		private static View WithBox(CheckBox cb, View row)
+		{
+			cb.VerticalOptions = LayoutOptions.Start;
+			cb.Margin = new Thickness(0, 6, 0, 0);
+			var g = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star) } };
+			g.Add(cb); g.Add(row, 1);
+			return g;
+		}
+
+		/// <summary>다가오는 일정·검색 결과 한 줄: D-day | 이름·설명 (누르면 그 날짜로). 검색 결과는 왼쪽에 체크 칸</summary>
+		private View JumpRow(Occurrence o, string date, CheckBox? box = null)
 		{
 			var left = DK.Stack(0,
 				new Label { Text = o.DDay, FontSize = 12.5, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb(o.Color) },
@@ -344,7 +364,8 @@ public static class ScheduleDesk
 			var right = DK.Stack(0,
 				new Label { Text = o.Title, FontSize = 13, FontAttributes = FontAttributes.Bold, TextColor = DK.Text, LineBreakMode = LineBreakMode.TailTruncation },
 				new Label { Text = o.Sub, FontSize = 11, TextColor = DK.Sub, LineBreakMode = LineBreakMode.TailTruncation });
-			return RowButton(DK.Cols("96,*", 0, left, right), () => Jump(o));
+			var rb = RowButton(DK.Cols("96,*", 0, left, right), () => Jump(o));
+			return box == null ? rb : WithBox(box, rb);
 		}
 
 		private void Jump(Occurrence o)
@@ -433,6 +454,23 @@ public static class ScheduleDesk
 			_editing = false; _editItem = null;
 			Redraw();
 			ToastUndo($"'{it.Title}' 일정을 지웠어요", () => { _store.Data.Items.Add(it); _store.Save($"일정 복구: {it.Title}"); Redraw(); });
+		}
+
+		private static string ConfirmText(List<Occurrence> list)
+		{
+			var items = list.Select(o => o.Item).Distinct().ToList();
+			return $"{items.Count}개를 삭제할까요?" + (items.Any(i => i.Repeat != "없음") ? "\n(반복 일정은 모든 회차가 지워져요)" : "");
+		}
+
+		/// <summary>체크한 일정 한꺼번에 삭제 (한 개 삭제와 같은 방법, 저장은 한 번, 되돌리기 가능)</summary>
+		private void DeleteMany(List<Occurrence> list)
+		{
+			var del = list.Select(o => o.Item).Distinct().ToList();
+			foreach (var it in del) _store.Data.Items.Remove(it);
+			_store.Save($"일정 삭제: {del.Count}개");
+			if (_store.LastError != null) Toast.Show(_store.LastError);
+			Redraw();
+			ToastUndo($"일정 {del.Count}개를 지웠어요", () => { _store.Data.Items.AddRange(del); _store.Save($"일정 복구: {del.Count}개"); Redraw(); });
 		}
 	}
 }

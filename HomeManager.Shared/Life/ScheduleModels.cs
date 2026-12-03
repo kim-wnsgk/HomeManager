@@ -24,9 +24,18 @@ namespace HomeManager.Schedule.ViewModels
     }
 
     /// <summary>달력에 실제로 놓이는 한 회차</summary>
-    public class Occurrence
+    public class Occurrence : System.ComponentModel.INotifyPropertyChanged
     {
         public ScheduleItem Item { get; init; } = null!;
+        // 목록에서 한꺼번에 삭제할 체크 (화면용, 저장 안 함)
+        private bool _isChecked;
+        public bool IsChecked
+        {
+            get => _isChecked;
+            set { if (_isChecked == value) return; _isChecked = value; PropertyChanged?.Invoke(this, new(nameof(IsChecked))); CheckChanged?.Invoke(); }
+        }
+        public Action? CheckChanged;
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
         public DateTime Start { get; init; }
         public DateTime End { get; init; }
         public int Nth { get; init; }    // 매년 반복: 몇 번째 (기념일 N주년)

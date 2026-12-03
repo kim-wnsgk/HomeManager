@@ -55,7 +55,10 @@ public static class DiaryDesk
 			_wife = new Panel(this, "아내");
 			_memoriesCard = DK.Card(new View[0]);
 			_searchCard = DK.Card(new View[0]);
+			_bulk = new BulkSelect<DiaryItem>(d => d.Id, DeleteMany);
 		}
+
+		private readonly BulkSelect<DiaryItem> _bulk;   // 검색 결과 체크해서 한꺼번에 삭제
 
 		public View Build()
 		{
@@ -69,6 +72,7 @@ public static class DiaryDesk
 			var nav = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) }, Margin = new Thickness(0, 0, 0, 8) };
 			nav.Add(IconButton(Ic.Left, DK.Text, () => { Month = Month.AddMonths(-1); Redraw(); }, 12));
 			nav.Add(_monthLabel, 1);
+			DateJumpPicker.Attach(_monthLabel, () => SelectedDate, SelectDate);
 			nav.Add(IconButton(Ic.Right, DK.Text, () => { Month = Month.AddMonths(1); Redraw(); }, 12), 2);
 			nav.Add(SmallButton("오늘", () => SelectDate(DateTime.Today)), 4);
 			var week = WeekHeader(11, false);
@@ -132,7 +136,8 @@ public static class DiaryDesk
 			var resultsArea = new Grid { Children = { new ScrollView { Content = _results }, _resultsEmpty } };
 			_resultsEmpty.HorizontalOptions = LayoutOptions.Center;
 			_resultsEmpty.VerticalOptions = LayoutOptions.Start;
-			_searchCard.Content = Rows(("Auto", _resultTitle), ("*", resultsArea));
+			_bulk.Header.Margin = new Thickness(0, 0, 0, 8);
+			_searchCard.Content = Rows(("Auto", _resultTitle), ("Auto", _bulk.Header), ("*", resultsArea));
 			_searchCard.IsVisible = false;
 
 			var right = new Grid { Children = { _dayView, _searchCard } };
@@ -174,7 +179,7 @@ public static class DiaryDesk
 			var first = Month;
 			var start = first.AddDays(-(int)first.DayOfWeek);
 			var items = Store.Data.Items;
-			_monthLabel.Text = Month.ToString("yyyy년 M월");
+			_monthLabel.Text = Month.ToString("yyyy년 M월") + " ▾";
 			for (int i = 0; i < 42; i++)
 			{
 				var d = start.AddDays(i);
@@ -276,6 +281,7 @@ public static class DiaryDesk
 					new Span { Text = $"{results.Count}건", TextColor = DK.Sub },
 				}
 			};
+			_bulk.SetRows(results);
 			_results.Children.Clear();
 			foreach (var d in results)
 			{
@@ -297,7 +303,13 @@ public static class DiaryDesk
 				var snip = new Label { Text = Snippet(d, s), FontSize = 12, TextColor = Body2, LineBreakMode = LineBreakMode.TailTruncation, Margin = new Thickness(0, 2, 0, 0) };
 				var row = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star) } };
 				row.Add(dot); row.Add(DK.Stack(0, head, snip), 1);
-				_results.Add(RowButton(row, () => OpenResult(d)));
+				// 체크 칸은 줄 버튼 밖 왼쪽에 (체크만 바뀌고 일기는 안 열림)
+				var cb = _bulk.Box(d);
+				cb.VerticalOptions = LayoutOptions.Start;
+				cb.Margin = new Thickness(0, 6, 0, 0);
+				var line = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star) } };
+				line.Add(cb); line.Add(RowButton(row, () => OpenResult(d)), 1);
+				_results.Add(line);
 			}
 			_resultsEmpty.IsVisible = results.Count == 0;
 		}
@@ -325,6 +337,22 @@ public static class DiaryDesk
 			Store.Save(label);
 			if (Store.LastError != null) Toast.Show(Store.LastError);
 			Redraw();
+		}
+
+		/// <summary>체크한 일기 한꺼번에 삭제 (한 개 삭제와 같은 방법, 저장은 한 번, 되돌리기 가능)</summary>
+		private void DeleteMany(List<DiaryItem> del)
+		{
+			Flush();
+			foreach (var d in del) Store.Data.Items.Remove(d);
+			Store.Save($"일기 삭제: {del.Count}개");
+			if (Store.LastError != null) Toast.Show(Store.LastError);
+			Redraw();
+			ToastUndo($"일기 {del.Count}개를 지웠어요", () =>
+			{
+				Store.Data.Items.AddRange(del);
+				Store.Save($"일기 복구: {del.Count}개");
+				Redraw();
+			});
 		}
 
 		public void Deleted(DiaryItem d)

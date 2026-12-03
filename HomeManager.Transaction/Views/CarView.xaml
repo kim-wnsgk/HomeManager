@@ -72,6 +72,13 @@
                             </StackPanel>
                         </Border>
 
+                        <!-- 여러 개 선택 → 한 번에 삭제 (보이는 탭 기준) -->
+                        <DockPanel Margin="4,0,0,8">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource DangerButton}" Content="{Binding DeleteCheckedText}" Command="{Binding DeleteCheckedCommand}"
+                                    Visibility="{Binding HasChecked, Converter={StaticResource BoolVis}}"/>
+                            <CheckBox Content="전체 선택" IsChecked="{Binding AllChecked}" VerticalAlignment="Center" FontSize="12"/>
+                        </DockPanel>
+
                         <!-- 날짜별 -->
                         <StackPanel Visibility="{Binding SubTab, Converter={StaticResource EqVis}, ConverterParameter=날짜별}">
                             <TextBlock Style="{StaticResource EmptyText}" Text="오른쪽 [빠른 입력]에 오늘 이동거리·하이패스·주유비를 적어보세요. 날짜별로 모여서 보여요."
@@ -104,6 +111,8 @@
                                                 <ItemsControl ItemsSource="{Binding Items}" Margin="4,2,4,4">
                                                     <ItemsControl.ItemTemplate>
                                                         <DataTemplate>
+                                                            <DockPanel>
+                                                            <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsChecked}" VerticalAlignment="Center" Margin="6,0,2,0"/>
                                                             <Button Style="{StaticResource RowButton}" ToolTip="눌러서 수정"
                                                                     Command="{Binding DataContext.EditItemCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
                                                                 <Grid>
@@ -121,6 +130,7 @@
                                                                     </StackPanel>
                                                                 </Grid>
                                                             </Button>
+                                                            </DockPanel>
                                                         </DataTemplate>
                                                     </ItemsControl.ItemTemplate>
                                                 </ItemsControl>
@@ -139,6 +149,8 @@
                             <ItemsControl ItemsSource="{Binding FuelRows}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
+                                        <DockPanel>
+                                        <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsChecked}" VerticalAlignment="Center" Margin="4,0,2,0"/>
                                         <Button Style="{StaticResource RowButton}"
                                                 Command="{Binding DataContext.EditFuelCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
                                             <Grid>
@@ -154,6 +166,7 @@
                                                 </StackPanel>
                                             </Grid>
                                         </Button>
+                                        </DockPanel>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
@@ -166,6 +179,8 @@
                             <ItemsControl ItemsSource="{Binding TripRows}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
+                                        <DockPanel>
+                                        <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsChecked}" VerticalAlignment="Center" Margin="4,0,2,0"/>
                                         <Button Style="{StaticResource RowButton}" ToolTip="{Binding Memo}"
                                                 Command="{Binding DataContext.EditTripCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
                                             <Grid>
@@ -178,6 +193,7 @@
                                                 <TextBlock Grid.Column="2" Text="{Binding DistanceText}" FontSize="14" FontWeight="Bold" VerticalAlignment="Center" Foreground="{StaticResource PrimaryBrush}"/>
                                             </Grid>
                                         </Button>
+                                        </DockPanel>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
@@ -190,6 +206,8 @@
                             <ItemsControl ItemsSource="{Binding MaintRows}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
+                                        <DockPanel>
+                                        <CheckBox DockPanel.Dock="Left" IsChecked="{Binding IsChecked}" VerticalAlignment="Center" Margin="4,0,2,0"/>
                                         <Button Style="{StaticResource RowButton}"
                                                 Command="{Binding DataContext.EditMaintCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
                                             <Grid>
@@ -202,6 +220,7 @@
                                                 <TextBlock Grid.Column="2" Text="{Binding AmountText}" FontSize="14" FontWeight="Bold" VerticalAlignment="Center" Foreground="{StaticResource ExpenseBrush}"/>
                                             </Grid>
                                         </Button>
+                                        </DockPanel>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>

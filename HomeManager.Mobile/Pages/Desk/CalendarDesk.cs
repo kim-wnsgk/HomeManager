@@ -81,6 +81,7 @@ public static class CalendarDesk
 
 		// ── 달력 머리 (◀ 2026년 11월 ▶ 오늘 · 수입/지출/합계) ──
 		var monthLabel = new Label { FontSize = 18, FontAttributes = FontAttributes.Bold, TextColor = DK.Text, VerticalOptions = LayoutOptions.Center, Margin = new Thickness(6, 0) };
+		DateJumpPicker.Attach(monthLabel, () => selectedDate, d => { month = new DateTime(d.Year, d.Month, 1); selectedDate = d; refresh(); });
 		var todayBtn = HistoryDesk.SmallButton("오늘", () =>
 		{
 			month = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
@@ -180,7 +181,7 @@ public static class CalendarDesk
 		refresh = () =>
 		{
 			ownerDraw(AppState.Owner);
-			monthLabel.Text = month.ToString("yyyy년 M월");
+			monthLabel.Text = month.ToString("yyyy년 M월") + " ▾";
 			var first = month;
 			var start = first.AddDays(-(int)first.DayOfWeek);
 			var end = start.AddDays(41);

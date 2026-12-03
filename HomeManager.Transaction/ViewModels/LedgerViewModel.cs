@@ -283,7 +283,7 @@ namespace HomeManager.Transaction.ViewModels
     }
 
     /// <summary>목록 표시용 내역 한 줄</summary>
-    public class EntryRow
+    public partial class EntryRow : ObservableObject
     {
         public LedgerEntry Entry { get; }
         public EntryRow(LedgerEntry e, LedgerStore store)
@@ -291,6 +291,8 @@ namespace HomeManager.Transaction.ViewModels
             Entry = e;
             MethodText = store.EntryMethodLabel(e);
         }
+        /// <summary>여러 개 골라 지우기용 체크 (저장 안 됨)</summary>
+        [ObservableProperty] private bool _isChecked;
         public DateTime Date        => Entry.Date;
         public string   DateText    => Entry.Date.ToString("yyyy.MM.dd (ddd)");
         public string   ShortDate   => Entry.Date.ToString("MM.dd (ddd)");

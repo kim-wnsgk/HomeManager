@@ -75,6 +75,7 @@ namespace HomeManager.Memo.ViewModels
         public override void Refresh()
         {
             var id = Selected?.Item.Id;
+            var checkedIds = Cards.Where(c => c.IsChecked).Select(c => c.Item.Id).ToHashSet();
             IEnumerable<MemoItem> q = _store.Data.Items;
             if (AuthorFilter != "전체") q = q.Where(m => m.Author == AuthorFilter);
             if (!string.IsNullOrWhiteSpace(Search))
@@ -95,6 +96,48 @@ namespace HomeManager.Memo.ViewModels
             OnPropertyChanged(nameof(Selected)); OnPropertyChanged(nameof(HasSelection));
             _loading = false;
             foreach (var c in Cards) c.IsSelected = c.Item.Id == id;
+            // 체크 상태는 새로 읽어도 유지
+            foreach (var c in Cards) { c.IsChecked = checkedIds.Contains(c.Item.Id); c.CheckChanged = NotifyChecks; }
+            NotifyChecks();
+        }
+
+        // ── 체크해서 한꺼번에 삭제 ──
+        public int CheckedCount => Cards.Count(c => c.IsChecked);
+        public bool HasChecked => CheckedCount > 0;
+        public string DeleteCheckedText => $"선택 삭제 ({CheckedCount})";
+        /// <summary>보이는 메모 전체 선택/해제</summary>
+        public bool AllChecked
+        {
+            get => Cards.Count > 0 && Cards.All(c => c.IsChecked);
+            set { foreach (var c in Cards) c.IsChecked = value; NotifyChecks(); }
+        }
+        private void NotifyChecks()
+        {
+            foreach (var p in new[] { nameof(CheckedCount), nameof(HasChecked), nameof(DeleteCheckedText), nameof(AllChecked) }) OnPropertyChanged(p);
+        }
+
+        [RelayCommand]
+        private void DeleteChecked()
+        {
+            var del = Cards.Where(c => c.IsChecked).Select(c => c.Item).ToList();
+            if (del.Count == 0) return;
+            if (System.Windows.MessageBox.Show($"{del.Count}개를 삭제할까요?", "삭제 확인",
+                System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning) != System.Windows.MessageBoxResult.Yes) return;
+            FlushPending();
+            _autoSave.Stop();
+            // 되돌리기용: 원래 자리 기억
+            var removed = del.Select(m => (Idx: _store.Data.Items.IndexOf(m), Item: m)).Where(x => x.Idx >= 0).OrderBy(x => x.Idx).ToList();
+            foreach (var m in del) _store.Data.Items.Remove(m);
+            foreach (var c in Cards) c.IsChecked = false;
+            _store.Save($"메모 삭제: {removed.Count}개");
+            Refresh();
+            Selected = Cards.FirstOrDefault();
+            ShowToast($"메모 {removed.Count}개를 지웠어요", () =>
+            {
+                foreach (var (idx, m) in removed) _store.Data.Items.Insert(Math.Min(idx, _store.Data.Items.Count), m);
+                _store.Save($"메모 복구: {removed.Count}개");
+                Refresh();
+            });
         }
 
         partial void OnSearchChanged(string value) => Refresh();
@@ -266,6 +309,10 @@ namespace HomeManager.Memo.ViewModels
         public MemoItem Item { get; }
         public MemoCard(MemoItem m) => Item = m;
         [ObservableProperty] private bool _isSelected;
+        /// <summary>한꺼번에 삭제할 체크 (저장 안 함)</summary>
+        [ObservableProperty] private bool _isChecked;
+        public Action? CheckChanged;
+        partial void OnIsCheckedChanged(bool value) => CheckChanged?.Invoke();
         public string Title => string.IsNullOrWhiteSpace(Item.Title) ? "(제목 없음)" : Item.Title;
         public string Preview
         {

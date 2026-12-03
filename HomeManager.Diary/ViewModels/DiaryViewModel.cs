@@ -76,10 +76,54 @@ namespace HomeManager.Diary.ViewModels
         partial void OnSearchChanged(string value)
         {
             OnPropertyChanged(nameof(IsSearching));
-            var s = value.Trim();
+            RunSearch();
+        }
+
+        private void RunSearch()
+        {
+            var s = Search.Trim();
+            var checkedIds = Results.Where(r => r.IsChecked).Select(r => r.Item.Id).ToHashSet();
             Results = s == "" ? new() : _store.Data.Items
                 .Where(d => d.Title.Contains(s, StringComparison.OrdinalIgnoreCase) || d.Body.Contains(s, StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(d => d.Date).Take(100).Select(d => new DiaryResult(d, s)).ToList();
+            // 체크 상태는 다시 찾아도 유지
+            foreach (var r in Results) { r.IsChecked = checkedIds.Contains(r.Item.Id); r.CheckChanged = NotifyChecks; }
+            NotifyChecks();
+        }
+
+        // ── 검색 결과에서 체크해서 한꺼번에 삭제 ──
+        public int CheckedCount => Results.Count(r => r.IsChecked);
+        public bool HasChecked => CheckedCount > 0;
+        public string DeleteCheckedText => $"선택 삭제 ({CheckedCount})";
+        /// <summary>보이는 검색 결과 전체 선택/해제</summary>
+        public bool AllChecked
+        {
+            get => Results.Count > 0 && Results.All(r => r.IsChecked);
+            set { foreach (var r in Results) r.IsChecked = value; NotifyChecks(); }
+        }
+        private void NotifyChecks()
+        {
+            foreach (var p in new[] { nameof(CheckedCount), nameof(HasChecked), nameof(DeleteCheckedText), nameof(AllChecked) }) OnPropertyChanged(p);
+        }
+
+        [RelayCommand]
+        private void DeleteChecked()
+        {
+            var del = Results.Where(r => r.IsChecked).Select(r => r.Item).ToList();
+            if (del.Count == 0) return;
+            if (System.Windows.MessageBox.Show($"{del.Count}개를 삭제할까요?", "삭제 확인",
+                System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning) != System.Windows.MessageBoxResult.Yes) return;
+            Husband.Flush(); Wife.Flush();
+            foreach (var d in del) _store.Data.Items.Remove(d);
+            foreach (var r in Results) r.IsChecked = false;
+            _store.Save($"일기 삭제: {del.Count}개");
+            Refresh(); RunSearch();
+            ShowToast($"일기 {del.Count}개를 지웠어요", () =>
+            {
+                _store.Data.Items.AddRange(del);
+                _store.Save($"일기 복구: {del.Count}개");
+                Refresh(); RunSearch();
+            });
         }
 
         [RelayCommand] private void PrevMonth() => Month = Month.AddMonths(-1);
@@ -256,10 +300,14 @@ namespace HomeManager.Diary.ViewModels
         public bool HasWife => WifeColor != NoColor;
     }
 
-    public class DiaryResult
+    public partial class DiaryResult : ObservableObject
     {
         public DiaryItem Item { get; }
         public string Snippet { get; }
+        /// <summary>한꺼번에 삭제할 체크 (저장 안 함)</summary>
+        [ObservableProperty] private bool _isChecked;
+        public Action? CheckChanged;
+        partial void OnIsCheckedChanged(bool value) => CheckChanged?.Invoke();
         public DiaryResult(DiaryItem d, string q)
         {
             Item = d;

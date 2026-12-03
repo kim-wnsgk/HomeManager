@@ -171,6 +171,7 @@ namespace HomeManager.Transaction.ViewModels
             }).ToList();
             Reminders = rem;
             BuildDays(fuels, trips, maints, multi ? (Func<string, string>)VName : null);
+            HookChecks();
             RefreshQuick();
         }
 
@@ -191,9 +192,10 @@ namespace HomeManager.Transaction.ViewModels
             : Price is { } p ? $"기준 기름값 {p:N0}원/L · 1km당 약 {p / Vehicle.OfficialEfficiency:N0}원" : "기름값 기록 없음";
     }
 
-    public class FuelRow
+    public class FuelRow : CarCheckRow
     {
         public FuelLog Log { get; }
+        public override object Record => Log;
         public string VehicleName { get; }
         public decimal? Efficiency { get; }
         public FuelRow(FuelLog f, string vName, decimal? eff) { Log = f; VehicleName = vName; Efficiency = eff; }
@@ -205,9 +207,10 @@ namespace HomeManager.Transaction.ViewModels
         public string Owner => Log.Owner;
     }
 
-    public class TripRow
+    public class TripRow : CarCheckRow
     {
         public TripLog Log { get; }
+        public override object Record => Log;
         public string VehicleName { get; }
         public decimal EstFuel { get; }
         public TripRow(TripLog t, string vName, decimal est = 0) { Log = t; VehicleName = vName; EstFuel = est; }
@@ -226,9 +229,10 @@ namespace HomeManager.Transaction.ViewModels
         public string Memo => Log.Memo;
     }
 
-    public class MaintRow
+    public class MaintRow : CarCheckRow
     {
         public MaintenanceLog Log { get; }
+        public override object Record => Log;
         public string VehicleName { get; }
         public MaintRow(MaintenanceLog m, string vName) { Log = m; VehicleName = vName; }
         public string DateText => Log.Date.ToString("yyyy.MM.dd (ddd)");

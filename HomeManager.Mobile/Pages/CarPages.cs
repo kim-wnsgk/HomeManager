@@ -107,11 +107,13 @@ public partial class CarVM : ObservableObject
 		Summary = $"이번 달 {dist:0.#}km · 예상 기름값 {est:N0}원";
 		Summary2 = $"주유 {fuels.Sum(f => f.Amount):N0}원 · 하이패스/주차 {trips.Sum(t => t.Toll + t.Parking):N0}원" + (maints.Count > 0 ? $" · 정비 {maints.Sum(m => m.Amount):N0}원" : "");
 
+		// 다시 그려도 아직 보이는 기록의 체크는 유지
+		var keep = _rows.Where(r => r.IsChecked).Select(r => r.Tag).ToHashSet();
 		var items = new List<(DateTime date, int order, RowItem row, decimal cost)>();
 		foreach (var t in trips)
 		{
 			var e = CarCalc.EstimateFuel(Data, t.VehicleId, t.Distance, t.Date);
-			items.Add((t.Date, 0, new RowItem
+			items.Add((t.Date, 0, new CarRowItem
 			{
 				Icon = "🛣", Title = $"{t.Purpose}" + (t.IsAuto ? " · 자동" : "") + (string.IsNullOrWhiteSpace(t.To) || t.IsAuto ? "" : $" ({t.To})"),
 				Sub = string.Join(" · ", new[] { e is decimal x && x > 0 ? $"기름값 약 {x:N0}원" : "", t.Toll > 0 ? $"하이패스 {t.Toll:N0}" : "", t.Parking > 0 ? $"주차 {t.Parking:N0}" : "", t.Memo }.Where(s => !string.IsNullOrWhiteSpace(s))),
@@ -119,14 +121,14 @@ public partial class CarVM : ObservableObject
 			}, t.Toll + t.Parking));
 		}
 		foreach (var f in fuels)
-			items.Add((f.Date, 1, new RowItem
+			items.Add((f.Date, 1, new CarRowItem
 			{
 				Icon = "⛽", Title = string.IsNullOrWhiteSpace(f.Station) ? "주유" : f.Station,
 				Sub = string.Join(" · ", new[] { f.Liters > 0 ? $"{f.Liters:0.##}L" : "", f.UnitPrice > 0 ? $"리터당 {f.UnitPrice:N0}원" : "" }.Where(s => s != "")),
 				Right = $"{f.Amount:N0}원", RightColor = Color.FromArgb("#E5484D"), Badge = f.Owner, BadgeColor = AppState.OwnerColor(f.Owner), Tag = f
 			}, f.Amount));
 		foreach (var m in maints)
-			items.Add((m.Date, 2, new RowItem
+			items.Add((m.Date, 2, new CarRowItem
 			{
 				Icon = "🔧", Title = m.Item, Sub = m.Shop, Right = $"{m.Amount:N0}원", RightColor = Color.FromArgb("#C27C00"),
 				Badge = m.Owner, BadgeColor = AppState.OwnerColor(m.Owner), Tag = m
@@ -134,6 +136,63 @@ public partial class CarVM : ObservableObject
 		Days = items.GroupBy(i => i.date.Date).OrderByDescending(g => g.Key)
 			.Select(g => new Section(g.Key.ToString("M월 d일 (ddd)"), g.OrderBy(i => i.order).Select(i => i.row),
 				g.Sum(i => i.cost) is var c && c > 0 ? $"{c:N0}원" : "")).ToList();
+		_rows = Days.SelectMany(s => s.Rows).OfType<CarRowItem>().ToList();
+		foreach (var r in _rows) r.IsChecked = r.Tag != null && keep.Contains(r.Tag);
+		UpdateChecked();
+	}
+
+	// ── 선택 모드: 체크해서 여러 개 지우기 ──
+	private List<CarRowItem> _rows = new();
+	[ObservableProperty] private bool _selectMode;
+	[ObservableProperty] private int _checkedCount;
+	public bool HasChecked => CheckedCount > 0;
+	public string DeleteCheckedText => $"선택 삭제 ({CheckedCount})";
+	public bool AllChecked => _rows.Count > 0 && CheckedCount == _rows.Count;
+	public string AllText => AllChecked ? "전체 해제" : "전체 선택";
+	public string SelectText => SelectMode ? "취소" : "선택";
+	partial void OnCheckedCountChanged(int value)
+	{
+		OnPropertyChanged(nameof(HasChecked)); OnPropertyChanged(nameof(DeleteCheckedText));
+		OnPropertyChanged(nameof(AllChecked)); OnPropertyChanged(nameof(AllText));
+	}
+	partial void OnSelectModeChanged(bool value)
+	{
+		if (!value) foreach (var r in _rows) r.IsChecked = false;
+		UpdateChecked();
+		OnPropertyChanged(nameof(SelectText));
+	}
+	private void UpdateChecked()
+	{
+		CheckedCount = _rows.Count(r => r.IsChecked);
+		OnPropertyChanged(nameof(AllChecked)); OnPropertyChanged(nameof(AllText));
+	}
+	/// <summary>"선택" ↔ "취소"</summary>
+	[RelayCommand] private void ToggleSelect() => SelectMode = !SelectMode;
+	/// <summary>줄 누르기: 선택 모드면 체크, 아니면 원래대로 (수정/지우기 고르기)</summary>
+	[RelayCommand] private Task Tap(RowItem? r)
+	{
+		if (r == null) return Task.CompletedTask;
+		if (!SelectMode) return Open(r);
+		if (r is CarRowItem c) { c.IsChecked = !c.IsChecked; UpdateChecked(); }
+		return Task.CompletedTask;
+	}
+	/// <summary>지금 보이는 기록 모두 체크/해제</summary>
+	[RelayCommand] private void ToggleAll()
+	{
+		var on = !AllChecked;
+		foreach (var r in _rows) r.IsChecked = on;
+		UpdateChecked();
+	}
+	[RelayCommand] private async Task DeleteChecked()
+	{
+		var list = _rows.Where(r => r.IsChecked && r.Tag != null).ToList();
+		if (list.Count == 0) return;
+		if (!await Shell.Current.DisplayAlert("삭제", $"{list.Count}개를 삭제할까요?\n(연결된 가계부 지출도 함께 삭제돼요)", "지우기", "취소")) return;
+		// 한 개 지울 때와 같은 규칙 (연결된 가계부 지출도 같이), 저장은 한 번
+		foreach (var r in list) CarWriter.Delete(Store, r.Tag!);
+		foreach (var r in list) r.IsChecked = false;
+		AppState.Save($"삭제: {list.Count}개");
+		UpdateChecked();
 	}
 
 	[RelayCommand]
@@ -167,8 +226,60 @@ public partial class CarVM : ObservableObject
 	}
 }
 
+/// <summary>차계부 한 줄 + 체크 (체크는 화면에만, 저장 안 됨)</summary>
+public class CarRowItem : RowItem, System.ComponentModel.INotifyPropertyChanged
+{
+	public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+	private bool _isChecked;
+	public bool IsChecked
+	{
+		get => _isChecked;
+		set
+		{
+			if (_isChecked == value) return;
+			_isChecked = value;
+			PropertyChanged?.Invoke(this, new(nameof(IsChecked)));
+			PropertyChanged?.Invoke(this, new(nameof(CheckBg)));
+		}
+	}
+	public Color CheckBg => IsChecked ? Color.FromArgb("#EEF2FD") : Colors.Transparent;
+}
+
 public static class CarPage
 {
+	/// <summary>날짜별 묶음 카드 (UI.Sections 모양 + 선택 모드 체크 칸)</summary>
+	private static VerticalStackLayout CarSections(CarVM vm)
+	{
+		var v = new VerticalStackLayout();
+		v.SetBinding(BindableLayout.ItemsSourceProperty, nameof(CarVM.Days));
+		BindableLayout.SetItemTemplate(v, new DataTemplate(() =>
+		{
+			var head = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) } };
+			head.Add(Bound(nameof(Section.Title), 15, true));
+			head.Add(Bound(nameof(Section.Right), 13.5, true, "Sub"), 1);
+			head.SetBinding(VisualElement.IsVisibleProperty, nameof(Section.HasTitle));
+			var rows = new VerticalStackLayout();
+			rows.SetBinding(BindableLayout.ItemsSourceProperty, nameof(Section.Rows));
+			BindableLayout.SetItemTemplate(rows, new DataTemplate(() =>
+			{
+				// 체크 칸은 눌러도 직접 바뀌지 않고, 줄 누르기(TapCommand)로 바뀜
+				var cb = new CheckBox { InputTransparent = true, VerticalOptions = LayoutOptions.Center, MinimumWidthRequest = 0, Margin = new Thickness(-8, 0, 4, 0) };
+				cb.SetBinding(CheckBox.IsCheckedProperty, nameof(CarRowItem.IsChecked));
+				cb.SetBinding(VisualElement.IsVisibleProperty, new Binding(nameof(CarVM.SelectMode), source: vm));
+				var g = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star) } };
+				g.Add(cb, 0);
+				g.Add(RowView(null), 1);
+				g.SetBinding(VisualElement.BackgroundColorProperty, nameof(CarRowItem.CheckBg));
+				var t = new TapGestureRecognizer { Command = vm.TapCommand };
+				t.SetBinding(TapGestureRecognizer.CommandParameterProperty, ".");
+				g.GestureRecognizers.Add(t);
+				return g;
+			}));
+			return new Border { Style = Sty("Card"), Content = new VerticalStackLayout { Children = { head, rows } } };
+		}));
+		return v;
+	}
+
 	public static Page Create()
 	{
 		var vm = new CarVM();
@@ -203,6 +314,13 @@ public static class CarPage
 		vehicles.Add(Chips(vm, nameof(CarVM.VehicleChips), nameof(CarVM.SetVehicleCommand)));
 		vehicles.Add(new HorizontalStackLayout { Spacing = 4, Children = { Button("차량 정보", "Small", vm.EditVehicleCommand), Button("＋", "Small", vm.AddVehicleCommand) } }, 1);
 
+		// 기록 목록 머리: [전체 선택] (선택 모드일 때) / [선택] ↔ [취소]
+		var listHead = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto) }, ColumnSpacing = 6, Margin = new Thickness(16, 6, 16, 0) };
+		listHead.Add(new Label { Text = "기록", FontSize = 15, FontAttributes = FontAttributes.Bold, TextColor = Col("Text"), VerticalOptions = LayoutOptions.Center });
+		listHead.Add(BoundButton(nameof(CarVM.AllText), "Small", vm.ToggleAllCommand).Visible(nameof(CarVM.SelectMode)), 1);
+		listHead.Add(BoundButton(nameof(CarVM.SelectText), "Small", vm.ToggleSelectCommand), 2);
+		listHead.SetBinding(VisualElement.IsVisibleProperty, new Binding(nameof(CarVM.Days) + ".Count", converter: new HasValueConverter()));
+
 		var main = new VerticalStackLayout
 		{
 			Children =
@@ -211,11 +329,19 @@ public static class CarPage
 				Nav(nameof(CarVM.MonthLabel), vm.PrevMonthCommand, vm.NextMonthCommand),
 				Card(Bound(nameof(CarVM.Summary), 15, true), Bound(nameof(CarVM.Summary2), 13, color: "Sub"),
 					new Button { Text = "🔧 정비 기록 추가", Style = Sty("Small"), HorizontalOptions = LayoutOptions.Start, Margin = new Thickness(0, 6, 0, 0), Command = vm.AddMaintenanceCommand }),
-				Sections(nameof(CarVM.Days), vm.OpenCommand)
+				listHead,
+				CarSections(vm)
 			}
 		}.Visible(nameof(CarVM.NoVehicle), invert: true);
 
-		page.Content = new ScrollView { Content = Stack(noCar, vehicles, main) };
+		// 선택 삭제 (체크가 1개 이상일 때, 화면 아래)
+		var delChecked = new Button { BackgroundColor = Col("Expense"), TextColor = Colors.White, FontAttributes = FontAttributes.Bold, CornerRadius = 12, HeightRequest = 48, Margin = new Thickness(16, 6, 16, 12), Command = vm.DeleteCheckedCommand };
+		delChecked.SetBinding(Microsoft.Maui.Controls.Button.TextProperty, nameof(CarVM.DeleteCheckedText));
+		delChecked.SetBinding(VisualElement.IsVisibleProperty, nameof(CarVM.HasChecked));
+		var root = new Grid { RowDefinitions = { new(GridLength.Star), new(GridLength.Auto) } };
+		root.Add(new ScrollView { Content = Stack(noCar, vehicles, main) }, 0, 0);
+		root.Add(delChecked, 0, 1);
+		page.Content = root;
 		return page;
 	}
 }

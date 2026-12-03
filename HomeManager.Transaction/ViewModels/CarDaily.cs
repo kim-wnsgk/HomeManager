@@ -182,11 +182,12 @@ namespace HomeManager.Transaction.ViewModels
         public string CostText => Cost > 0 ? $"{Cost:N0}원" : "";
     }
 
-    public class CarItem
+    public class CarItem : CarCheckRow
     {
         public DateTime Date { get; set; }
         public CarRecordKind Kind { get; set; }
         public object Log { get; set; } = null!;
+        public override object Record => Log;
         public string Owner { get; set; } = "";
         public string Glyph { get; set; } = "";
         public string Title { get; set; } = "";

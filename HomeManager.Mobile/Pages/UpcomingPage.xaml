@@ -10,17 +10,27 @@
             <Label Text="{Binding Summary}" Style="{StaticResource SubText}" Margin="16,0,16,8" />
             <Border Style="{StaticResource Card}">
                 <VerticalStackLayout>
-                    <Label Text="앞으로 60일" Style="{StaticResource CardTitle}" />
+                    <!-- 선택 모드: 체크해서 여러 개 지우기 (= 그 회차 건너뛰기, 고정 항목 회차만) -->
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+                        <Label Text="앞으로 60일" Style="{StaticResource CardTitle}" />
+                        <Button Grid.Column="1" Style="{StaticResource Small}" Text="{Binding UpAllText}" Command="{Binding ToggleUpAllCommand}" IsVisible="{Binding UpSelectMode}" VerticalOptions="Start" />
+                        <Button Grid.Column="2" Style="{StaticResource Small}" Text="{Binding UpSelectText}" Command="{Binding ToggleUpSelectCommand}" VerticalOptions="Start"
+                                IsVisible="{Binding Items.Count, Converter={StaticResource HasValue}}" />
+                    </Grid>
                     <Label Text="예정된 항목이 없어요." Style="{StaticResource SubText}" IsVisible="{Binding Items.Count, Converter={StaticResource IsZero}}" />
                     <VerticalStackLayout BindableLayout.ItemsSource="{Binding Items}">
                         <BindableLayout.ItemTemplate>
                             <DataTemplate>
-                                <Grid ColumnDefinitions="52,*,Auto" Padding="0,8">
-                                    <VerticalStackLayout VerticalOptions="Center">
+                                <Grid ColumnDefinitions="Auto,52,*,Auto" Padding="0,8" BackgroundColor="{Binding CheckBg}">
+                                    <Grid.GestureRecognizers>
+                                        <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:UpcomingVM}}, Path=TapUpCommand}" CommandParameter="{Binding .}" />
+                                    </Grid.GestureRecognizers>
+                                    <CheckBox IsChecked="{Binding IsChecked}" InputTransparent="True" IsVisible="{Binding ShowCheck}" VerticalOptions="Center" MinimumWidthRequest="0" Margin="-8,0,4,0" />
+                                    <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
                                         <Label Text="{Binding DDay}" FontSize="12" FontAttributes="Bold" TextColor="{Binding DDayColor}" />
                                         <Label Text="{Binding DateText}" FontSize="10.5" TextColor="{StaticResource Sub}" />
                                     </VerticalStackLayout>
-                                    <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
+                                    <VerticalStackLayout Grid.Column="2" VerticalOptions="Center">
                                         <Label Text="{Binding Name}" FontSize="14" TextColor="{StaticResource Text}" LineBreakMode="TailTruncation" />
                                         <Label FontSize="11.5" TextColor="{StaticResource Sub}">
                                             <Label.FormattedText>
@@ -32,7 +42,7 @@
                                             </Label.FormattedText>
                                         </Label>
                                     </VerticalStackLayout>
-                                    <HorizontalStackLayout Grid.Column="2" Spacing="4" VerticalOptions="Center">
+                                    <HorizontalStackLayout Grid.Column="3" Spacing="4" VerticalOptions="Center">
                                         <Button Text="건너뛰기" Style="{StaticResource Small}" BackgroundColor="#F1F3F6" TextColor="{StaticResource Sub}" IsVisible="{Binding CanSkip}"
                                                 Command="{Binding Source={RelativeSource AncestorType={x:Type vm:UpcomingVM}}, Path=SkipCommand}" CommandParameter="{Binding .}" />
                                         <Button Text="{Binding RecordText}" Style="{StaticResource Small}" IsVisible="{Binding CanRecord}"
@@ -42,34 +52,44 @@
                             </DataTemplate>
                         </BindableLayout.ItemTemplate>
                     </VerticalStackLayout>
+                    <Button Text="{Binding UpDeleteText}" Command="{Binding DeleteUpCheckedCommand}" IsVisible="{Binding UpHasChecked}" Margin="0,8,0,0"
+                            BackgroundColor="{StaticResource Expense}" TextColor="White" FontAttributes="Bold" CornerRadius="12" HeightRequest="44" />
                 </VerticalStackLayout>
             </Border>
             <Border Style="{StaticResource Card}">
                 <VerticalStackLayout>
-                    <Grid ColumnDefinitions="*,Auto">
+                    <!-- 선택 모드: 체크해서 여러 개 지우기 -->
+                    <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
                         <Label Text="고정 수입·지출 목록" Style="{StaticResource CardTitle}" />
-                        <Button Grid.Column="1" Text="＋ 추가" Style="{StaticResource Small}" Command="{Binding AddRecurringCommand}" VerticalOptions="Start" />
+                        <Button Grid.Column="1" Style="{StaticResource Small}" Text="{Binding RecAllText}" Command="{Binding ToggleRecAllCommand}" IsVisible="{Binding RecSelectMode}" VerticalOptions="Start" />
+                        <Button Grid.Column="2" Style="{StaticResource Small}" Text="{Binding RecSelectText}" Command="{Binding ToggleRecSelectCommand}" VerticalOptions="Start"
+                                IsVisible="{Binding Recurrings.Count, Converter={StaticResource HasValue}}" />
+                        <Button Grid.Column="3" Text="＋ 추가" Style="{StaticResource Small}" Command="{Binding AddRecurringCommand}" VerticalOptions="Start" />
                     </Grid>
                     <Label Text="누르면 수정할 수 있어요." Style="{StaticResource SubText}" />
                     <VerticalStackLayout BindableLayout.ItemsSource="{Binding Recurrings}">
                         <BindableLayout.ItemTemplate>
                             <DataTemplate>
-                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Padding="0,7">
+                                <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="10" Padding="0,7" BackgroundColor="{Binding CheckBg}">
                                     <Grid.GestureRecognizers>
-                                        <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:UpcomingVM}}, Path=OpenRecurringCommand}" CommandParameter="{Binding .}" />
+                                        <!-- 선택 모드면 체크, 아니면 수정 -->
+                                        <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:UpcomingVM}}, Path=TapRecurringCommand}" CommandParameter="{Binding .}" />
                                     </Grid.GestureRecognizers>
-                                    <Border Style="{StaticResource Badge}" BackgroundColor="{Binding OwnerColor}">
+                                    <CheckBox IsChecked="{Binding IsChecked}" InputTransparent="True" IsVisible="{Binding ShowCheck}" VerticalOptions="Center" MinimumWidthRequest="0" Margin="-8,0,-6,0" />
+                                    <Border Grid.Column="1" Style="{StaticResource Badge}" BackgroundColor="{Binding OwnerColor}">
                                         <Label Text="{Binding Owner}" FontSize="11" TextColor="White" />
                                     </Border>
-                                    <VerticalStackLayout Grid.Column="1">
+                                    <VerticalStackLayout Grid.Column="2">
                                         <Label Text="{Binding Name}" FontSize="14" TextColor="{StaticResource Text}" />
                                         <Label Text="{Binding Sub}" FontSize="11.5" TextColor="{StaticResource Sub}" />
                                     </VerticalStackLayout>
-                                    <Label Grid.Column="2" Text="{Binding AmountText}" FontSize="13.5" FontAttributes="Bold" TextColor="{StaticResource Text}" VerticalOptions="Center" />
+                                    <Label Grid.Column="3" Text="{Binding AmountText}" FontSize="13.5" FontAttributes="Bold" TextColor="{StaticResource Text}" VerticalOptions="Center" />
                                 </Grid>
                             </DataTemplate>
                         </BindableLayout.ItemTemplate>
                     </VerticalStackLayout>
+                    <Button Text="{Binding RecDeleteText}" Command="{Binding DeleteRecCheckedCommand}" IsVisible="{Binding RecHasChecked}" Margin="0,8,0,0"
+                            BackgroundColor="{StaticResource Expense}" TextColor="White" FontAttributes="Bold" CornerRadius="12" HeightRequest="44" />
                 </VerticalStackLayout>
             </Border>
         </VerticalStackLayout>

@@ -31,6 +31,59 @@ public partial class HistoryVM : PageVM
 	[RelayCommand] private Task Add() => EntryPage.OpenAsync(new EntryEditorVM(null, Month.Month == DateTime.Today.Month && Month.Year == DateTime.Today.Year ? DateTime.Today : Month, Owner));
 	[RelayCommand] private Task Edit(EntryItem? i) => i == null ? Task.CompletedTask : EntryPage.OpenAsync(new EntryEditorVM(i.Entry, null, i.Entry.Owner));
 
+	// ── 선택 모드: 체크해서 여러 개 지우기 ──
+	private List<HistoryItem> _items = new();
+	[ObservableProperty] private bool _selectMode;
+	[ObservableProperty] private int _checkedCount;
+	public bool HasChecked => CheckedCount > 0;
+	public string DeleteCheckedText => $"선택 삭제 ({CheckedCount})";
+	public bool AllChecked => _items.Count > 0 && CheckedCount == _items.Count;
+	public string AllText => AllChecked ? "전체 해제" : "전체 선택";
+	public bool ShowAdd => !SelectMode;
+	partial void OnCheckedCountChanged(int value)
+	{
+		OnPropertyChanged(nameof(HasChecked)); OnPropertyChanged(nameof(DeleteCheckedText));
+		OnPropertyChanged(nameof(AllChecked)); OnPropertyChanged(nameof(AllText));
+	}
+	partial void OnSelectModeChanged(bool value)
+	{
+		if (!value) foreach (var i in _items) i.IsChecked = false;
+		UpdateChecked();
+		OnPropertyChanged(nameof(ShowAdd));
+	}
+	private void UpdateChecked()
+	{
+		CheckedCount = _items.Count(i => i.IsChecked);
+		OnPropertyChanged(nameof(AllChecked)); OnPropertyChanged(nameof(AllText));
+	}
+	/// <summary>"선택" ↔ "취소"</summary>
+	[RelayCommand] private void ToggleSelect() => SelectMode = !SelectMode;
+	/// <summary>줄 누르기: 선택 모드면 체크, 아니면 수정</summary>
+	[RelayCommand] private Task Tap(EntryItem? i)
+	{
+		if (!SelectMode) return Edit(i);
+		if (i is HistoryItem h) { h.IsChecked = !h.IsChecked; UpdateChecked(); }
+		return Task.CompletedTask;
+	}
+	/// <summary>지금 보이는(필터된) 내역 모두 체크/해제</summary>
+	[RelayCommand] private void ToggleAll()
+	{
+		var on = !AllChecked;
+		foreach (var i in _items) i.IsChecked = on;
+		UpdateChecked();
+	}
+	[RelayCommand] private async Task DeleteChecked()
+	{
+		var list = _items.Where(i => i.IsChecked).ToList();
+		if (list.Count == 0) return;
+		if (!await Shell.Current.DisplayAlert("삭제", $"{list.Count}개를 삭제할까요?\n(지운 뒤에도 되돌리기로 살릴 수 있어요)", "지우기", "취소")) return;
+		// 한 개 삭제(EntryEditorVM.Delete)와 같은 방법으로 지우고 한 번만 저장
+		foreach (var i in list) EntryWriter.Delete(Store, i.Entry);
+		foreach (var i in list) i.IsChecked = false;
+		AppState.Save($"삭제: {list.Count}개");
+		UpdateChecked();
+	}
+
 	public override void Refresh()
 	{
 		TypeChips = new[] { "전체" }.Concat(EntryTypes.List).Select(t => new Chip(t, t == TypeFilter)).ToList();
@@ -45,10 +98,34 @@ public partial class HistoryVM : PageVM
 		var exp = list.Where(e => e.Type == EntryTypes.Expense).Sum(e => e.Amount);
 		var inc = list.Where(e => e.Type == EntryTypes.Income).Sum(e => e.Amount);
 		Summary = $"{list.Count}건 · 수입 {inc:N0} · 지출 {exp:N0}";
+		// 다시 그려도 아직 보이는 내역의 체크는 유지
+		var keep = _items.Where(i => i.IsChecked).Select(i => i.Entry).ToHashSet();
 		Groups = list.GroupBy(e => e.Date.Date).OrderByDescending(g => g.Key)
-			.Select(g => new DayGroup(g.Key, g.OrderByDescending(e => e.CreatedAt).Select(e => new EntryItem(e)))).ToList();
+			.Select(g => new DayGroup(g.Key, g.OrderByDescending(e => e.CreatedAt).Select(e => new HistoryItem(e) { IsChecked = keep.Contains(e) }))).ToList();
+		_items = Groups.SelectMany(g => g).OfType<HistoryItem>().ToList();
+		UpdateChecked();
 		OnPropertyChanged(nameof(IsEmpty));
 	}
+}
+
+/// <summary>내역 탭 한 줄 + 체크 (체크는 화면에만, 저장 안 됨)</summary>
+public class HistoryItem : EntryItem, System.ComponentModel.INotifyPropertyChanged
+{
+	public HistoryItem(LedgerEntry e) : base(e) { }
+	public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+	private bool _isChecked;
+	public bool IsChecked
+	{
+		get => _isChecked;
+		set
+		{
+			if (_isChecked == value) return;
+			_isChecked = value;
+			PropertyChanged?.Invoke(this, new(nameof(IsChecked)));
+			PropertyChanged?.Invoke(this, new(nameof(CheckBg)));
+		}
+	}
+	public Color CheckBg => IsChecked ? Color.FromArgb("#EEF2FD") : Colors.White;
 }
 
 // ═══════════════════════ 달력 ═══════════════════════
@@ -80,7 +157,7 @@ public partial class CalendarVM : PageVM
 	[ObservableProperty] private List<UpItem> _dayUpcoming = new();
 	[ObservableProperty] private string _monthSummary = "";
 
-	public string MonthLabel => Month.ToString("yyyy년 M월");
+	public string MonthLabel => Month.ToString("yyyy년 M월") + " ▾";
 	public string SelectedLabel => Selected.ToString("M월 d일 dddd") + (KoreanHolidays.Name(Selected) is { } h ? $" · {h}" : "");
 	public string DayTotal
 	{
@@ -102,6 +179,8 @@ public partial class CalendarVM : PageVM
 	[RelayCommand] private void PrevMonth() => Month = Month.AddMonths(-1);
 	[RelayCommand] private void NextMonth() => Month = Month.AddMonths(1);
 	[RelayCommand] private void Today() => Selected = DateTime.Today;
+	/// <summary>제목 누르면 연도 → 월 → 일 고르기</summary>
+	[RelayCommand] private async Task Jump() { if (await DateJumpPicker.PickAsync(Selected) is { } d) { Month = new(d.Year, d.Month, 1); Selected = d; } }
 	[RelayCommand] private void Pick(DayCell? c) { if (c != null) Selected = c.Date; }
 	[RelayCommand] private Task Add() => EntryPage.OpenAsync(new EntryEditorVM(null, Selected, Owner));
 	[RelayCommand] private Task Edit(EntryItem? i) => i == null ? Task.CompletedTask : EntryPage.OpenAsync(new EntryEditorVM(i.Entry, null, i.Entry.Owner));
@@ -151,12 +230,12 @@ public partial class UpcomingVM : PageVM
 	public override void Refresh()
 	{
 		var up = Store.GetUpcoming(DateTime.Today.AddDays(60), Owner);
-		Items = up.Select(u => new UpItem(u)).ToList();
+		Items = up.Select(u => (UpItem)new UpCheckItem(u)).ToList();   // 체크 가능한 줄 (UpcomingSelect.cs)
 		var monthEnd = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(1).AddDays(-1);
 		Summary = $"이번 달 남은 고정지출 {up.Where(u => u.Date <= monthEnd && (u.Type == EntryTypes.Expense && !u.IsCardBill || u.IsLoan)).Sum(u => u.Amount):N0}원 · " +
 				  $"카드대금 {up.Where(u => u.Date <= monthEnd && u.IsCardBill).Sum(u => u.Amount):N0}원";
 		Recurrings = Data.Recurrings.Where(r => r.IsActive && LedgerStore.OwnerMatch(r.Owner, Owner))
-			.OrderBy(r => r.Type).ThenByDescending(r => r.Amount).Select(r => new RecurringLine(r)).ToList();
+			.OrderBy(r => r.Type).ThenByDescending(r => r.Amount).Select(r => (RecurringLine)new RecurringCheckLine(r)).ToList();
 	}
 }
 

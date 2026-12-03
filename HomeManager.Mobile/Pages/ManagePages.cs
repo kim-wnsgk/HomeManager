@@ -27,19 +27,39 @@ internal static class M
 // ═══════════════════════════════ 계좌 ═══════════════════════════════
 public partial class AccountsVM : ObservableObject
 {
-	[ObservableProperty] private List<Section> _groups = new();
+	[ObservableProperty] private List<PickSection> _groups = new();
 	[ObservableProperty] private bool _showClosed;
 	partial void OnShowClosedChanged(bool value) => Refresh();
-	public void Refresh() => Groups = M.Data.Accounts.Where(a => ShowClosed || !a.IsClosed)
-		.GroupBy(a => a.Kind).OrderBy(g => Array.IndexOf(AccountKinds.List, g.Key))
-		.Select(g => new Section(g.Key, g.OrderBy(a => a.IsClosed).ThenBy(a => a.Owner).Select(a => new RowItem
-		{
-			Title = a.Display, Sub = string.Join(" · ", new[] { a.Number, a.IsClosed ? "해지" : "", a.ExcludeFromTotal ? "합계 제외" : "" }.Where(s => s != "")),
-			Badge = a.Owner, BadgeColor = AppState.OwnerColor(a.Owner),
-			Right = $"{M.Store.AccountBalance(a) + M.Store.StockValueOf(a):N0}원", Done = a.IsClosed, Tag = a
-		}))).ToList();
+	public PickState Pick { get; }
+	public AccountsVM() { Pick = new PickState(DeleteChecked); }
+	public void Refresh()
+	{
+		Groups = M.Data.Accounts.Where(a => ShowClosed || !a.IsClosed)
+			.GroupBy(a => a.Kind).OrderBy(g => Array.IndexOf(AccountKinds.List, g.Key))
+			.Select(g => new PickSection(g.Key, g.OrderBy(a => a.IsClosed).ThenBy(a => a.Owner).Select(a => new PickItem(new RowItem
+			{
+				Title = a.Display, Sub = string.Join(" · ", new[] { a.Number, a.IsClosed ? "해지" : "", a.ExcludeFromTotal ? "합계 제외" : "" }.Where(s => s != "")),
+				Badge = a.Owner, BadgeColor = AppState.OwnerColor(a.Owner),
+				Right = $"{M.Store.AccountBalance(a) + M.Store.StockValueOf(a):N0}원", Done = a.IsClosed, Tag = a
+			})))).ToList();
+		Pick.Attach(Groups.SelectMany(g => g.Rows));
+	}
 	[RelayCommand] private Task Add() => VmPage.Push(AccountEditPage.Create(null));
 	[RelayCommand] private Task Open(RowItem r) => VmPage.Push(AccountEditPage.Create((AccountInfo)r.Tag!));
+	/// <summary>줄 누름: 선택 모드면 체크, 아니면 수정 화면</summary>
+	[RelayCommand] private Task Tap(PickItem p) => Pick.Toggle(p) ? Task.CompletedTask : Open(p.Row);
+	/// <summary>체크한 계좌 한꺼번에 삭제 (한 개 삭제와 같은 방법 · 저장은 한 번)</summary>
+	private async Task DeleteChecked(List<PickItem> items)
+	{
+		var list = items.Select(p => (AccountInfo)p.Row.Tag!).ToList();
+		var ids = list.Select(a => a.Id).ToHashSet();
+		var used = M.Data.Entries.Count(e => ids.Contains(e.AccountId) || ids.Contains(e.ToAccountId));
+		var msg = $"{list.Count}개를 삭제할까요?" + (used > 0 ? $"\n선택한 계좌를 쓴 내역이 {used}건 있어요. 삭제하면 그 내역에서 계좌 정보가 빠져요 (내역은 남음).\n삭제 대신 '해지'를 추천해요." : "");
+		if (!await Shell.Current.DisplayAlert("삭제", msg, "삭제", "취소")) return;
+		foreach (var a in list) M.Data.Accounts.Remove(a);
+		Pick.Active = false;
+		AppState.Save($"계좌 삭제: {list.Count}개");
+	}
 }
 
 /// <summary>계좌번호 입력칸 + 복사 버튼 (폰)</summary>
@@ -65,7 +85,7 @@ public static class AccountsPage
 		{
 			Children =
 			{
-				new ScrollView { Content = Stack(Pad(SwitchRow("해지한 계좌도 보기", nameof(AccountsVM.ShowClosed)), 16), Sections(nameof(AccountsVM.Groups), vm.OpenCommand)) },
+				new ScrollView { Content = Stack(Pad(SwitchRow("해지한 계좌도 보기", nameof(AccountsVM.ShowClosed)), 16), PickUI.Bar(vm.Pick), PickUI.Sections(nameof(AccountsVM.Groups), vm.TapCommand)) },
 				Fab(vm.AddCommand)
 			}
 		};
@@ -222,16 +242,36 @@ public static class AccountEditPage
 // ═══════════════════════════════ 카드 ═══════════════════════════════
 public partial class CardsVM : ObservableObject
 {
-	[ObservableProperty] private List<Section> _groups = new();
-	public void Refresh() => Groups = M.Data.Cards.GroupBy(c => c.Kind).OrderBy(g => g.Key == PayMethods.Credit ? 0 : 1)
-		.Select(g => new Section(g.Key, g.OrderBy(c => c.IsClosed).ThenBy(c => c.Owner).Select(c => new RowItem
-		{
-			Title = c.Display, Badge = c.Owner, BadgeColor = AppState.OwnerColor(c.Owner),
-			Sub = string.Join(" · ", new[] { c.Kind == PayMethods.Credit ? $"매월 {c.PaymentDay}일 결제 · {LedgerStore.BillingPeriodText(c)}" : "", M.Store.AccountName(c.LinkedAccountId), c.IsClosed ? "해지" : "" }.Where(s => s != "")),
-			Right = string.IsNullOrEmpty(c.Last4) ? "" : $"··{c.Last4}", Done = c.IsClosed, Tag = c
-		}))).ToList();
+	[ObservableProperty] private List<PickSection> _groups = new();
+	public PickState Pick { get; }
+	public CardsVM() { Pick = new PickState(DeleteChecked); }
+	public void Refresh()
+	{
+		Groups = M.Data.Cards.GroupBy(c => c.Kind).OrderBy(g => g.Key == PayMethods.Credit ? 0 : 1)
+			.Select(g => new PickSection(g.Key, g.OrderBy(c => c.IsClosed).ThenBy(c => c.Owner).Select(c => new PickItem(new RowItem
+			{
+				Title = c.Display, Badge = c.Owner, BadgeColor = AppState.OwnerColor(c.Owner),
+				Sub = string.Join(" · ", new[] { c.Kind == PayMethods.Credit ? $"매월 {c.PaymentDay}일 결제 · {LedgerStore.BillingPeriodText(c)}" : "", M.Store.AccountName(c.LinkedAccountId), c.IsClosed ? "해지" : "" }.Where(s => s != "")),
+				Right = string.IsNullOrEmpty(c.Last4) ? "" : $"··{c.Last4}", Done = c.IsClosed, Tag = c
+			})))).ToList();
+		Pick.Attach(Groups.SelectMany(g => g.Rows));
+	}
 	[RelayCommand] private Task Add() => VmPage.Push(CardEditPage.Create(null));
 	[RelayCommand] private Task Open(RowItem r) => VmPage.Push(CardEditPage.Create((CardInfo)r.Tag!));
+	/// <summary>줄 누름: 선택 모드면 체크, 아니면 수정 화면</summary>
+	[RelayCommand] private Task Tap(PickItem p) => Pick.Toggle(p) ? Task.CompletedTask : Open(p.Row);
+	/// <summary>체크한 카드 한꺼번에 삭제 (한 개 삭제와 같은 방법 · 저장은 한 번)</summary>
+	private async Task DeleteChecked(List<PickItem> items)
+	{
+		var list = items.Select(p => (CardInfo)p.Row.Tag!).ToList();
+		var ids = list.Select(c => c.Id).ToHashSet();
+		var used = M.Data.Entries.Count(e => ids.Contains(e.CardId));
+		var msg = $"{list.Count}개를 삭제할까요?" + (used > 0 ? $"\n선택한 카드로 쓴 내역이 {used}건 있어요. 삭제하면 통계에서 카드 이름이 사라져요. 삭제 대신 '해지'를 추천해요." : "");
+		if (!await Shell.Current.DisplayAlert("삭제", msg, "삭제", "취소")) return;
+		foreach (var c in list) M.Data.Cards.Remove(c);
+		Pick.Active = false;
+		AppState.Save($"카드 삭제: {list.Count}개");
+	}
 }
 
 public static class CardsPage
@@ -240,7 +280,7 @@ public static class CardsPage
 	{
 		var vm = new CardsVM();
 		var page = new VmPage("카드 관리", vm, vm.Refresh);
-		page.Content = new Grid { Children = { new ScrollView { Content = Stack(Sections(nameof(CardsVM.Groups), vm.OpenCommand)) }, Fab(vm.AddCommand) } };
+		page.Content = new Grid { Children = { new ScrollView { Content = Stack(PickUI.Bar(vm.Pick), PickUI.Sections(nameof(CardsVM.Groups), vm.TapCommand)) }, Fab(vm.AddCommand) } };
 		return page;
 	}
 }
@@ -703,17 +743,32 @@ public static class BudgetsPage
 // ═══════════════════════════════ 분류 ═══════════════════════════════
 public partial class CategoriesVM : ObservableObject
 {
-	[ObservableProperty] private List<Chip> _expense = new();
-	[ObservableProperty] private List<Chip> _income = new();
+	[ObservableProperty] private List<PickItem> _expense = new();
+	[ObservableProperty] private List<PickItem> _income = new();
+	public PickState Pick { get; }
+	public CategoriesVM() { Pick = new PickState(DeleteChecked); }
 	public void Refresh()
 	{
-		Expense = M.Data.ExpenseCategories.Select(c => new Chip(c, false)).ToList();
-		Income = M.Data.IncomeCategories.Select(c => new Chip(c, false)).ToList();
+		// Tag = 어느 목록인지 ("지출"/"수입")
+		Expense = M.Data.ExpenseCategories.Select(c => new PickItem(new RowItem { Title = c, Tag = "지출" })).ToList();
+		Income = M.Data.IncomeCategories.Select(c => new PickItem(new RowItem { Title = c, Tag = "수입" })).ToList();
+		Pick.Attach(Expense.Concat(Income));
 	}
+	private static List<string> ListOf(PickItem p) => (string?)p.Row.Tag == "수입" ? M.Data.IncomeCategories : M.Data.ExpenseCategories;
 	[RelayCommand] private Task AddExpense() => AddTo(M.Data.ExpenseCategories, "지출");
 	[RelayCommand] private Task AddIncome() => AddTo(M.Data.IncomeCategories, "수입");
-	[RelayCommand] private Task TapExpense(string c) => Remove(M.Data.ExpenseCategories, c);
-	[RelayCommand] private Task TapIncome(string c) => Remove(M.Data.IncomeCategories, c);
+	/// <summary>분류 누름: 선택 모드면 체크, 아니면 한 개 빼기</summary>
+	[RelayCommand] private Task TapCategory(PickItem p) => Pick.Toggle(p) ? Task.CompletedTask : Remove(ListOf(p), p.Title);
+	/// <summary>체크한 분류 한꺼번에 빼기 (한 개 삭제와 같은 방법 · 저장은 한 번)</summary>
+	private async Task DeleteChecked(List<PickItem> items)
+	{
+		var names = items.Select(p => p.Title).ToHashSet();
+		var used = M.Data.Entries.Count(e => names.Contains(e.Category));
+		if (!await Shell.Current.DisplayAlert("분류 삭제", $"{items.Count}개를 삭제할까요?" + (used > 0 ? $"\n(이 분류로 적은 내역 {used}건은 그대로 남아요)" : ""), "삭제", "취소")) return;
+		int n = items.Count(p => ListOf(p).Remove(p.Title));
+		Pick.Active = false;
+		if (n > 0) AppState.Save($"분류 삭제: {n}개");
+	}
 	private static async Task AddTo(List<string> list, string kind)
 	{
 		var n = (await Shell.Current.DisplayPromptAsync($"{kind} 분류 추가", "새 분류 이름", "추가", "취소"))?.Trim();
@@ -739,9 +794,10 @@ public static class CategoriesPage
 		page.Content = new ScrollView
 		{
 			Content = Stack(
-				Pad(Hint("분류를 누르면 목록에서 뺄 수 있어요."), 16),
-				Card(CardTitle("지출 분류"), Chips(vm, nameof(CategoriesVM.Expense), nameof(CategoriesVM.TapExpenseCommand)), Button("＋ 지출 분류 추가", "Small", vm.AddExpenseCommand)),
-				Card(CardTitle("수입 분류"), Chips(vm, nameof(CategoriesVM.Income), nameof(CategoriesVM.TapIncomeCommand)), Button("＋ 수입 분류 추가", "Small", vm.AddIncomeCommand)))
+				Pad(Hint("분류를 누르면 목록에서 뺄 수 있어요. [선택]을 누르면 여러 개를 골라 한 번에 지울 수 있어요."), 16),
+				PickUI.Bar(vm.Pick),
+				Card(CardTitle("지출 분류"), PickUI.Chips(nameof(CategoriesVM.Expense), vm.TapCategoryCommand), Button("＋ 지출 분류 추가", "Small", vm.AddExpenseCommand)),
+				Card(CardTitle("수입 분류"), PickUI.Chips(nameof(CategoriesVM.Income), vm.TapCategoryCommand), Button("＋ 수입 분류 추가", "Small", vm.AddIncomeCommand)))
 		};
 		return page;
 	}

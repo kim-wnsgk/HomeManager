@@ -30,6 +30,8 @@ namespace HomeManager.Transaction.ViewModels
         partial void OnSelectedDateChanged(DateTime value)
         {
             OnPropertyChanged(nameof(SelectedLabel));
+            // 날짜 고르기 창에서 다른 달을 고르면 그 달로 이동
+            if (value.Year != Month.Year || value.Month != Month.Month) Month = new DateTime(value.Year, value.Month, 1);
             foreach (var d in Days) d.IsSelected = d.Date == value.Date;
             LoadSelected();
         }

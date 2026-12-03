@@ -246,6 +246,106 @@ public static class LifeKit
 	/// <summary>되돌리기 버튼이 있는 알림 (PC ShowToast(msg, undo))</summary>
 	public static void ToastUndo(string message, Action undo) =>
 		Toast.Show(message, "되돌리기", () => MainThread.BeginInvokeOnMainThread(undo));
+
+	/// <summary>
+	/// 체크해서 여러 개 한꺼번에 삭제 (PC 목록의 체크 칸 + "전체 선택" + "선택 삭제 (N)").
+	/// 체크 상태는 화면에만 두고 저장 데이터에는 안 넣음. key로 기억해서 목록을 다시 그려도 유지.
+	/// 쓰는 법: 목록 그리기 전에 SetRows(보이는 줄들), 줄마다 Box(item)을 왼쪽에, Header는 목록 위에.
+	/// </summary>
+	public sealed class BulkSelect<T>
+	{
+		private readonly Func<T, string> _key;
+		private readonly Action<List<T>> _delete;
+		private readonly Func<List<T>, string>? _confirm;
+		private readonly HashSet<string> _checked = new();
+		private readonly Dictionary<string, CheckBox> _boxes = new();
+		private List<T> _rows = new();
+		private bool _sync;
+		private readonly CheckBox _all;
+		private readonly Border _delBtn;
+		private readonly Label _delLabel;
+		public View Header { get; }
+
+		public BulkSelect(Func<T, string> key, Action<List<T>> delete, Func<List<T>, string>? confirm = null)
+		{
+			_key = key; _delete = delete; _confirm = confirm;
+			var (allRow, all) = CheckRow("전체 선택", false, v => { if (!_sync) SetAll(v); });
+			_all = all;
+			((View)allRow).HorizontalOptions = LayoutOptions.Start;
+			_delBtn = DK.DangerButton("선택 삭제 (0)", () => _ = DeleteAsync());
+			_delBtn.Padding = new Thickness(12, 5);
+			_delBtn.VerticalOptions = LayoutOptions.Center;
+			_delLabel = ((Layout)_delBtn.Content).Children.OfType<Label>().First();
+			_delLabel.FontSize = 12;
+			_delBtn.IsVisible = false;
+			var g = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, MinimumHeightRequest = 30 };
+			g.Add(allRow); g.Add(_delBtn, 1);
+			Header = g;
+			Header.IsVisible = false;
+		}
+
+		/// <summary>목록을 다시 그리기 전에: 지금 보이는(필터된) 줄. 안 보이게 된 줄의 체크는 지움</summary>
+		public void SetRows(IEnumerable<T> rows)
+		{
+			_rows = rows.ToList();
+			_checked.IntersectWith(_rows.Select(_key));
+			_boxes.Clear();
+			Header.IsVisible = _rows.Count > 0;
+			Update();
+		}
+
+		/// <summary>한 줄의 체크 칸 (누르면 체크만 바뀌고 항목은 안 열림 → 줄의 탭 영역 밖에 둘 것)</summary>
+		public CheckBox Box(T item)
+		{
+			var k = _key(item);
+			var cb = new CheckBox
+			{
+				IsChecked = _checked.Contains(k), Color = DK.Primary, VerticalOptions = LayoutOptions.Center,
+				MinimumHeightRequest = 0, MinimumWidthRequest = 0, HeightRequest = 26, WidthRequest = 26, Margin = new Thickness(0, 0, 6, 0),
+			};
+			ToolTipProperties.SetText(cb, "선택");
+			cb.CheckedChanged += (_, e) =>
+			{
+				if (_sync) return;
+				if (e.Value) _checked.Add(k); else _checked.Remove(k);
+				Update();
+			};
+			_boxes[k] = cb;
+			return cb;
+		}
+
+		public int Count => _rows.Count(r => _checked.Contains(_key(r)));
+
+		private void SetAll(bool on)
+		{
+			if (on) foreach (var r in _rows) _checked.Add(_key(r)); else _checked.Clear();
+			_sync = true;
+			foreach (var (k, cb) in _boxes) cb.IsChecked = _checked.Contains(k);
+			_sync = false;
+			Update();
+		}
+
+		private void Update()
+		{
+			var n = Count;
+			_delBtn.IsVisible = n > 0;
+			_delLabel.Text = $"선택 삭제 ({n})";
+			_sync = true;
+			_all.IsChecked = _rows.Count > 0 && n == _rows.Count;
+			_sync = false;
+		}
+
+		private async Task DeleteAsync()
+		{
+			var list = _rows.Where(r => _checked.Contains(_key(r))).ToList();
+			if (list.Count == 0) return;
+			var msg = _confirm?.Invoke(list) ?? $"{list.Count}개를 삭제할까요?";
+			if (!await Shell.Current.DisplayAlert("삭제 확인", msg, "삭제", "취소")) return;
+			_checked.Clear();
+			_delete(list);
+			Update();
+		}
+	}
 }
 
 /// <summary>테두리 없는 글자칸 (PC TextBox BorderThickness=0). 테두리는 DK.Input이 그림</summary>

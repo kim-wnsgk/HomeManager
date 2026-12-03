@@ -14,7 +14,10 @@ namespace HomeManager.Transaction.ViewModels
 {
     public partial class SettingsViewModel : LedgerPageBase
     {
-        public SettingsViewModel(LedgerViewModel root) : base(root) { }
+        public SettingsViewModel(LedgerViewModel root) : base(root)
+        {
+            Budgets.CollectionChanged += (_, _) => BudgetChecks.Attach(Budgets);
+        }
 
         public string[] Sections { get; } = { "계좌", "카드", "분류", "예산", "동기화", "데이터", "로그" };
 
@@ -237,11 +240,18 @@ namespace HomeManager.Transaction.ViewModels
         }
         [ObservableProperty] private string _section = "계좌";
 
-        [ObservableProperty] private List<AccountRow> _accounts = new();
-        [ObservableProperty] private List<CardRow> _cards = new();
-        public ObservableCollection<string> ExpenseCategories { get; } = new();
-        public ObservableCollection<string> IncomeCategories { get; } = new();
+        [ObservableProperty] private List<AccountCheckRow> _accounts = new();
+        [ObservableProperty] private List<CardCheckRow> _cards = new();
+        public ObservableCollection<CategoryCheckRow> ExpenseCategories { get; } = new();
+        public ObservableCollection<CategoryCheckRow> IncomeCategories { get; } = new();
         public ObservableCollection<BudgetEditRow> Budgets { get; } = new();
+
+        // 체크해서 여러 개 지우기 (목록마다 따로)
+        public CheckGroup AccountChecks { get; } = new();
+        public CheckGroup CardChecks { get; } = new();
+        public CheckGroup ExpenseChecks { get; } = new();
+        public CheckGroup IncomeChecks { get; } = new();
+        public CheckGroup BudgetChecks { get; } = new();
         [ObservableProperty] private string _newExpenseCategory = "";
         [ObservableProperty] private string _newIncomeCategory = "";
         [ObservableProperty] private string _budgetMessage = "";
@@ -268,6 +278,38 @@ namespace HomeManager.Transaction.ViewModels
         [RelayCommand] private void AddCard() => Dialogs.EditCard(null, Root.DefaultOwner);
         [RelayCommand] private void EditCard(CardRow? r) { if (r != null) Dialogs.EditCard(r.Card, r.Card.Owner); }
 
+        /// <summary>체크한 계좌 한꺼번에 삭제 (한 개 삭제와 같은 방법 · 저장은 한 번)</summary>
+        [RelayCommand] private void DeleteCheckedAccounts()
+        {
+            var list = Accounts.Where(r => r.IsChecked).Select(r => r.Account).ToList();
+            if (list.Count == 0) return;
+            var ids = list.Select(a => a.Id).ToHashSet();
+            var used = Data.Entries.Count(e => ids.Contains(e.AccountId) || ids.Contains(e.ToAccountId));
+            var msg = $"{list.Count}개를 삭제할까요?" + (used > 0
+                ? $"\n\n선택한 계좌를 쓴 내역이 {used}건 있습니다.\n삭제하면 그 내역들에서 계좌 정보가 빠집니다. (내역 자체는 남음)\n삭제 대신 '해지됨'으로 표시하는 걸 추천해요."
+                : "");
+            if (MessageBox.Show(msg, "삭제 확인", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            foreach (var a in list) Data.Accounts.Remove(a);
+            foreach (var r in Accounts) r.IsChecked = false;
+            Store.Save($"계좌 삭제: {list.Count}개");
+        }
+
+        /// <summary>체크한 카드 한꺼번에 삭제</summary>
+        [RelayCommand] private void DeleteCheckedCards()
+        {
+            var list = Cards.Where(r => r.IsChecked).Select(r => r.Card).ToList();
+            if (list.Count == 0) return;
+            var ids = list.Select(c => c.Id).ToHashSet();
+            var used = Data.Entries.Count(e => ids.Contains(e.CardId));
+            var msg = $"{list.Count}개를 삭제할까요?" + (used > 0
+                ? $"\n\n선택한 카드로 쓴 내역이 {used}건 있습니다.\n삭제하면 통계에서 카드 이름이 사라집니다. 삭제 대신 '해지됨' 표시를 추천해요."
+                : "");
+            if (MessageBox.Show(msg, "삭제 확인", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            foreach (var c in list) Data.Cards.Remove(c);
+            foreach (var r in Cards) r.IsChecked = false;
+            Store.Save($"카드 삭제: {list.Count}개");
+        }
+
         // ── 분류 ──
         [RelayCommand] private void AddExpenseCategory()
         {
@@ -283,6 +325,19 @@ namespace HomeManager.Transaction.ViewModels
         }
         [RelayCommand] private void RemoveExpenseCategory(string? n) { if (n != null && Data.ExpenseCategories.Remove(n)) Store.Save($"분류 삭제: {n}"); }
         [RelayCommand] private void RemoveIncomeCategory(string? n)  { if (n != null && Data.IncomeCategories.Remove(n)) Store.Save($"분류 삭제: {n}"); }
+        [RelayCommand] private void DeleteCheckedExpense() => DeleteCheckedCategories(ExpenseCategories, Data.ExpenseCategories);
+        [RelayCommand] private void DeleteCheckedIncome()  => DeleteCheckedCategories(IncomeCategories, Data.IncomeCategories);
+        /// <summary>체크한 분류 한꺼번에 빼기 (한 개 삭제와 같은 방법 · 저장은 한 번)</summary>
+        private void DeleteCheckedCategories(IEnumerable<CategoryCheckRow> rows, List<string> list)
+        {
+            var names = rows.Where(r => r.IsChecked).Select(r => r.Name).ToList();
+            if (names.Count == 0) return;
+            if (MessageBox.Show($"{names.Count}개를 삭제할까요?\n(이 분류로 적은 기존 내역은 그대로 남습니다)", "삭제 확인",
+                    MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            int n = names.Count(list.Remove);
+            foreach (var r in rows) r.IsChecked = false;
+            if (n > 0) Store.Save($"분류 삭제: {n}개");
+        }
         [RelayCommand] private void MoveExpenseUp(string? n) { if (Move(Data.ExpenseCategories, n)) Store.Save(); }
         [RelayCommand] private void MoveIncomeUp(string? n)  { if (Move(Data.IncomeCategories, n)) Store.Save(); }
         private static bool Move(List<string> list, string? n)
@@ -305,6 +360,15 @@ namespace HomeManager.Transaction.ViewModels
         // ── 예산 ──
         [RelayCommand] private void AddBudget() => Budgets.Add(new BudgetEditRow { Owner = Owners.All, Category = "전체" });
         [RelayCommand] private void RemoveBudget(BudgetEditRow? r) { if (r != null) Budgets.Remove(r); }
+        /// <summary>체크한 예산 줄 한꺼번에 지우기 — 한 줄 삭제처럼 목록에서만 빼고, [예산 저장]을 눌러야 반영</summary>
+        [RelayCommand] private void DeleteCheckedBudgets()
+        {
+            var list = Budgets.Where(b => b.IsChecked).ToList();
+            if (list.Count == 0) return;
+            if (MessageBox.Show($"{list.Count}개를 삭제할까요?", "삭제 확인", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            foreach (var b in list) Budgets.Remove(b);
+            BudgetMessage = $"{list.Count}줄을 지웠어요. [예산 저장]을 눌러야 반영돼요.";
+        }
         [RelayCommand] private void SaveBudgets()
         {
             Data.Budgets = Budgets.Select(b => new BudgetItem { Owner = b.Owner, Category = b.Category, Amount = Money.Parse(b.AmountText) ?? 0 })
@@ -380,17 +444,20 @@ namespace HomeManager.Transaction.ViewModels
         public override void Refresh()
         {
             Accounts = Data.Accounts.OrderBy(a => a.IsClosed).ThenBy(a => a.Owner).ThenBy(a => Array.IndexOf(AccountKinds.List, a.Kind))
-                                    .Select(a => new AccountRow(a, Store)).ToList();
+                                    .Select(a => new AccountCheckRow(a, Store)).ToList();
             var m = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
             Cards = Data.Cards.OrderBy(c => c.IsClosed).ThenBy(c => c.Owner).ThenBy(c => c.Kind)
-                              .Select(c => new CardRow(c, Store, Store.CardUsage(c.Id, m, m.AddMonths(1).AddDays(-1)), 0)).ToList();
-            ExpenseCategories.Clear(); foreach (var c in Data.ExpenseCategories) ExpenseCategories.Add(c);
-            IncomeCategories.Clear();  foreach (var c in Data.IncomeCategories)  IncomeCategories.Add(c);
+                              .Select(c => new CardCheckRow(c, Store, Store.CardUsage(c.Id, m, m.AddMonths(1).AddDays(-1)), 0)).ToList();
+            ExpenseCategories.Clear(); foreach (var c in Data.ExpenseCategories) ExpenseCategories.Add(new CategoryCheckRow(c));
+            IncomeCategories.Clear();  foreach (var c in Data.IncomeCategories)  IncomeCategories.Add(new CategoryCheckRow(c));
+            AccountChecks.Attach(Accounts); CardChecks.Attach(Cards);
+            ExpenseChecks.Attach(ExpenseCategories); IncomeChecks.Attach(IncomeCategories);
             if (Budgets.Count == 0 || !BudgetsDirty())
             {
                 Budgets.Clear();
                 foreach (var b in Data.Budgets) Budgets.Add(new BudgetEditRow { Owner = b.Owner, Category = b.Category, AmountText = b.Amount.ToString("N0") });
             }
+            BudgetChecks.Attach(Budgets);
             OnPropertyChanged(nameof(BudgetCategories));
             OnPropertyChanged(nameof(DataFolder));
             OnPropertyChanged(nameof(FileInfoText));
@@ -402,11 +469,89 @@ namespace HomeManager.Transaction.ViewModels
                                             || (Money.Parse(p.First.AmountText) ?? 0) != p.Second.Amount);
     }
 
-    public partial class BudgetEditRow : ObservableObject
+    public partial class BudgetEditRow : ObservableObject, ICheckRow
     {
         [ObservableProperty] private string _owner = Owners.All;
         [ObservableProperty] private string _category = "전체";
         [ObservableProperty] private string _amountText = "";
+        [ObservableProperty] private bool _isChecked;   // 화면에서만 (저장 안 함)
+    }
+
+    // ── 설정 목록 체크 선택 (화면에서만 쓰는 값, 저장 안 함) ──
+    public interface ICheckRow : System.ComponentModel.INotifyPropertyChanged
+    {
+        bool IsChecked { get; set; }
+    }
+
+    /// <summary>분류 한 줄 (이름 + 체크)</summary>
+    public partial class CategoryCheckRow : ObservableObject, ICheckRow
+    {
+        public CategoryCheckRow(string name) { Name = name; }
+        public string Name { get; }
+        [ObservableProperty] private bool _isChecked;
+    }
+
+    /// <summary>설정 화면 계좌 줄 = AccountRow + 체크</summary>
+    public class AccountCheckRow : AccountRow, ICheckRow
+    {
+        public AccountCheckRow(AccountInfo a, HomeManager.Transaction.Services.LedgerStore store) : base(a, store) { }
+        private bool _isChecked;
+        public bool IsChecked
+        {
+            get => _isChecked;
+            set { if (_isChecked == value) return; _isChecked = value; PropertyChanged?.Invoke(this, new(nameof(IsChecked))); }
+        }
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+    }
+
+    /// <summary>설정 화면 카드 줄 = CardRow + 체크</summary>
+    public class CardCheckRow : CardRow, ICheckRow
+    {
+        public CardCheckRow(CardInfo c, HomeManager.Transaction.Services.LedgerStore store, decimal thisMonth, decimal lastMonth) : base(c, store, thisMonth, lastMonth) { }
+        private bool _isChecked;
+        public bool IsChecked
+        {
+            get => _isChecked;
+            set { if (_isChecked == value) return; _isChecked = value; PropertyChanged?.Invoke(this, new(nameof(IsChecked))); }
+        }
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+    }
+
+    /// <summary>한 목록의 체크 상태: 머리줄 '전체 선택', 선택 수, '선택 삭제 (N)' 글자</summary>
+    public class CheckGroup : ObservableObject
+    {
+        private List<ICheckRow> _rows = new();
+        private bool _sync;
+        public void Attach(IEnumerable<ICheckRow> rows)
+        {
+            foreach (var r in _rows) r.PropertyChanged -= OnRow;
+            _rows = rows.ToList();
+            foreach (var r in _rows) r.PropertyChanged += OnRow;
+            Notify();
+        }
+        private void OnRow(object? s, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(ICheckRow.IsChecked) && !_sync) Notify();
+        }
+        public int CheckedCount => _rows.Count(r => r.IsChecked);
+        public bool HasChecked => CheckedCount > 0;
+        public string DeleteText => $"선택 삭제 ({CheckedCount})";
+        /// <summary>보이는 줄 모두 체크/해제</summary>
+        public bool AllChecked
+        {
+            get => _rows.Count > 0 && _rows.All(r => r.IsChecked);
+            set
+            {
+                _sync = true;
+                foreach (var r in _rows) r.IsChecked = value;
+                _sync = false;
+                Notify();
+            }
+        }
+        private void Notify()
+        {
+            foreach (var p in new[] { nameof(CheckedCount), nameof(HasChecked), nameof(DeleteText), nameof(AllChecked) }) OnPropertyChanged(p);
+        }
     }
 }
 

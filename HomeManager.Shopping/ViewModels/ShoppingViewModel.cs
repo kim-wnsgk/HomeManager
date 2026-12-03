@@ -65,7 +65,11 @@ namespace HomeManager.Shopping.ViewModels
         public override void Refresh()
         {
             var todo = _store.Data.Items.Where(i => !i.IsDone).ToList();
+            var checkedIds = TodoRows.Where(r => r.IsChecked).Select(r => r.Item.Id).ToHashSet();
             Groups = MakeGroups(UrgentOnly ? todo.Where(i => i.Urgent) : todo);
+            // 체크 상태는 새로 읽어도 유지
+            foreach (var r in TodoRows) { r.IsChecked = checkedIds.Contains(r.Item.Id); r.CheckChanged = NotifyChecks; }
+            NotifyChecks();
             DoneRows = _store.Data.Items.Where(i => i.IsDone).OrderByDescending(i => i.DoneAt).Select(i => new ShopRow(i)).ToList();
             TodoTotal = todo.Sum(i => i.Price);
             DoneUnrecorded = _store.Data.Items.Where(i => i.IsDone && string.IsNullOrEmpty(i.LedgerEntryId)).Sum(i => i.Price);
@@ -73,6 +77,44 @@ namespace HomeManager.Shopping.ViewModels
             var inList = _store.Data.Items.Where(i => !i.IsDone).Select(i => i.Name).ToHashSet();
             Frequent = _store.Data.History.Where(h => !inList.Contains(h.Name)).OrderByDescending(h => h.Count).ThenByDescending(h => h.Last).Take(14).ToList();
             OnPropertyChanged(nameof(Suggestions)); OnPropertyChanged(nameof(HasDone)); OnPropertyChanged(nameof(HasUnrecorded));
+        }
+
+        // ── 살 것 체크해서 한꺼번에 삭제 ──
+        private IEnumerable<ShopRow> TodoRows => Groups.SelectMany(g => g.Items);
+        public int CheckedCount => TodoRows.Count(r => r.IsChecked);
+        public bool HasChecked => CheckedCount > 0;
+        public string DeleteCheckedText => $"선택 삭제 ({CheckedCount})";
+        public bool HasTodoRows => TodoRows.Any();
+        /// <summary>보이는 살 것 전체 선택/해제</summary>
+        public bool AllChecked
+        {
+            get => TodoRows.Any() && TodoRows.All(r => r.IsChecked);
+            set { foreach (var r in TodoRows) r.IsChecked = value; NotifyChecks(); }
+        }
+        private void NotifyChecks()
+        {
+            foreach (var p in new[] { nameof(CheckedCount), nameof(HasChecked), nameof(DeleteCheckedText), nameof(AllChecked), nameof(HasTodoRows) }) OnPropertyChanged(p);
+        }
+
+        [RelayCommand]
+        private void DeleteChecked()
+        {
+            var del = TodoRows.Where(r => r.IsChecked).Select(r => r.Item).ToList();
+            if (del.Count == 0) return;
+            if (System.Windows.MessageBox.Show($"{del.Count}개를 삭제할까요?", "삭제 확인",
+                System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning) != System.Windows.MessageBoxResult.Yes) return;
+            // 되돌리기용: 원래 자리 기억
+            var removed = del.Select(it => (Idx: _store.Data.Items.IndexOf(it), Item: it)).Where(x => x.Idx >= 0).OrderBy(x => x.Idx).ToList();
+            foreach (var it in del) _store.Data.Items.Remove(it);
+            foreach (var r in TodoRows) r.IsChecked = false;
+            _store.Save($"쇼핑 삭제: {removed.Count}개");
+            Refresh();
+            ShowToast($"{removed.Count}개를 지웠어요", () =>
+            {
+                foreach (var (idx, it) in removed) _store.Data.Items.Insert(Math.Min(idx, _store.Data.Items.Count), it);
+                _store.Save($"쇼핑 복구: {removed.Count}개");
+                Refresh();
+            });
         }
 
         private static List<ShopGroup> MakeGroups(IEnumerable<ShopItem> items) => items.GroupBy(i => i.Category)
@@ -257,10 +299,14 @@ namespace HomeManager.Shopping.ViewModels
         public string Header => $"{Category}  {Items.Count}";
     }
 
-    public class ShopRow
+    public partial class ShopRow : ObservableObject
     {
         public ShopItem Item { get; }
         public ShopRow(ShopItem i) => Item = i;
+        /// <summary>한꺼번에 삭제할 체크 (저장 안 함)</summary>
+        [ObservableProperty] private bool _isChecked;
+        public Action? CheckChanged;
+        partial void OnIsCheckedChanged(bool value) => CheckChanged?.Invoke();
         public string Name => Item.Name + (string.IsNullOrWhiteSpace(Item.Qty) ? "" : $"  ×{Item.Qty}");
         public string PriceText => Item.Price > 0 ? $"{Item.Price:N0}원" : "";
         public bool HasMemo => !string.IsNullOrWhiteSpace(Item.Memo);

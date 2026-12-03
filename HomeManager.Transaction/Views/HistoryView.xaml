@@ -40,6 +40,8 @@
                 <Button Style="{StaticResource SecondaryButton}" Content="복사해서 새로" Command="{Binding DuplicateCommand}" Margin="0,0,8,0" ToolTip="선택한 내역을 오늘 날짜로 복사"/>
                 <Button Style="{StaticResource SecondaryButton}" Content="수정" Command="{Binding EditCommand}" Margin="0,0,8,0"/>
                 <Button Style="{StaticResource DangerButton}" Content="삭제" Command="{Binding DeleteCommand}"/>
+                <Button Style="{StaticResource DangerButton}" Content="{Binding DeleteCheckedText}" Command="{Binding DeleteCheckedCommand}" Margin="8,0,0,0"
+                        Visibility="{Binding HasChecked, Converter={StaticResource Vis}}" ToolTip="체크한 내역을 한 번에 삭제"/>
             </StackPanel>
             <TextBlock VerticalAlignment="Center" FontSize="14">
                 <Run Text="{Binding Count, StringFormat={}{0}건, Mode=OneWay}" FontWeight="Bold"/>
@@ -59,6 +61,19 @@
                         <KeyBinding Key="Enter" Command="{Binding EditCommand}" CommandParameter="{Binding Selected}"/>
                     </DataGrid.InputBindings>
                     <DataGrid.Columns>
+                        <!-- 체크: 여러 개 골라 지우기 (머리줄 = 전체 선택) -->
+                        <DataGridTemplateColumn Width="40" CanUserSort="False" CanUserResize="False">
+                            <DataGridTemplateColumn.Header>
+                                <CheckBox ToolTip="전체 선택" HorizontalAlignment="Center" Focusable="False"
+                                          IsChecked="{Binding DataContext.AllChecked, RelativeSource={RelativeSource AncestorType=DataGrid}, Mode=TwoWay}"/>
+                            </DataGridTemplateColumn.Header>
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <CheckBox HorizontalAlignment="Center" VerticalAlignment="Center" Focusable="False"
+                                              IsChecked="{Binding IsChecked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
                         <DataGridTextColumn Header="날짜" Binding="{Binding DateText}" Width="125" SortMemberPath="Date"/>
                         <DataGridTemplateColumn Header="사용자" Width="70" SortMemberPath="Owner">
                             <DataGridTemplateColumn.CellTemplate>

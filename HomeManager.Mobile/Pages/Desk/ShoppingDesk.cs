@@ -52,7 +52,13 @@ public static class ShoppingDesk
 		private readonly Label _doneEmpty = Empty("체크한 물건이 여기로 와요.");
 		private readonly VerticalStackLayout _done = new();
 
-		public State() => FixUp();
+		private readonly BulkSelect<ShopItem> _bulk;   // 살 것 체크해서 한꺼번에 삭제
+
+		public State()
+		{
+			_bulk = new BulkSelect<ShopItem>(i => i.Id, DeleteMany);
+			FixUp();
+		}
 
 		public View Build()
 		{
@@ -98,7 +104,8 @@ public static class ShoppingDesk
 			var emptyText = Empty("살 것이 없어요. 위에서 추가하거나\n오른쪽 '자주 사는 물건'을 눌러보세요.");
 			emptyText.HorizontalTextAlignment = TextAlignment.Center;
 			_groupsEmpty.Add(emptyText);
-			var todoCard = DK.Card(new Grid { Children = { new ScrollView { Content = _groups }, _groupsEmpty } });
+			_bulk.Header.Margin = new Thickness(4, 0, 6, 10);
+			var todoCard = DK.Card(Rows(("Auto", _bulk.Header), ("*", new Grid { Children = { new ScrollView { Content = _groups }, _groupsEmpty } })));
 
 			// ── 오른쪽: 자주 사는 물건 + 산 것 ──
 			_frequentCard.Margin = new Thickness(0, 0, 0, 14);
@@ -160,6 +167,7 @@ public static class ShoppingDesk
 
 			// 살 것
 			var groups = MakeGroups(_urgentOnly ? todo.Where(i => i.Urgent) : todo);
+			_bulk.SetRows(groups.SelectMany(g => g.Items));
 			_groups.Children.Clear();
 			foreach (var (cat, items) in groups)
 			{
@@ -243,8 +251,8 @@ public static class ShoppingDesk
 			del.Margin = new Thickness(6, 0, 0, 0);
 			ToolTipProperties.SetText(del, "지우기");
 
-			var g = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto) } };
-			g.Add(CheckCircle(it, "샀어요")); g.Add(edit, 1); g.Add(price, 2); g.Add(del, 3);
+			var g = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto) } };
+			g.Add(_bulk.Box(it)); g.Add(CheckCircle(it, "샀어요"), 1); g.Add(edit, 2); g.Add(price, 3); g.Add(del, 4);
 			return new Border
 			{
 				BackgroundColor = Color.FromArgb("#F8F9FB"), StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = 10 },
@@ -425,6 +433,22 @@ public static class ShoppingDesk
 			if (_editing == it) CancelEdit();
 			Redraw();
 			ToastUndo($"'{it.Name}' 지웠어요", () => { _store.Data.Items.Insert(Math.Min(idx, _store.Data.Items.Count), it); Save($"쇼핑 복구: {it.Name}"); Redraw(); });
+		}
+
+		/// <summary>체크한 살 것 한꺼번에 삭제 (한 개 삭제와 같은 방법, 저장은 한 번, 되돌리기 가능)</summary>
+		private void DeleteMany(List<ShopItem> del)
+		{
+			var removed = del.Select(it => (Idx: _store.Data.Items.IndexOf(it), Item: it)).Where(x => x.Idx >= 0).OrderBy(x => x.Idx).ToList();
+			foreach (var it in del) _store.Data.Items.Remove(it);
+			Save($"쇼핑 삭제: {removed.Count}개");
+			if (_editing != null && del.Contains(_editing)) CancelEdit();
+			Redraw();
+			ToastUndo($"{removed.Count}개를 지웠어요", () =>
+			{
+				foreach (var (idx, it) in removed) _store.Data.Items.Insert(Math.Min(idx, _store.Data.Items.Count), it);
+				Save($"쇼핑 복구: {removed.Count}개");
+				Redraw();
+			});
 		}
 
 		private void ClearDone()

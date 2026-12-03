@@ -120,6 +120,13 @@
 
                 <!-- 살 것 (분류별) -->
                 <Border Style="{StaticResource Card}">
+                    <DockPanel>
+                    <!-- 체크 선택 → 한꺼번에 삭제 -->
+                    <DockPanel DockPanel.Dock="Top" Margin="4,0,6,10" Visibility="{Binding HasTodoRows, Converter={StaticResource BoolVis}}">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource DangerButton}" Content="{Binding DeleteCheckedText}" Command="{Binding DeleteCheckedCommand}"
+                                Padding="12,5" FontSize="12" Visibility="{Binding HasChecked, Converter={StaticResource BoolVis}}"/>
+                        <CheckBox Content="전체 선택" IsChecked="{Binding AllChecked}" VerticalAlignment="Center" FontSize="12"/>
+                    </DockPanel>
                     <Grid>
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <ItemsControl ItemsSource="{Binding Groups}" Margin="0,0,6,0">
@@ -133,11 +140,12 @@
                                                         <Border CornerRadius="10" Padding="10,8" Margin="0,0,0,4" Background="#F8F9FB">
                                                             <Grid>
                                                                 <Grid.ColumnDefinitions>
-                                                                    <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+                                                                    <ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
                                                                 </Grid.ColumnDefinitions>
-                                                                <Button Style="{StaticResource CheckCircle}" ToolTip="샀어요"
+                                                                <CheckBox IsChecked="{Binding IsChecked}" VerticalAlignment="Center" Margin="0,0,10,0" ToolTip="선택"/>
+                                                                <Button Grid.Column="1" Style="{StaticResource CheckCircle}" ToolTip="샀어요"
                                                                         Command="{Binding DataContext.ToggleCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
-                                                                <Button Grid.Column="1" Style="{StaticResource RowButton}" Margin="8,-6,8,-6" ToolTip="눌러서 수정"
+                                                                <Button Grid.Column="2" Style="{StaticResource RowButton}" Margin="8,-6,8,-6" ToolTip="눌러서 수정"
                                                                         Command="{Binding DataContext.EditCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
                                                                     <StackPanel>
                                                                         <StackPanel Orientation="Horizontal">
@@ -151,11 +159,11 @@
                                                                                    Visibility="{Binding HasMemo, Converter={StaticResource BoolVis}}"/>
                                                                     </StackPanel>
                                                                 </Button>
-                                                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                                                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
                                                                     <TextBlock Text="{Binding PriceText}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" Margin="0,0,10,0" VerticalAlignment="Center"/>
                                                                     <ContentPresenter Content="{Binding Item.AddedBy}" ContentTemplate="{StaticResource OwnerBadge}" VerticalAlignment="Center"/>
                                                                 </StackPanel>
-                                                                <Button Grid.Column="3" Style="{StaticResource IconButton}" Margin="6,0,0,0" ToolTip="지우기"
+                                                                <Button Grid.Column="4" Style="{StaticResource IconButton}" Margin="6,0,0,0" ToolTip="지우기"
                                                                         Command="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
                                                                     <TextBlock Text="&#xE711;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Foreground="#9CA3AF"/>
                                                                 </Button>
@@ -174,6 +182,7 @@
                             <TextBlock Style="{StaticResource EmptyText}" TextAlignment="Center" Text="살 것이 없어요. 위에서 추가하거나&#x0a;오른쪽 '자주 사는 물건'을 눌러보세요."/>
                         </StackPanel>
                     </Grid>
+                    </DockPanel>
                 </Border>
 
                 <!-- 오른쪽 -->
