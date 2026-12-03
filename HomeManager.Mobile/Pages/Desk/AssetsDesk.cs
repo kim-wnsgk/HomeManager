@@ -594,7 +594,7 @@ public static class AssetsDesk
 		val.Add(RightLabel(r.ValueText, 14.5, true, DK.Text));
 		if (r.ProfitText != "") val.Add(RightLabel(r.ProfitText, 11.5, true, Color.FromArgb(r.ProfitColor)));
 		g.Add(val, 3);
-		return RowButton(g, () => _ = Shell.Current.Navigation.PushAsync(MPages.StockEditPage.Create(r.Holding)), "눌러서 수량·평단·계좌 수정");
+		return RowButton(g, () => _ = HomeManager.Mobile.Services.Nav.Push(MPages.StockEditPage.Create(r.Holding)), "눌러서 수량·평단·계좌 수정");
 	}
 
 	// ── 대출 ──
@@ -644,7 +644,7 @@ public static class AssetsDesk
 		if (r.NextSub != "") right.Add(RightLabel(r.NextSub, 11, false, DK.Sub));
 		if (r.CanPay)
 		{
-			var pay = DK.SecondaryButton("납입 기록", () => _ = Shell.Current.Navigation.PushAsync(LoanPaymentPage.Create(r.Account, r.Next?.date)));
+			var pay = DK.SecondaryButton("납입 기록", () => _ = HomeManager.Mobile.Services.Nav.Push(LoanPaymentPage.Create(r.Account, r.Next?.date)));
 			pay.Padding = new Thickness(8, 3); pay.HorizontalOptions = LayoutOptions.End; pay.Margin = new Thickness(0, 6, 0, 0);
 			ToolTipProperties.SetText(pay, "이번 회차 원금·이자를 가계부에 기록 (잔액이 줄어요)");
 			right.Add(pay);
@@ -698,7 +698,7 @@ public static class AssetsDesk
 			var t = DK.T(c.TargetText, 11, false, DK.Sub); t.Margin = new Thickness(0, 2, 0, 0);
 			st.Add(t);
 		}
-		return CardDrag(RowButton(WithGrip(st), () => _ = Shell.Current.Navigation.PushAsync(CardStatementPage.Create(c.Card)), "청구서 보기"), c.Card);
+		return CardDrag(RowButton(WithGrip(st), () => _ = HomeManager.Mobile.Services.Nav.Push(CardStatementPage.Create(c.Card)), "청구서 보기"), c.Card);
 	}
 
 	private static View CheckRowView(CardRow c)
@@ -709,7 +709,7 @@ public static class AssetsDesk
 		var sub = DK.T(c.Sub, 11, false, DK.Sub); sub.LineBreakMode = LineBreakMode.TailTruncation;
 		g.Add(new VerticalStackLayout { Children = { DK.T(c.Title + (c.Card.IsClosed ? " (해지)" : ""), 13, true), sub } }, 1);
 		g.Add(new VerticalStackLayout { Children = { RightLabel(c.ThisMonthText, 14, true, DK.Expense), RightLabel(c.LastMonthText, 11, false, DK.Sub) } }, 2);
-		return CardDrag(RowButton(WithGrip(g), () => _ = Shell.Current.Navigation.PushAsync(CardStatementPage.Create(c.Card)), "사용 내역 보기"), c.Card);
+		return CardDrag(RowButton(WithGrip(g), () => _ = HomeManager.Mobile.Services.Nav.Push(CardStatementPage.Create(c.Card)), "사용 내역 보기"), c.Card);
 	}
 
 	// ── 순자산 추이 ──
@@ -743,16 +743,16 @@ public static class AssetsDesk
 	}
 
 	// ═════════════════════════════ 동작 ═════════════════════════════
-	private static void AddAccount() => _ = Shell.Current.Navigation.PushAsync(MPages.AccountEditPage.Create(null));
-	private static void EditAccount(AccountInfo a) => _ = Shell.Current.Navigation.PushAsync(MPages.AccountEditPage.Create(a));
-	private static void AddCard() => _ = Shell.Current.Navigation.PushAsync(MPages.CardEditPage.Create(null));
-	private static void AddStock() => _ = Shell.Current.Navigation.PushAsync(MPages.StockEditPage.Create(null));
+	private static void AddAccount() => _ = HomeManager.Mobile.Services.Nav.Push(MPages.AccountEditPage.Create(null));
+	private static void EditAccount(AccountInfo a) => _ = HomeManager.Mobile.Services.Nav.Push(MPages.AccountEditPage.Create(a));
+	private static void AddCard() => _ = HomeManager.Mobile.Services.Nav.Push(MPages.CardEditPage.Create(null));
+	private static void AddStock() => _ = HomeManager.Mobile.Services.Nav.Push(MPages.StockEditPage.Create(null));
 	private static void AddLoan()
 	{
 		// 폰 계좌 편집 화면을 '대출' 종류로 미리 골라서 엶 (PC 전용 대출 편집창은 없음)
 		var p = MPages.AccountEditPage.Create(null);
 		if (p.BindingContext is MPages.AccountEditVM vm) vm.Kind = AccountKinds.Loan;
-		_ = Shell.Current.Navigation.PushAsync(p);
+		_ = HomeManager.Mobile.Services.Nav.Push(p);
 	}
 
 	// ═════════════════════════════ 작은 부품 ═════════════════════════════
@@ -1114,9 +1114,9 @@ public static class AssetsDesk
 				Store.RecordLoanPayment(loan, date.Date, p, i, accounts[picker.SelectedIndex].Id, forMonth);
 				if (Store.LastError != null) { error.Text = Store.LastError; return; }
 				Toast.Show($"✔ 대출 납입: {loan.Display} {p + i:N0}원");
-				await Shell.Current.Navigation.PopAsync();
+				await HomeManager.Mobile.Services.Nav.Pop();
 			});
-			var cancel = DK.SecondaryButton("취소", () => _ = Shell.Current.Navigation.PopAsync());
+			var cancel = DK.SecondaryButton("취소", () => _ = HomeManager.Mobile.Services.Nav.Pop());
 
 			var sub = DK.SubText($"{forMonth:yyyy년 M월}분 · 남은 잔액 {Store.LoanRemaining(loan):N0}원 · {(loan.InterestRate > 0 ? $"연 {loan.InterestRate:0.###}%" : "금리 미입력")}");
 			var principalRow = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, ColumnSpacing = 8 };
@@ -1193,7 +1193,7 @@ public static class AssetsDesk
 				}, entries, o => _ = EntryPage.OpenAsync(new EntryEditorVM((LedgerEntry)o, null, ((LedgerEntry)o).Owner)), "이 기간 사용 내역이 없어요.");
 
 				var buttons = new HorizontalStackLayout { Spacing = 8, Margin = new Thickness(0, 14, 0, 0), HorizontalOptions = LayoutOptions.End };
-				buttons.Add(DK.SecondaryButton("카드 수정", () => _ = Shell.Current.Navigation.PushAsync(MPages.CardEditPage.Create(card))));
+				buttons.Add(DK.SecondaryButton("카드 수정", () => _ = HomeManager.Mobile.Services.Nav.Push(MPages.CardEditPage.Create(card))));
 				if (credit && bill is { Remaining: > 0 })
 				{
 					var b = bill;

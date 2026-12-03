@@ -152,8 +152,8 @@ public partial class MoreVM : ObservableObject
 	[RelayCommand] private void SetMe(string o) { AppState.Me = o; Me = o; OnPropertyChanged(nameof(MeChips)); }
 	[RelayCommand] private void Undo() { var l = AppState.Store.Undo(); if (l != null) Toast.Show($"되돌렸어요: {l}"); Refresh(); }
 	[RelayCommand] private void Redo() { var l = AppState.Store.Redo(); if (l != null) Toast.Show($"다시 했어요: {l}"); Refresh(); }
-	[RelayCommand] private Task OpenSync() => Shell.Current.Navigation.PushAsync(new SyncPage());
-	[RelayCommand] private Task OpenUpcoming() => Shell.Current.Navigation.PushAsync(new UpcomingPage());
+	[RelayCommand] private Task OpenSync() => HomeManager.Mobile.Services.Nav.Push(new SyncPage());
+	[RelayCommand] private Task OpenUpcoming() => HomeManager.Mobile.Services.Nav.Push(new UpcomingPage());
 	[RelayCommand] private Task SyncNow() => AppState.SyncAsync(quiet: false);
 	[RelayCommand]
 	private async Task CheckUpdate()
@@ -182,7 +182,7 @@ public partial class MoreVM : ObservableObject
 		new("🕘", "변경 기록", "changes", "#FFF8E1"),
 	};
 	[RelayCommand]
-	private Task Open(string key) => Shell.Current.Navigation.PushAsync(key switch
+	private Task Open(string key) => HomeManager.Mobile.Services.Nav.Push(key switch
 	{
 		"memo" => MemoListPage.Create(), "diary" => DiaryPageBuilder.Create(), "shopping" => ShoppingPage.Create(), "schedule" => SchedulePage.Create(),
 		"car" => CarPage.Create(), "stats" => StatsPage.Create(), "budget" => BudgetsPage.Create(),

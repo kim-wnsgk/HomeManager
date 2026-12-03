@@ -318,7 +318,7 @@ public static class CalendarDesk
 	/// <summary>PC Root.OpenUpcoming: 고정 → 편집, 카드 → 카드 탭, 대출·만기 → 자산 탭</summary>
 	private static void OpenUpcoming(UpcomingItem u)
 	{
-		if (u.Recurring != null) _ = Shell.Current.Navigation.PushAsync(RecurringEditPage.Create(u.Recurring));
+		if (u.Recurring != null) _ = HomeManager.Mobile.Services.Nav.Push(RecurringEditPage.Create(u.Recurring));
 		else if (u.Card != null) Desktop.GoTo("cards");
 		else if (u.Loan != null || u.IsMaturity) Desktop.GoTo("assets");
 	}

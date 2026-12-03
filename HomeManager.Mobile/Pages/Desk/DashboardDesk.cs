@@ -168,7 +168,7 @@ public static class DashboardDesk
 		root.Add(tiles);
 
 		// 왼쪽
-		var budget = DK.Stack(0, P.CardHead("예산", "예산 설정 ›", () => _ = Shell.Current.Navigation.PushAsync(BudgetsPage.Create())));
+		var budget = DK.Stack(0, P.CardHead("예산", "예산 설정 ›", () => _ = HomeManager.Mobile.Services.Nav.Push(BudgetsPage.Create())));
 		if (d.Budgets.Count == 0) budget.Add(P.Empty("예산을 정하면 얼마나 썼는지 여기서 보여드려요. [설정 › 예산]에서 추가하세요."));
 		foreach (var b in d.Budgets)
 		{

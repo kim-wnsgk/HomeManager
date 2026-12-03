@@ -14,7 +14,7 @@ internal static class EditorButtons
 	{
 		var g = new Grid { Margin = new Thickness(0, 18, 0, 0), ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto) } };
 		if (canDelete) g.Add(DK.DangerButton("삭제", delete), 0);
-		g.Add(DK.SecondaryButton("취소", () => _ = Shell.Current.Navigation.PopAsync()), 2);
+		g.Add(DK.SecondaryButton("취소", () => _ = HomeManager.Mobile.Services.Nav.Pop()), 2);
 		var s = DK.PrimaryButton("저장", save);
 		s.Margin = new Thickness(8, 0, 0, 0); s.Padding = new Thickness(22, 9);
 		g.Add(s, 3);
@@ -279,7 +279,7 @@ public static class CarRecordEditorDesk
 			if (!await Shell.Current.DisplayAlert("삭제 확인", "이 기록을 삭제할까요?\n(연결된 가계부 지출도 함께 삭제됩니다)", "삭제", "취소")) return;
 			CarWriter.Delete(Store, original);
 			AppState.Save("자동차 기록 삭제");
-			await Shell.Current.Navigation.PopAsync();
+			await HomeManager.Mobile.Services.Nav.Pop();
 		}
 
 		void Save()
@@ -328,7 +328,7 @@ public static class CarRecordEditorDesk
 			}
 			var name = kind switch { CarRecordKind.Fuel => "주유 기록", CarRecordKind.Trip => "운행 기록", _ => "정비 기록" };
 			AppState.Save($"{name} {(isEdit ? "수정" : "추가")}");
-			_ = Shell.Current.Navigation.PopAsync();
+			_ = HomeManager.Mobile.Services.Nav.Pop();
 		}
 
 		root.Add(EditorButtons.Make(isEdit, Delete, Save));
@@ -445,7 +445,7 @@ public static class VehicleEditorDesk
 			if (original == null) Data.Vehicles.Add(v);
 			AppState.Save($"차량 {(isEdit ? "수정" : "등록")}: {v.Name}");
 			if (Store.ProcessCommutes() > 0) AppState.RaiseChanged();
-			_ = Shell.Current.Navigation.PopAsync();
+			_ = HomeManager.Mobile.Services.Nav.Pop();
 		}
 
 		async void Delete()
@@ -461,7 +461,7 @@ public static class VehicleEditorDesk
 			Data.Maintenances.RemoveAll(m => m.VehicleId == original.Id);
 			Data.Vehicles.Remove(original);
 			AppState.Save($"차량 삭제: {original.Name}");
-			await Shell.Current.Navigation.PopAsync();
+			await HomeManager.Mobile.Services.Nav.Pop();
 		}
 
 		root.Add(EditorButtons.Make(isEdit, Delete, Save));

@@ -403,7 +403,7 @@ internal sealed class CarDeskView
 		await Open(CarRecordEditorDesk.Create(kind, null, DefaultVehicle, DefaultOwner));
 	}
 
-	private static Task Open(Page p) => Shell.Current.Navigation.PushAsync(p);
+	private static Task Open(Page p) => HomeManager.Mobile.Services.Nav.Push(p);
 
 	private static void EditLog(object log)
 	{

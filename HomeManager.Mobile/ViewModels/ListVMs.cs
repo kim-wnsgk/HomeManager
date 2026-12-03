@@ -224,10 +224,10 @@ public partial class UpcomingVM : PageVM
 
 	[RelayCommand] private Task Record(UpItem? u) => u == null ? Task.CompletedTask : UpcomingActions.RecordAsync(u.U);
 	[RelayCommand] private void Skip(UpItem? u) { if (u != null) UpcomingActions.Skip(u.U); }
-	[RelayCommand] private Task AddRecurring() => Shell.Current.Navigation.PushAsync(RecurringEditPage.Create(null));
+	[RelayCommand] private Task AddRecurring() => HomeManager.Mobile.Services.Nav.Push(RecurringEditPage.Create(null));
 	/// <summary>고정 목록 길게 눌러 끌어서 순서 바꾸기 (수입·지출 묶음은 유지)</summary>
 	[RelayCommand] private void MoveRecurring(HomeManager.Mobile.Pages.ReorderPair p) { if (p.Dragged is RecurringLine a && p.Target is RecurringLine b) HomeManager.Mobile.Pages.ReorderUI.MoveAndSave(Data.Recurrings, a.R, b.R, "고정 항목"); }
-	[RelayCommand] private Task OpenRecurring(RecurringLine? r) => r == null ? Task.CompletedTask : Shell.Current.Navigation.PushAsync(RecurringEditPage.Create(r.R));
+	[RelayCommand] private Task OpenRecurring(RecurringLine? r) => r == null ? Task.CompletedTask : HomeManager.Mobile.Services.Nav.Push(RecurringEditPage.Create(r.R));
 
 	public override void Refresh()
 	{

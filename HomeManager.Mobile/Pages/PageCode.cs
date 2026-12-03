@@ -92,11 +92,11 @@ public partial class EntryPage : ContentPage
 		// 폰: 위아래로 한 줄 / 맥 넓은 창: 왼쪽(금액·날짜·누가·내용) 오른쪽(분류·결제·메모) 두 칸
 		Desktop.TwoColumns(Form, LeftCol, RightCol);
 		Desktop.Fit(this, 1100);
-		vm.CloseRequested += async () => await Navigation.PopAsync();
+		vm.CloseRequested += async () => await HomeManager.Mobile.Services.Nav.Pop();
 	}
 
 	/// <summary>내역 입력 화면 열기</summary>
 	public static Task OpenAsync(EntryEditorVM vm) =>
 		// 맥: PC와 같은 입력 대화상자 / 폰: 입력 화면
-		Desktop.IsDesktop ? Desk.EntryDesk.OpenAsync(vm) : Shell.Current.Navigation.PushAsync(new EntryPage(vm));
+		Desktop.IsDesktop ? Desk.EntryDesk.OpenAsync(vm) : HomeManager.Mobile.Services.Nav.Push(new EntryPage(vm));
 }

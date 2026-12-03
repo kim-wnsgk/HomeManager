@@ -275,9 +275,9 @@ internal static class DeskLedgerParts
 	public static Task OpenUpcoming(UpcomingItem u)
 	{
 		var nav = Shell.Current.Navigation;
-		if (u.Loan != null) return nav.PushAsync(AccountEditPage.Create(u.Loan));
-		if (u.Card != null) return nav.PushAsync(CardEditPage.Create(u.Card));
-		if (u.Recurring != null) return nav.PushAsync(RecurringEditPage.Create(u.Recurring));
+		if (u.Loan != null) return HomeManager.Mobile.Services.Nav.Push(AccountEditPage.Create(u.Loan));
+		if (u.Card != null) return HomeManager.Mobile.Services.Nav.Push(CardEditPage.Create(u.Card));
+		if (u.Recurring != null) return HomeManager.Mobile.Services.Nav.Push(RecurringEditPage.Create(u.Recurring));
 		if (u.IsMaturity) Desktop.GoTo("assets");
 		return Task.CompletedTask;
 	}

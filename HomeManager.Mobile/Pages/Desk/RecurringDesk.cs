@@ -67,7 +67,7 @@ public static class RecurringDesk
 		var leftHead = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) } };
 		var title = DK.CardTitle("매달/매주/매년 반복"); title.Margin = 0; title.VerticalOptions = LayoutOptions.Center;
 		leftHead.Add(title, 0);
-		leftHead.Add(DK.PrimaryButton("＋ 고정 항목 추가", () => _ = Shell.Current.Navigation.PushAsync(RecurringEditPage.Create(null))), 1);
+		leftHead.Add(DK.PrimaryButton("＋ 고정 항목 추가", () => _ = HomeManager.Mobile.Services.Nav.Push(RecurringEditPage.Create(null))), 1);
 
 		var sums = DK.Row(16,
 			Sum("월 고정지출 ", fixedExpense, DK.Expense),
@@ -191,7 +191,7 @@ public static class RecurringDesk
 		g.Add(new Label { Text = r.AmountText, FontSize = 14, FontAttributes = FontAttributes.Bold, TextColor = CardsDesk.TypeColor(r.Item.Type), VerticalOptions = LayoutOptions.Center }, 3);
 		var row = new Border { BackgroundColor = Colors.Transparent, StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = 6 }, Padding = new Thickness(8, 7), Content = g };
 		ToolTipProperties.SetText(row, "눌러서 수정");
-		Desktop.Tap(row, () => _ = Shell.Current.Navigation.PushAsync(RecurringEditPage.Create(r.Item)), Color.FromArgb("#F1F4F8"));
+		Desktop.Tap(row, () => _ = HomeManager.Mobile.Services.Nav.Push(RecurringEditPage.Create(r.Item)), Color.FromArgb("#F1F4F8"));
 
 		var toggle = DK.LinkButton(r.ToggleText, () => Toggle(r));
 		toggle.FontSize = 12; toggle.Margin = new Thickness(8, 0, 4, 0);
@@ -348,9 +348,9 @@ public static class RecurringDesk
 	private static void Open(UpcomingItem u)
 	{
 		var nav = Shell.Current.Navigation;
-		if (u.Loan != null) _ = nav.PushAsync(AccountEditPage.Create(u.Loan));
-		else if (u.Card != null) _ = nav.PushAsync(CardsDesk.Statement(u.Card));
-		else if (u.Recurring != null) _ = nav.PushAsync(RecurringEditPage.Create(u.Recurring));
+		if (u.Loan != null) _ = HomeManager.Mobile.Services.Nav.Push(AccountEditPage.Create(u.Loan));
+		else if (u.Card != null) _ = HomeManager.Mobile.Services.Nav.Push(CardsDesk.Statement(u.Card));
+		else if (u.Recurring != null) _ = HomeManager.Mobile.Services.Nav.Push(RecurringEditPage.Create(u.Recurring));
 		else if (u.IsMaturity) Desktop.GoTo("assets");
 	}
 }

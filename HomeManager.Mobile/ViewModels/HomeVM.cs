@@ -109,7 +109,7 @@ public partial class HomeVM : PageVM
 	[RelayCommand] private Task Edit(EntryItem? i) => i == null ? Task.CompletedTask : EntryPage.OpenAsync(new EntryEditorVM(i.Entry, null, i.Entry.Owner));
 	[RelayCommand] private Task Record(UpItem? u) => u == null ? Task.CompletedTask : UpcomingActions.RecordAsync(u.U);
 	[RelayCommand] private void Skip(UpItem? u) { if (u != null) UpcomingActions.Skip(u.U); }
-	[RelayCommand] private Task AllUpcoming() => Shell.Current.Navigation.PushAsync(new UpcomingPage());
+	[RelayCommand] private Task AllUpcoming() => HomeManager.Mobile.Services.Nav.Push(new UpcomingPage());
 	[RelayCommand] private Task Sync() => AppState.SyncAsync(quiet: false);
 	[ObservableProperty] private bool _isSyncing;
 	/// <summary>화면을 아래로 당기면 동기화</summary>

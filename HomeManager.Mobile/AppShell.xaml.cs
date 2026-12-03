@@ -196,7 +196,7 @@ public partial class AppShell : Shell
 		};
 		Tap(sync, async () =>
 		{
-			if (!SyncSettings.Load().IsConfigured) { await Navigation.PushAsync(new SyncPage()); return; }
+			if (!SyncSettings.Load().IsConfigured) { await HomeManager.Mobile.Services.Nav.Push(new SyncPage()); return; }
 			await AppState.SyncAsync(quiet: false);
 		}, Color.FromRgba(255, 255, 255, 0x3D));
 		var version = new Label { Text = $"● 버전 {AppInfo.Current.VersionString}", TextColor = SidebarSub, FontSize = 11, Margin = new Thickness(8, 0, 0, 0) };

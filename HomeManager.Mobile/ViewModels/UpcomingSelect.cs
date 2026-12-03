@@ -113,7 +113,7 @@ public partial class UpcomingVM
 	[RelayCommand] private Task TapRecurring(RecurringLine? r)
 	{
 		if (r == null) return Task.CompletedTask;
-		if (!RecSelectMode) return Shell.Current.Navigation.PushAsync(RecurringEditPage.Create(r.R));
+		if (!RecSelectMode) return HomeManager.Mobile.Services.Nav.Push(RecurringEditPage.Create(r.R));
 		if (r is RecurringCheckLine c) { c.IsChecked = !c.IsChecked; UpdateRecChecked(); }
 		return Task.CompletedTask;
 	}

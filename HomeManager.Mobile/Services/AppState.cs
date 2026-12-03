@@ -103,7 +103,7 @@ public static class AppState
 	public static void OpenChangeLog() => MainThread.BeginInvokeOnMainThread(async () =>
 	{
 		if (Desktop.IsDesktop) Desktop.GoTo("changes");
-		else if (Shell.Current != null) await Shell.Current.Navigation.PushAsync(HomeManager.Mobile.Pages.ChangeLogPage.Create());
+		else if (Shell.Current != null) await HomeManager.Mobile.Services.Nav.Push(HomeManager.Mobile.Pages.ChangeLogPage.Create());
 	});
 
 	/// <summary>앱 켤 때/다시 열 때 자동 동기화 (마지막 동기화 후 1분 넘었을 때만)</summary>

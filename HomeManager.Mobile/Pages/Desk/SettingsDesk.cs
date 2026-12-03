@@ -260,7 +260,7 @@ public static class SettingsDesk
 		catch (Exception ex) { Toast.Show($"폴더를 열 수 없어요: {ex.Message}"); }
 	}
 
-	private static Task Push(Page p) => Shell.Current.Navigation.PushAsync(p);
+	private static Task Push(Page p) => HomeManager.Mobile.Services.Nav.Push(p);
 
 	// ═════════════════════ 계좌·자산 ═════════════════════
 	private static View AccountsSection()

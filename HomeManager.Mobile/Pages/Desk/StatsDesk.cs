@@ -161,7 +161,7 @@ public static class StatsDesk
 		// 왼쪽
 		var cat = DK.Stack(0, DK.CardTitle("분류별 지출 (누르면 해당 내역)"));
 		if (categoryBars.Count == 0) cat.Add(P.Empty("기간 내 지출이 없어요."));
-		cat.Add(P.Bars(categoryBars, b => _ = Shell.Current.Navigation.PushAsync(DrillPage(b.Label, from, to))));
+		cat.Add(P.Bars(categoryBars, b => _ = HomeManager.Mobile.Services.Nav.Push(DrillPage(b.Label, from, to))));
 		var who = DK.Stack(0, DK.CardTitle("누가 얼마나 썼나"), P.Bars(ownerBars));
 		var inc = DK.Stack(0, DK.CardTitle("수입 구성"));
 		if (incomeBars.Count == 0) inc.Add(P.Empty("기간 내 수입이 없어요."));
@@ -290,7 +290,7 @@ public static class StatsDesk
 				DK.TextCol("금액", "130", o => $"{((LedgerEntry)o).Amount:N0}원", TextAlignment.End, _ => DK.Expense, bold: true),
 			};
 			var (table, _) = DK.Table(cols, rows, o => _ = EntryPage.OpenAsync(new EntryEditorVM((LedgerEntry)o, null, ((LedgerEntry)o).Owner)), "내역이 없어요.");
-			var back = DK.SecondaryButton("‹ 통계로", () => _ = Shell.Current.Navigation.PopAsync());
+			var back = DK.SecondaryButton("‹ 통계로", () => _ = HomeManager.Mobile.Services.Nav.Pop());
 			var title = DK.SectionTitle($"{category} 지출"); title.Margin = new Thickness(12, 0, 0, 0); title.VerticalOptions = LayoutOptions.Center;
 			var sum = DK.SubText($"{from:yyyy.MM.dd} ~ {to:yyyy.MM.dd} · {rows.Count}건 · 합계 {rows.Sum(e => e.Amount):N0}원");
 			sum.VerticalOptions = LayoutOptions.Center; sum.Margin = new Thickness(12, 0, 0, 0);

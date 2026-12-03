@@ -42,7 +42,7 @@ public static class CardsDesk
 		{
 			var c = Data.Cards.FirstOrDefault(x => x.Id == card.Id) ?? card;
 			var month = payMonth ?? StartMonth(c);
-			var close = DK.SecondaryButton("닫기", () => _ = Shell.Current.Navigation.PopAsync());
+			var close = DK.SecondaryButton("닫기", () => _ = HomeManager.Mobile.Services.Nav.Pop());
 			close.HorizontalOptions = LayoutOptions.End;
 			close.Margin = new Thickness(0, 16, 0, 0);
 			var body = DK.Stack(0, StatementView(c, month, m => { payMonth = m; refresh(); }), close);
@@ -270,7 +270,7 @@ public static class CardsDesk
 		var ownerBadge = Badge(card.Owner, AppState.OwnerColor(card.Owner), Colors.White); ownerBadge.Margin = new Thickness(0, 0, 8, 0);
 		var kindBadge = Badge(card.Kind, Color.FromArgb("#EEF1F5"), DK.Sub, 11, false); kindBadge.Margin = new Thickness(8, 0, 0, 0);
 		head.Add(DK.Row(0, ownerBadge, new Label { Text = card.Display, FontSize = 20, FontAttributes = FontAttributes.Bold, TextColor = DK.Text, VerticalOptions = LayoutOptions.Center }, kindBadge), 0);
-		var editLink = DK.LinkButton("카드 정보 수정", () => _ = Shell.Current.Navigation.PushAsync(CardEditPage.Create(card)));
+		var editLink = DK.LinkButton("카드 정보 수정", () => _ = HomeManager.Mobile.Services.Nav.Push(CardEditPage.Create(card)));
 		editLink.FontSize = 12;
 		head.Add(editLink, 1);
 		root.Add(head);
@@ -405,7 +405,7 @@ public static class CardsDesk
 
 	// ── 동작 ──
 
-	private static void AddCard() => _ = Shell.Current.Navigation.PushAsync(CardEditPage.Create(null));
+	private static void AddCard() => _ = HomeManager.Mobile.Services.Nav.Push(CardEditPage.Create(null));
 
 	/// <summary>이 카드로 쓴 내역 추가 (이용기간 안의 날짜로)</summary>
 	private static void AddUsage(CardInfo card, DateTime payMonth)

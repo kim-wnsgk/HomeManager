@@ -285,8 +285,8 @@ public class VmPage : ContentPage
 	protected override void OnAppearing() { base.OnAppearing(); AppState.Changed += OnChanged; _refresh?.Invoke(); }
 	protected override void OnDisappearing() { AppState.Changed -= OnChanged; base.OnDisappearing(); }
 	private void OnChanged() => _refresh?.Invoke();
-	public static Task Push(Page p) => Shell.Current.Navigation.PushAsync(p);
-	public static Task Pop() => Shell.Current.Navigation.PopAsync();
+	public static Task Push(Page p) => HomeManager.Mobile.Services.Nav.Push(p);
+	public static Task Pop() => HomeManager.Mobile.Services.Nav.Pop();
 }
 
 /// <summary>달력 칸: 항상 7열 × 6줄 (줄바꿈 계산 오차로 요일이 밀리지 않게)</summary>

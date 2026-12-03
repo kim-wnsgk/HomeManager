@@ -24,15 +24,15 @@ public partial class AssetsVM : PageVM
 
 	[RelayCommand] private Task RefreshQuotes() => QuotesAsync(true);
 	[RelayCommand]
-	private Task Manage(string key) => Shell.Current.Navigation.PushAsync(key switch
+	private Task Manage(string key) => HomeManager.Mobile.Services.Nav.Push(key switch
 	{
 		"cards" => CardsPage.Create(), "stocks" => StocksPage.Create(), _ => AccountsPage.Create()
 	});
-	[RelayCommand] private Task EditAccount(AccountLine? a) => a == null ? Task.CompletedTask : Shell.Current.Navigation.PushAsync(AccountEditPage.Create(a.A));
+	[RelayCommand] private Task EditAccount(AccountLine? a) => a == null ? Task.CompletedTask : HomeManager.Mobile.Services.Nav.Push(AccountEditPage.Create(a.A));
 	/// <summary>길게 눌러 끌어서 순서 바꾸기 (계좌·카드 관리 화면과 같은 순서)</summary>
 	[RelayCommand] private void MoveAccount(ReorderPair p) { if (p.Dragged is AccountLine a && p.Target is AccountLine b) ReorderUI.MoveAndSave(Data.Accounts, a.A, b.A, "계좌"); }
 	[RelayCommand] private void MoveCard(ReorderPair p) { if (p.Dragged is CardLine a && p.Target is CardLine b) ReorderUI.MoveAndSave(Data.Cards, a.Card, b.Card, "카드"); }
-	[RelayCommand] private Task EditCard(CardLine? c) => c == null ? Task.CompletedTask : Shell.Current.Navigation.PushAsync(CardEditPage.Create(c.Card));
+	[RelayCommand] private Task EditCard(CardLine? c) => c == null ? Task.CompletedTask : HomeManager.Mobile.Services.Nav.Push(CardEditPage.Create(c.Card));
 
 	[RelayCommand]
 	private async Task PayBill(CardLine? c)
