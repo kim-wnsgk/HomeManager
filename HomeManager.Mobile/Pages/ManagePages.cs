@@ -253,7 +253,7 @@ public partial class CardsVM : ObservableObject
 			.Select(g => new PickSection(g.Key, g.OrderBy(c => c.IsClosed).Select(c => new PickItem(new RowItem
 			{
 				Title = c.Display, Badge = c.Owner, BadgeColor = AppState.OwnerColor(c.Owner),
-				Sub = string.Join(" · ", new[] { c.Kind == PayMethods.Credit ? $"매월 {c.PaymentDay}일 결제 · {LedgerStore.BillingPeriodText(c)}" : "", M.Store.AccountName(c.LinkedAccountId), c.IsClosed ? "해지" : "" }.Where(s => s != "")),
+				Sub = string.Join(" · ", new[] { c.Kind == PayMethods.Credit ? $"{M.Store.CardFlowText(c)} · {LedgerStore.BillingPeriodText(c)}" : M.Store.CardFlowText(c), c.IsClosed ? "해지" : "" }.Where(s => s != "")),
 				Right = string.IsNullOrEmpty(c.Last4) ? "" : $"··{c.Last4}", Done = c.IsClosed, Tag = c
 			})))).ToList();
 		Pick.Attach(Groups.SelectMany(g => g.Rows));
@@ -339,7 +339,7 @@ public partial class CardEditVM : ObservableObject
 		_owner = c.Owner; _kind = c.Kind; _issuer = c.Issuer; _name = c.Name; _last4 = c.Last4;
 		_account = Accounts.FirstOrDefault(a => a.Id == c.LinkedAccountId) ?? Opt.None;
 		_linkedCard = CreditCards.FirstOrDefault(x => x.Id == c.LinkedCardId) ?? Opt.None;
-		_payDay = $"{c.PaymentDay}일"; _cycleDay = $"{Math.Max(1, c.CycleStartDay)}일";
+		_payDay = $"{(c.PaymentDay > 0 ? c.PaymentDay : 14)}일"; _cycleDay = $"{Math.Max(1, c.CycleStartDay)}일";
 		_target = c.MonthlyTarget > 0 ? c.MonthlyTarget.ToString("N0") : ""; _memo = c.Memo; _isClosed = c.IsClosed;
 	}
 	[RelayCommand] private void SetOwner(string o) => Owner = o;
@@ -352,7 +352,7 @@ public partial class CardEditVM : ObservableObject
 		if (string.IsNullOrWhiteSpace(Issuer) && string.IsNullOrWhiteSpace(Name)) { Error = IsEasy ? "간편결제 이름을 입력해 주세요 (예: 네이버페이)." : "카드사 또는 카드 이름을 입력해 주세요."; return; }
 		var c = _original ?? new CardInfo();
 		c.Owner = Owner; c.Kind = Kind; c.Issuer = Issuer.Trim(); c.Name = Name.Trim(); c.Last4 = Last4.Trim();
-		c.LinkedAccountId = Account?.Id ?? ""; c.PaymentDay = Day(PayDay); c.CycleStartDay = Day(CycleDay); c.MonthlyTarget = MoneyText.Parse(Target) ?? 0;
+		c.LinkedAccountId = Account?.Id ?? ""; c.PaymentDay = IsCredit ? Day(PayDay) : 0; c.CycleStartDay = IsCredit ? Day(CycleDay) : 0;   // 체크카드·간편결제는 결제일 없음 c.MonthlyTarget = MoneyText.Parse(Target) ?? 0;
 		c.LinkedCardId = IsEasy ? LinkedCard?.Id ?? "" : "";
 		if (!IsCredit) c.Last4 = IsEasy ? "" : c.Last4;   // 체크카드·간편결제는 결제일·이용기간 없음 (값은 무시됨)
 		c.Memo = Memo.Trim(); c.IsClosed = IsClosed;

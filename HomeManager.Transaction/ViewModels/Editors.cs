@@ -445,7 +445,7 @@ namespace HomeManager.Transaction.ViewModels
             _owner = owner == Owners.All ? Owners.Husband : owner;
             if (c == null) return;
             _owner = c.Owner; _kind = c.Kind; _issuer = c.Issuer; _name = c.Name; _last4 = c.Last4;
-            _linkedAccountId = c.LinkedAccountId; _linkedCardId = c.LinkedCardId; _paymentDay = c.PaymentDay; _cycleStartDay = Math.Max(1, c.CycleStartDay); _targetText = Money.Format(c.MonthlyTarget);
+            _linkedAccountId = c.LinkedAccountId; _linkedCardId = c.LinkedCardId; _paymentDay = c.PaymentDay > 0 ? c.PaymentDay : 14; _cycleStartDay = Math.Max(1, c.CycleStartDay); _targetText = Money.Format(c.MonthlyTarget);
             _memo = c.Memo; _isClosed = c.IsClosed;
         }
 
@@ -455,7 +455,7 @@ namespace HomeManager.Transaction.ViewModels
             var c = _original ?? new CardInfo();
             c.LinkedCardId = IsEasy ? LinkedCardId ?? "" : "";
             c.Owner = Owner; c.Kind = Kind; c.Issuer = Issuer.Trim(); c.Name = Name.Trim(); c.Last4 = Last4.Trim();
-            c.LinkedAccountId = LinkedAccountId ?? ""; c.PaymentDay = PaymentDay; c.CycleStartDay = CycleStartDay; c.MonthlyTarget = Money.Parse(TargetText) ?? 0;
+            c.LinkedAccountId = LinkedAccountId ?? ""; c.PaymentDay = IsCredit ? PaymentDay : 0; c.CycleStartDay = IsCredit ? CycleStartDay : 0;   // 체크카드·간편결제는 결제일 없음 c.MonthlyTarget = Money.Parse(TargetText) ?? 0;
             c.Memo = Memo.Trim(); c.IsClosed = IsClosed;
             if (_original == null) Data.Cards.Add(c);
             Store.Save($"카드 {(IsEdit ? "수정" : "추가")}: {c.Display}");

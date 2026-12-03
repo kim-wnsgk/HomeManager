@@ -32,7 +32,7 @@
                         <TextBlock DockPanel.Dock="Right" Text="이번 달 사용" FontSize="11" Foreground="{StaticResource SubTextBrush}"/>
                         <TextBlock FontSize="12" Foreground="{StaticResource CardPayBrush}" FontWeight="SemiBold" Text="{Binding NextBillText}"
                                    Visibility="{Binding IsCredit, Converter={StaticResource BoolVis}}"/>
-                        <TextBlock FontSize="12" Foreground="{StaticResource SubTextBrush}" Text="{Binding LinkedAccount, StringFormat={}{0}에서 바로 출금}"
+                        <TextBlock FontSize="12" Foreground="{StaticResource SubTextBrush}" Text="{Binding FlowText}"
                                    Visibility="{Binding IsCredit, Converter={StaticResource Vis}, ConverterParameter=!}"/>
                     </DockPanel>
                 </StackPanel>

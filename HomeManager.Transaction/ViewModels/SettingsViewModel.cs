@@ -252,6 +252,15 @@ namespace HomeManager.Transaction.ViewModels
             LogLines = lines.Reverse().ToList();
         }
         [ObservableProperty] private string _section = "계좌";
+        /// <summary>true: 왼쪽 메뉴 › 앱 › 설정 (동기화·데이터·로그) / false: 가계부 › 설정 탭 (계좌·카드·분류·예산)</summary>
+        [ObservableProperty] [NotifyPropertyChangedFor(nameof(IsLedgerMode))] private bool _appMode;
+        public bool IsLedgerMode => !AppMode;
+        private static readonly string[] AppSections = { "동기화", "데이터", "로그" };
+        partial void OnAppModeChanged(bool value)
+        {
+            if (value && !AppSections.Contains(Section)) Section = "동기화";
+            if (!value && AppSections.Contains(Section)) Section = "계좌";
+        }
 
         [ObservableProperty] private List<AccountCheckRow> _accounts = new();
         [ObservableProperty] private List<CardCheckRow> _cards = new();

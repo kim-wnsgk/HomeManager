@@ -18,14 +18,14 @@
     <DockPanel>
         <!-- 헤더 -->
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
-            <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Command="{Binding AddEntryCommand}" Padding="18,9" FontSize="14"
+            <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Command="{Binding AddEntryCommand}" Visibility="{Binding ShowHeaderActions, Converter={StaticResource BoolVis}}" Padding="18,9" FontSize="14"
                     ToolTip="어느 화면에서든 Ctrl+N">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="&#xE710;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <TextBlock Text="{Binding AddButtonText}"/>
                 </StackPanel>
             </Button>
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0" Visibility="{Binding ShowHeaderActions, Converter={StaticResource BoolVis}}">
                 <Button Style="{StaticResource SecondaryButton}" Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo}" ToolTip="{Binding UndoTip}" Padding="12,8" Margin="0,0,6,0">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xE7A7;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center" Margin="0,0,6,0"/>
@@ -36,7 +36,7 @@
                     <TextBlock Text="&#xE7A6;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
                 </Button>
             </StackPanel>
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,18,0">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,18,0" Visibility="{Binding ShowHeaderActions, Converter={StaticResource BoolVis}}">
                 <RadioButton Style="{StaticResource OwnerRadio}" Content="전체" IsChecked="{Binding Owner, Converter={StaticResource Eq}, ConverterParameter=전체}"/>
                 <RadioButton Style="{StaticResource OwnerRadio}" Content="남편" IsChecked="{Binding Owner, Converter={StaticResource Eq}, ConverterParameter=남편}"/>
                 <RadioButton Style="{StaticResource OwnerRadio}" Content="아내" IsChecked="{Binding Owner, Converter={StaticResource Eq}, ConverterParameter=아내}"/>
@@ -65,7 +65,7 @@
 
         <!-- 탭 -->
         <Border DockPanel.Dock="Top" Background="White" CornerRadius="12" Padding="5" Margin="0,8,0,16" BorderBrush="#EBEEF3" BorderThickness="1"
-                Visibility="{Binding IsCarMode, Converter={StaticResource Vis}, ConverterParameter=!}" HorizontalAlignment="Left">
+                Visibility="{Binding HideTabs, Converter={StaticResource Vis}, ConverterParameter=!}" HorizontalAlignment="Left">
             <StackPanel Orientation="Horizontal">
                 <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE80F;" Content="한눈에"   IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=Home}"/>
                 <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE787;" Content="달력"     IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=Calendar}"/>
@@ -77,7 +77,7 @@
                 <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE713;" Content="설정"     IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=Settings}"/>
             </StackPanel>
         </Border>
-        <Border DockPanel.Dock="Top" Height="16" Visibility="{Binding IsCarMode, Converter={StaticResource BoolVis}}"/>
+        <Border DockPanel.Dock="Top" Height="16" Visibility="{Binding HideTabs, Converter={StaticResource BoolVis}}"/>
 
         <Grid>
             <ContentControl Content="{Binding CurrentPage}" Focusable="False"/>

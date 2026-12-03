@@ -4,6 +4,13 @@ PC와 맥의 Claude Code가 서로 남기는 기록입니다. **새 기록은 �
 
 ---
 
+## 2026-12-03 · 맥 · 앱 설정을 왼쪽 메뉴로 분리 + 체크카드 결제일 정리
+- **가계부 › 설정 탭**은 계좌·카드·분류·예산만. **왼쪽 메뉴 › 앱 › 설정**에 동기화·이 기기(PC) 사용자·업데이트·데이터·백업·로그 (PC: `LedgerViewModel.ShowAppSettings`, `SettingsViewModel.AppMode`, `ShellViewModel.NavigateAppSettings` / 맥: `SettingsDesk.Create(app: true)`, 사이드바 "앱" 구역에 변경 기록·설정)
+- **체크카드·간편결제는 결제일 없음**: 저장할 때 PaymentDay·CycleStartDay = 0. 목록·청구서 문구는 `LedgerStore.CardFlowText` ("국민 통장에서 바로 출금" / "현대카드 M 청구로" / "매월 14일 결제 · …")
+- 신용카드 청구서 내역에 그 카드에 연결한 간편결제 사용분도 포함 (`ChargesCard`), 간편결제 자체 사용액도 계산
+- 확인: PC·맥 빌드, 맥 화면(앱 설정·가계부 설정·카드 탭). PC 화면은 못 봄 → PC에서 왼쪽 메뉴 "앱 › 설정" 확인 부탁
+- 폰은 더보기 화면이 이미 동기화와 가계부 설정을 나눠 두고 있어서 그대로 둠
+
 ## 2026-12-03 · 맥 · 끌어서 순서 바꾸기 · 내역 메모 · 간편결제/포인트 · 저장 전 합치기
 - **끌어서 순서 바꾸기 (PC·맥·폰)**: 계좌·카드, 분류, 메모·쇼핑, 고정·예산. 보이는 순서 = 데이터 목록 순서(묶음은 유지, 사람·금액·날짜 정렬 제거). 공통 `Shared/Core/Helpers/ListOrder.cs`, PC `Core/Helpers/DragReorder.cs`, 맥·폰 `Mobile/Services/Reorder.cs` + `Pages/Desk/DeskListKit.cs`, `Pages/ReorderUI.cs`. 메모는 "내 순서"(기본) + 고정 먼저, 새 메모는 맨 위·복제본은 원본 아래. 쇼핑은 다른 분류 위에 놓으면 그 분류로
 - **내역 메모**: 내역이 나오는 모든 목록에 "📝 메모" 회색 둘째 줄 (PC·맥·폰)

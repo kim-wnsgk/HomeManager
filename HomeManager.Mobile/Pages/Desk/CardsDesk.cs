@@ -201,7 +201,7 @@ public static class CardsDesk
 		var bottom = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, Margin = new Thickness(0, 6, 0, 0) };
 		bottom.Add(r.IsCredit
 			? new Label { Text = r.NextBillText, FontSize = 12, FontAttributes = FontAttributes.Bold, TextColor = DK.CardPay }
-			: new Label { Text = $"{r.LinkedAccount}에서 바로 출금", FontSize = 12, TextColor = DK.Sub }, 0);
+			: new Label { Text = Store.CardFlowText(r.Card), FontSize = 12, TextColor = DK.Sub }, 0);   // 체크카드: ○○에서 바로 출금
 		bottom.Add(new Label { Text = "이번 달 사용", FontSize = 11, TextColor = DK.Sub }, 1);
 
 		var b = new Border
@@ -249,15 +249,15 @@ public static class CardsDesk
 		{
 			from = payMonth; to = payMonth.AddMonths(1).AddDays(-1);
 			usage = Store.CardUsage(card.Id, from, to); paid = usage;
-			periodText = $"{from:yyyy.MM.dd} ~ {to:yyyy.MM.dd}  ·  {Store.AccountName(card.LinkedAccountId)}에서 바로 출금";
+			periodText = $"{from:yyyy.MM.dd} ~ {to:yyyy.MM.dd}  ·  {Store.CardFlowText(card)}";
 			headline = $"{payMonth:yyyy년 M월} 사용";
 			payments = new();
 		}
-		var usages = Data.Entries.Where(e => e.Type == EntryTypes.Expense && e.CardId == card.Id && e.Date.Date >= from.Date && e.Date.Date <= to.Date)
+		var usages = Data.Entries.Where(e => (isCredit ? Store.ChargesCard(e, card.Id) : e.Type == EntryTypes.Expense && e.CardId == card.Id) && e.Date.Date >= from.Date && e.Date.Date <= to.Date)
 			.OrderByDescending(e => e.Date).ThenByDescending(e => e.CreatedAt).ToList();
 		var remaining = Math.Max(0, usage - paid);
 		var payDate = LedgerStore.PayDate(card, payMonth);
-		var status = !isCredit ? "체크카드는 연결 통장에서 바로 빠져나가 청구서가 없어요. 아래는 이 달 사용 내역입니다."
+		var status = !isCredit ? $"{card.Kind}는 청구서·결제일이 없어요 ({Store.CardFlowText(card)}). 아래는 이 달 사용 내역입니다."
 			: usage == 0 ? "이 기간 사용 내역이 없어요."
 			: remaining == 0 ? "✔ 다 냈어요"
 			: payDate < DateTime.Today ? $"⚠ 결제일이 지났는데 {remaining:N0}원이 아직 기록되지 않았어요"

@@ -85,7 +85,7 @@ namespace HomeManager.Transaction.ViewModels
 
         partial void OnTabChanged(string value)
         {
-            if (IsCarMode) return;
+            if (IsCarMode || IsAppMode) return;
             AppLog.Info($"화면: {value}");
             Store.ReloadIfChanged();
             CurrentPage = value switch
@@ -105,20 +105,38 @@ namespace HomeManager.Transaction.ViewModels
         // ── 가계부 / 차계부 전환 (사이드바 하위 메뉴) ──
         [ObservableProperty] [NotifyPropertyChangedFor(nameof(PageTitle)), NotifyPropertyChangedFor(nameof(PageIcon)), NotifyPropertyChangedFor(nameof(AddButtonText))]
         private bool _isCarMode;
+        /// <summary>왼쪽 메뉴 › 앱 › 설정 (가계부 탭 없이 앱 설정만)</summary>
+        [ObservableProperty] [NotifyPropertyChangedFor(nameof(PageTitle)), NotifyPropertyChangedFor(nameof(PageIcon)), NotifyPropertyChangedFor(nameof(HideTabs)), NotifyPropertyChangedFor(nameof(ShowHeaderActions))]
+        private bool _isAppMode;
+        /// <summary>가계부 탭 줄을 숨김 (차계부·앱 설정)</summary>
+        public bool HideTabs => IsCarMode || IsAppMode;
+        /// <summary>머리글의 보는 사람·되돌리기·추가 버튼 (앱 설정에서는 숨김)</summary>
+        public bool ShowHeaderActions => !IsAppMode;
+        partial void OnIsCarModeChanged(bool value) => OnPropertyChanged(nameof(HideTabs));
         public string TodayText => DateTime.Today.ToString("yyyy년 M월 d일 dddd");
-        public string PageTitle => IsCarMode ? "차계부" : "가계부";
-        public string PageIcon => IsCarMode ? "" : "";
+        public string PageTitle => IsAppMode ? "설정" : IsCarMode ? "차계부" : "가계부";
+        public string PageIcon => IsAppMode ? "\uE713" : IsCarMode ? "" : "";
         public string AddButtonText => IsCarMode ? "운행·주유 기록" : "내역 추가";
 
         public LedgerViewModel ShowLedger()
         {
-            IsCarMode = false;
+            IsCarMode = false; IsAppMode = false; Settings.AppMode = false;
             OnTabChanged(Tab);
+            return this;
+        }
+        /// <summary>왼쪽 메뉴 › 앱 › 설정: 동기화·이 PC 사용자·업데이트·데이터·로그</summary>
+        public LedgerViewModel ShowAppSettings()
+        {
+            IsCarMode = false; IsAppMode = true;
+            Settings.AppMode = true;
+            AppLog.Info("화면: 앱 설정");
+            CurrentPage = Settings;
+            Settings.Refresh();
             return this;
         }
         public LedgerViewModel ShowCar()
         {
-            IsCarMode = true;
+            IsCarMode = true; IsAppMode = false; Settings.AppMode = false;
             AppLog.Info("화면: 차계부");
             Store.ReloadIfChanged();
             CurrentPage = Car;

@@ -154,18 +154,21 @@ public static class SettingsDesk
 		}
 	}
 
-	public static Page Create()
+	/// <summary>
+	/// app=false: 가계부 › 설정 탭 (계좌·카드·분류·예산) / app=true: 왼쪽 메뉴 › 앱 › 설정 (동기화·데이터·로그 — 가계부와 상관없는 앱 전체 설정)
+	/// </summary>
+	public static Page Create(bool app = false)
 	{
 		var st = new State();
+		if (app) st.Section = "동기화";
 		var host = new ContentView();
 		Action render = () => { };
-		var page = new DK.DPage("설정", () => render());
+		var page = new DK.DPage(app ? "앱 설정" : "설정", () => render());
 
-		var (side, _) = DK.SideList(new (string, string, string?)[]
-		{
-			("계좌", "계좌·자산", null), ("카드", "카드", null), ("분류", "분류", null), ("예산", "예산", null),
-			("동기화", "동기화", null), ("데이터", "데이터·백업", null), ("로그", "로그(기록)", null),
-		}, st.Section, k =>
+		var (side, _) = DK.SideList(app
+			? new (string, string, string?)[] { ("동기화", "동기화·이 기기", null), ("데이터", "데이터·백업", null), ("로그", "로그(기록)", null) }
+			: new (string, string, string?)[] { ("계좌", "계좌·자산", null), ("카드", "카드", null), ("분류", "분류", null), ("예산", "예산", null) },
+			st.Section, k =>
 		{
 			st.Section = k;
 			if (k == "동기화") LoadSync(st);

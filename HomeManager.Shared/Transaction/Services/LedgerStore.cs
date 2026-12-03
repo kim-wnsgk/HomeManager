@@ -820,11 +820,23 @@ namespace HomeManager.Transaction.Services
             return "";
         }
 
+        /// <summary>
+        /// 카드에서 돈이 어디로 나가는지 한 줄 설명 (PC·폰·맥 목록 공통):
+        /// 신용카드 "매월 14일 결제 · 국민 통장" / 체크카드 "국민 통장에서 바로 출금" / 간편결제 "현대카드 M 청구로" 또는 "국민 통장에서 바로 출금"
+        /// </summary>
+        public string CardFlowText(CardInfo c)
+        {
+            var acc = AccountName(c.LinkedAccountId);
+            if (c.Kind == PayMethods.Credit) return $"매월 {c.PaymentDay}일 결제" + (acc == "" ? "" : $" · {acc}");
+            if (c.Kind == PayMethods.EasyPay && CardName(c.LinkedCardId) is { Length: > 0 } via) return $"{via} 청구로";
+            return acc == "" ? "출금 통장 미지정" : $"{acc}에서 바로 출금";
+        }
+
         /// <summary>이 지출이 그 신용카드 청구서에 들어가는지 (그 카드로 직접 썼거나, 그 카드에 연결한 간편결제로 씀)</summary>
         public bool ChargesCard(LedgerEntry e, string cardId)
         {
             if (e.Type != EntryTypes.Expense || string.IsNullOrEmpty(cardId)) return false;
-            if (e.CardId == cardId) return e.Method != PayMethods.EasyPay || FindCard(e.CardId)?.Kind != PayMethods.EasyPay;
+            if (e.CardId == cardId) return true;   // 그 카드(간편결제 포함)로 직접 쓴 것
             return e.Method == PayMethods.EasyPay && FindCard(e.CardId)?.LinkedCardId == cardId;
         }
 

@@ -96,12 +96,15 @@ namespace HomeManager.Transaction.ViewModels
             Card = c; ThisMonth = thisMonth; LastMonth = lastMonth;
             LinkedAccount = c.Kind == PayMethods.EasyPay && store.CardName(c.LinkedCardId) is { Length: > 0 } via ? $"→ {via}" : store.AccountName(c.LinkedAccountId);
             if (c.Kind == PayMethods.Credit) NextBill = store.NextBill(c);
+            FlowText = store.CardFlowText(c);
         }
         public LedgerStore.CardBill? NextBill { get; }
         public bool IsSelected { get; set; }
         public bool IsCredit => Card.Kind == PayMethods.Credit;
         /// <summary>결제일 (체크카드·간편결제는 없음)</summary>
         public string PayDayText => IsCredit ? $"{Card.PaymentDay}일" : "-";
+        /// <summary>돈이 나가는 곳 (체크카드: ○○ 통장에서 바로 출금)</summary>
+        public string FlowText { get; private set; } = "";
         public string NextBillText => NextBill == null ? "" : NextBill.Remaining > 0
             ? $"{NextBill.PayDate:M.d} 결제 예정 {NextBill.Remaining:N0}원"
             : $"{NextBill.PayDate:M.d} 결제분 없음";

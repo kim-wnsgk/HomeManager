@@ -40,6 +40,7 @@ namespace HomeManager.Shell.ViewModels
         public Style DiaryNavStyle       => NavStyle("Diary");
         public Style ShoppingNavStyle    => NavStyle("Shopping");
         public Style ScheduleNavStyle    => NavStyle("Schedule");
+        public Style AppSettingsNavStyle => NavStyle("AppSettings");
 
         private Style NavStyle(string menu) =>
             Application.Current.Resources[ActiveMenu == menu ? "NavButtonActive" : "NavButton"] as Style
@@ -149,6 +150,7 @@ namespace HomeManager.Shell.ViewModels
         [RelayCommand] private void NavigateDiary()       => Navigate("Diary",       AppState.Diary);
         [RelayCommand] private void NavigateShopping()    => Navigate("Shopping",    AppState.Shopping);
         [RelayCommand] private void NavigateSchedule()    => Navigate("Schedule",    AppState.Schedule);
+        [RelayCommand] private void NavigateAppSettings() => Navigate("AppSettings", AppState.Transaction);
 
         [RelayCommand]
         private void ClearAllAlarms() { AlarmMgr.ClearAll(); RefreshAlarm(); }
@@ -163,6 +165,7 @@ namespace HomeManager.Shell.ViewModels
             {
                 "Transaction" => Ledger.ShowLedger(),
                 "Car"         => Ledger.ShowCar(),
+                "AppSettings" => Ledger.ShowAppSettings(),
                 "Memo"        => Shown(_memo ??= new MemoViewModel(Logger)),
                 "Diary"       => Shown(_diary ??= new DiaryViewModel(Logger)),
                 "Shopping"    => Shown(_shopping ??= new ShoppingViewModel(Logger)),
@@ -173,11 +176,12 @@ namespace HomeManager.Shell.ViewModels
             // 네비 버튼 스타일 갱신
             OnPropertyChanged(nameof(TransactionNavStyle));
             OnPropertyChanged(nameof(CarNavStyle));
-            StatusText = menu switch { "Car" => "차계부", "Transaction" => "가계부", _ => StatusText };
+            StatusText = menu switch { "Car" => "차계부", "Transaction" => "가계부", "AppSettings" => "설정", _ => StatusText };
             OnPropertyChanged(nameof(MemoNavStyle));
             OnPropertyChanged(nameof(DiaryNavStyle));
             OnPropertyChanged(nameof(ShoppingNavStyle));
             OnPropertyChanged(nameof(ScheduleNavStyle));
+            OnPropertyChanged(nameof(AppSettingsNavStyle));
         }
 
         private void OnStateChanged(object? sender, StateChangedEventArgs e)

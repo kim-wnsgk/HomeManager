@@ -46,6 +46,7 @@ public partial class AppShell : Shell
 			new Screen("shopping", () => Frame(Pages.Desk.ShoppingDesk.Create(), "쇼핑 리스트", Icons.Cart, null, null)),
 			new Screen("schedule", () => Frame(Pages.Desk.ScheduleDesk.Create(), "일정", Icons.Calendar, null, null)),
 			new Screen("changes", () => Frame(Pages.Desk.ChangeLogDesk.Create(), "변경 기록", Icons.History, null, null)),
+			new Screen("appsettings", () => Frame(Pages.Desk.SettingsDesk.Create(app: true), "설정", Icons.Settings, null, null)),
 		};
 
 		Items.Clear();
@@ -75,8 +76,10 @@ public partial class AppShell : Shell
 		menu.Add(Nav(new NavEntry("쇼핑 리스트", Icons.Cart, "shopping", new[] { "shopping" })));
 		menu.Add(Nav(new NavEntry("일정", Icons.Calendar, "schedule", new[] { "schedule" })));
 		// 변경 기록: 누가·언제·무엇을 (다른 기기에서 받은 새 기록 수를 함께 표시)
-		menu.Add(SectionTitle("기록", 18));
+		// 앱 전체: 변경 기록 + 설정(동기화·이 기기 사용자·업데이트·데이터·로그 — 가계부 설정 탭에서 뺀 것)
+		menu.Add(SectionTitle("앱", 18));
 		menu.Add(Nav(new NavEntry("변경 기록", Icons.History, "changes", new[] { "changes" })));
+		menu.Add(Nav(new NavEntry("설정", Icons.Settings, "appsettings", new[] { "appsettings" })));
 
 		var root = new Grid { RowDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, BackgroundColor = Sidebar };
 		root.Add(menu, 0, 0);

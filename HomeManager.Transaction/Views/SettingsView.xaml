@@ -19,13 +19,13 @@
                         <Setter Property="Padding" Value="14,8"/>
                     </Style>
                 </StackPanel.Resources>
-                <RadioButton Content="계좌·자산"  IsChecked="{Binding Section, Converter={StaticResource Eq}, ConverterParameter=계좌}"/>
-                <RadioButton Content="카드"       IsChecked="{Binding Section, Converter={StaticResource Eq}, ConverterParameter=카드}"/>
-                <RadioButton Content="분류"       IsChecked="{Binding Section, Converter={StaticResource Eq}, ConverterParameter=분류}"/>
-                <RadioButton Content="예산"       IsChecked="{Binding Section, Converter={StaticResource Eq}, ConverterParameter=예산}"/>
-                <RadioButton Content="동기화"      IsChecked="{Binding Section, Converter={StaticResource Eq}, ConverterParameter=동기화}"/>
-                <RadioButton Content="데이터·백업" IsChecked="{Binding Section, Converter={StaticResource Eq}, ConverterParameter=데이터}"/>
-                <RadioButton Content="로그(기록)"  IsChecked="{Binding Section, Converter={StaticResource Eq}, ConverterParameter=로그}"/>
+                <RadioButton Visibility="{Binding IsLedgerMode, Converter={StaticResource BoolVis}}" Content="계좌·자산"  IsChecked="{Binding Section, Converter={StaticResource Eq}, ConverterParameter=계좌}"/>
+                <RadioButton Visibility="{Binding IsLedgerMode, Converter={StaticResource BoolVis}}" Content="카드"       IsChecked="{Binding Section, Converter={StaticResource Eq}, ConverterParameter=카드}"/>
+                <RadioButton Visibility="{Binding IsLedgerMode, Converter={StaticResource BoolVis}}" Content="분류"       IsChecked="{Binding Section, Converter={StaticResource Eq}, ConverterParameter=분류}"/>
+                <RadioButton Visibility="{Binding IsLedgerMode, Converter={StaticResource BoolVis}}" Content="예산"       IsChecked="{Binding Section, Converter={StaticResource Eq}, ConverterParameter=예산}"/>
+                <RadioButton Visibility="{Binding AppMode, Converter={StaticResource BoolVis}}" Content="동기화·이 PC"      IsChecked="{Binding Section, Converter={StaticResource Eq}, ConverterParameter=동기화}"/>
+                <RadioButton Visibility="{Binding AppMode, Converter={StaticResource BoolVis}}" Content="데이터·백업" IsChecked="{Binding Section, Converter={StaticResource Eq}, ConverterParameter=데이터}"/>
+                <RadioButton Visibility="{Binding AppMode, Converter={StaticResource BoolVis}}" Content="로그(기록)"  IsChecked="{Binding Section, Converter={StaticResource Eq}, ConverterParameter=로그}"/>
             </StackPanel>
         </Border>
 

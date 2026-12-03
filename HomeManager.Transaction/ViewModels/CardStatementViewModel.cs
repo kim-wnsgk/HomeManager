@@ -24,7 +24,7 @@ namespace HomeManager.Transaction.ViewModels
         [ObservableProperty] private string _headline = "";
 
         public decimal Remaining => Math.Max(0, Usage - Paid);
-        public string StatusText => !IsCredit ? "체크카드는 연결 통장에서 바로 빠져나가 청구서가 없어요. 아래는 이 달 사용 내역입니다."
+        public string StatusText => !IsCredit ? $"{Card.Kind}는 청구서·결제일이 없어요 ({Store.CardFlowText(Card)}). 아래는 이 달 사용 내역입니다."
             : Usage == 0 ? "이 기간 사용 내역이 없어요."
             : Remaining == 0 ? "✔ 다 냈어요"
             : PayDate < DateTime.Today ? $"⚠ 결제일이 지났는데 {Remaining:N0}원이 아직 기록되지 않았어요"
@@ -66,11 +66,11 @@ namespace HomeManager.Transaction.ViewModels
             {
                 from = PayMonth; to = PayMonth.AddMonths(1).AddDays(-1);
                 Usage = Store.CardUsage(Card.Id, from, to); Paid = Usage;
-                PeriodText = $"{from:yyyy.MM.dd} ~ {to:yyyy.MM.dd}  ·  {Store.AccountName(Card.LinkedAccountId)}에서 바로 출금";
+                PeriodText = $"{from:yyyy.MM.dd} ~ {to:yyyy.MM.dd}  ·  {Store.CardFlowText(Card)}";
                 Headline = $"{PayMonth:yyyy년 M월} 사용";
                 Payments = new();
             }
-            Usages = Data.Entries.Where(e => e.Type == EntryTypes.Expense && e.CardId == Card.Id && e.Date.Date >= from.Date && e.Date.Date <= to.Date)
+            Usages = Data.Entries.Where(e => (IsCredit ? Store.ChargesCard(e, Card.Id) : e.Type == EntryTypes.Expense && e.CardId == Card.Id) && e.Date.Date >= from.Date && e.Date.Date <= to.Date)
                                  .OrderByDescending(e => e.Date).ThenByDescending(e => e.CreatedAt)
                                  .Select(e => new EntryRow(e, Store)).ToList();
             OnPropertyChanged(nameof(Remaining)); OnPropertyChanged(nameof(StatusText)); OnPropertyChanged(nameof(PayDate));
