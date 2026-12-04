@@ -33,10 +33,13 @@ namespace HomeManager.Transaction.ViewModels
             StockValue = store.StockValueOf(a);
             Balance = Cash + StockValue;
             (InterestBefore, InterestAfter) = store.ExpectedInterest(a);
+            Flow = LedgerStore.IsLoan(a) ? "" : MonthInsights.AccountMonthFlow(store, a);
         }
         public string Title => string.IsNullOrWhiteSpace(Account.Name) ? Account.Bank : $"{Account.Bank} · {Account.Name}";
         public string NumberText => string.IsNullOrWhiteSpace(Account.Number) ? "" : Account.Number;
         public string BalanceText => $"{Balance:N0}원";
+        /// <summary>이번 달 들어온·나간 돈 (폰·맥과 같음)</summary>
+        public string Flow { get; }
         public bool HasStocks => StockValue != 0;
         public string BreakdownText => HasStocks ? $"예수금 {Cash:N0} · 주식 {StockValue:N0}" : "";
         public bool HasMaturity => Account.MaturityDate.HasValue;

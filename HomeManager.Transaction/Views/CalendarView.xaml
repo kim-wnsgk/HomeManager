@@ -21,6 +21,7 @@
                         <TextBlock FontSize="13" Margin="0,0,14,0"><Run Text="수입 " Foreground="{StaticResource SubTextBrush}"/><Run Text="{Binding MonthIncome, StringFormat={}{0:N0}, Mode=OneWay}" Foreground="{StaticResource IncomeBrush}" FontWeight="Bold"/></TextBlock>
                         <TextBlock FontSize="13" Margin="0,0,14,0"><Run Text="지출 " Foreground="{StaticResource SubTextBrush}"/><Run Text="{Binding MonthExpense, StringFormat={}{0:N0}, Mode=OneWay}" Foreground="{StaticResource ExpenseBrush}" FontWeight="Bold"/></TextBlock>
                         <TextBlock FontSize="13"><Run Text="합계 " Foreground="{StaticResource SubTextBrush}"/><Run Text="{Binding MonthNet, StringFormat={}{0:N0}, Mode=OneWay}" FontWeight="Bold"/></TextBlock>
+                        <TextBlock FontSize="13" Margin="14,0,0,0" Text="{Binding NoSpendText}" Foreground="#1E9E6A" FontWeight="SemiBold" ToolTip="이 달(이번 달은 오늘까지) 지출이 없던 날"/>
                     </StackPanel>
                 </DockPanel>
 
@@ -35,7 +36,7 @@
                 </UniformGrid>
 
                 <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource SubText}" Margin="2,8,0,0"
-                           Text="날짜를 누르면 오른쪽에 그날 내역이 보여요 · 두 번 누르면 바로 추가 · ● 는 나갈 예정 금액"/>
+                           Text="날짜를 누르면 오른쪽에 그날 내역이 보여요 · 두 번 누르면 바로 추가 · ● 는 나갈 예정 금액 · 붉을수록 많이 쓴 날"/>
 
                 <ItemsControl ItemsSource="{Binding Days}">
                     <ItemsControl.ItemsPanel>
@@ -47,7 +48,7 @@
                                     ToolTip="{Binding PlannedTip}">
                                 <Border.Style>
                                     <Style TargetType="Border">
-                                        <Setter Property="Background" Value="#FAFBFC"/>
+                                        <Setter Property="Background" Value="{Binding HeatBg}"/>
                                         <Setter Property="BorderBrush" Value="Transparent"/>
                                         <Style.Triggers>
                                             <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#F1F4F8"/></Trigger>

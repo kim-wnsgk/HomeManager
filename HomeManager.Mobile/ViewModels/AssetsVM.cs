@@ -11,6 +11,7 @@ public partial class AssetsVM : PageVM
 {
 	[ObservableProperty] private decimal _total;
 	[ObservableProperty] private string _ownerTotals = "";
+	[ObservableProperty] private string _cashChange = "";
 	[ObservableProperty] private List<AccountGroupLine> _groups = new();
 	[ObservableProperty] private List<CardLine> _cards = new();
 	[ObservableProperty] private List<StockGroupLine> _stockGroups = new();
@@ -72,6 +73,7 @@ public partial class AssetsVM : PageVM
 		OwnerTotals = Owner == Owners.All
 			? $"남편 {Sum(Owners.Husband):N0} · 아내 {Sum(Owners.Wife):N0} · 공동 {Sum(Owners.Joint):N0}"
 			: "";
+		CashChange = MonthInsights.NetWorthChange(Store, Owner).Text;   // PC·맥 자산과 같은 "이번 달 +…원 (계좌 기준)"
 		Groups = accounts.GroupBy(a => a.A.Kind).OrderBy(g => Array.IndexOf(AccountKinds.List, g.Key))
 			.Select(g => new AccountGroupLine(g.Key, g.ToList())).ToList();
 
@@ -135,6 +137,9 @@ public class AccountLine
 		}
 	}
 	public string BalanceText => $"{Balance:N0}원";
+	/// <summary>이번 달 들어온·나간 돈 (대출 제외)</summary>
+	public string Flow => AccountKinds.IsLoan(A.Kind) ? "" : MonthInsights.AccountMonthFlow(AppState.Store, A);
+	public bool HasFlow => Flow != "";
 	public string Owner => A.Owner;
 	public Color OwnerColor => AppState.OwnerColor(A.Owner);
 }

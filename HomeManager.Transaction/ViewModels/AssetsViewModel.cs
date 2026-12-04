@@ -197,11 +197,7 @@ namespace HomeManager.Transaction.ViewModels
             var max = points.Max(p => Math.Abs(p.Value));
             foreach (var p in points) p.Ratio = max == 0 ? 0 : (double)(Math.Abs(p.Value) / max);
             Trend = points.Count >= 2 && points.Any(p => p.Value != 0) ? points : new();
-            var (pa, pd) = Store.NetWorth(Owner, mStart.AddDays(-1), includeStocks: false);
-            var (na, nd) = Store.NetWorth(Owner, today, includeStocks: false);
-            var diff = (na - nd) - (pa - pd);
-            NetWorthUp = diff >= 0;
-            NetWorthChangeText = pa == 0 && pd == 0 ? "" : $"이번 달 {(diff >= 0 ? "+" : "-")}{Math.Abs(diff):N0}원 (계좌 기준)";
+            (NetWorthChangeText, NetWorthUp) = MonthInsights.NetWorthChange(Store, Owner);
 
             foreach (var p in new[] { nameof(IsAll), nameof(ShowCash), nameof(ShowSaving), nameof(ShowInvest), nameof(ShowPension), nameof(ShowLoans), nameof(ShowCards), nameof(IsEmpty), nameof(ShowTrend) })
                 OnPropertyChanged(p);

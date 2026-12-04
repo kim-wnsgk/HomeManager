@@ -21,6 +21,7 @@
                     <Label Text="순자산 (자산 − 대출)" FontSize="13" TextColor="#CDD8FF" />
                     <Label Text="{Binding Total, StringFormat='{0:N0}원'}" FontSize="26" FontAttributes="Bold" TextColor="White" />
                     <Label Text="{Binding OwnerTotals}" FontSize="12" TextColor="#CDD8FF" IsVisible="{Binding OwnerTotals, Converter={StaticResource HasValue}}" />
+                    <Label Text="{Binding CashChange}" FontSize="12" FontAttributes="Bold" TextColor="White" Margin="0,4,0,0" IsVisible="{Binding CashChange, Converter={StaticResource HasValue}}" />
                 </VerticalStackLayout>
             </Border>
 
@@ -44,7 +45,8 @@
                                                 </Border>
                                                 <VerticalStackLayout Grid.Column="1">
                                                     <Label Text="{Binding Title}" FontSize="14" TextColor="{StaticResource Text}" LineBreakMode="TailTruncation" />
-                                                    <Label Text="{Binding Sub}" FontSize="11.5" TextColor="{StaticResource Sub}" />
+                                                    <Label Text="{Binding Sub}" FontSize="11.5" TextColor="{StaticResource Sub}" IsVisible="{Binding Sub, Converter={StaticResource HasValue}}" />
+                                                    <Label Text="{Binding Flow}" FontSize="11" TextColor="#4F6FA0" IsVisible="{Binding HasFlow}" />
                                                 </VerticalStackLayout>
                                                 <Label Grid.Column="2" Text="{Binding BalanceText}" FontSize="14" FontAttributes="Bold" TextColor="{StaticResource Text}" VerticalOptions="Center" />
                                             </Grid>

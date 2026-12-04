@@ -163,12 +163,14 @@ public class DayCell
 	public decimal Expense { get; init; }
 	public decimal Income { get; init; }
 	public string Holiday { get; init; } = "";
+	public int Heat { get; init; }
 	public int Day => Date.Day;
 	public string ExpenseText => Expense > 0 ? Short(Expense) : "";
 	public string IncomeText => Income > 0 ? "+" + Short(Income) : "";
 	private static string Short(decimal v) => v >= 10000 ? $"{v / 10000m:0.#}만" : $"{v:N0}";
 	public Color DayColor => Color.FromArgb(!InMonth ? "#C5CAD3" : Date.DayOfWeek == DayOfWeek.Sunday || Holiday != "" ? "#E5484D" : Date.DayOfWeek == DayOfWeek.Saturday ? "#3D63DD" : "#1F2A44");
-	public Color Bg => IsSelected ? Color.FromArgb("#E7EFFE") : Colors.Transparent;
+	// 지출이 많은 날일수록 붉게 (이 달 가장 많이 쓴 날 기준, 고른 날은 파랑)
+	public Color Bg => IsSelected ? Color.FromArgb("#E7EFFE") : InMonth ? Color.FromArgb(MonthInsights.HeatColors[Heat]) : Colors.Transparent;
 	public Color TodayRing => IsToday ? Color.FromArgb("#3D63DD") : Colors.Transparent;
 	public double Opacity => InMonth ? 1 : 0.45;
 }
@@ -218,6 +220,7 @@ public partial class CalendarVM : PageVM
 		var end = start.AddDays(41);
 		var entries = Store.Query(start, end, Owner).ToList();
 		var byDay = entries.GroupBy(e => e.Date.Date).ToDictionary(g => g.Key, g => g.ToList());
+		var maxExp = byDay.Where(kv => kv.Key.Month == Month.Month).Select(kv => kv.Value.Where(e => e.Type == EntryTypes.Expense).Sum(e => e.Amount)).DefaultIfEmpty(0).Max();
 		Cells = Enumerable.Range(0, 42).Select(i =>
 		{
 			var d = start.AddDays(i);
@@ -227,11 +230,14 @@ public partial class CalendarVM : PageVM
 				Date = d, InMonth = d.Month == Month.Month, IsToday = d == DateTime.Today, IsSelected = d == Selected.Date,
 				Expense = l?.Where(e => e.Type == EntryTypes.Expense).Sum(e => e.Amount) ?? 0,
 				Income = l?.Where(e => e.Type == EntryTypes.Income).Sum(e => e.Amount) ?? 0,
-				Holiday = KoreanHolidays.Name(d) ?? ""
+				Holiday = KoreanHolidays.Name(d) ?? "",
+				Heat = MonthInsights.HeatLevel(l?.Where(e => e.Type == EntryTypes.Expense).Sum(e => e.Amount) ?? 0, maxExp)
 			};
 		}).ToList();
 		var monthEntries = entries.Where(e => e.Date.Month == Month.Month && e.Date.Year == Month.Year).ToList();
 		MonthSummary = $"수입 {monthEntries.Where(e => e.Type == EntryTypes.Income).Sum(e => e.Amount):N0} · 지출 {monthEntries.Where(e => e.Type == EntryTypes.Expense).Sum(e => e.Amount):N0}";
+		var noSpend = MonthInsights.NoSpendDays(Store, Month, Owner);
+		if (noSpend > 0) MonthSummary += $" · 무지출 {noSpend}일";
 		DayEntries = byDay.TryGetValue(Selected.Date, out var dl) ? dl.OrderByDescending(e => e.CreatedAt).Select(e => new EntryItem(e)).ToList() : new();
 		DayUpcoming = Selected.Date >= DateTime.Today
 			? Store.GetUpcoming(Selected.Date, Owner).Where(u => u.Date.Date == Selected.Date).Select(u => new UpItem(u)).ToList()

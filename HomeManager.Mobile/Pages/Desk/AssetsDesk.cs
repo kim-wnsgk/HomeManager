@@ -214,11 +214,7 @@ public static class AssetsDesk
 		var max = points.Count == 0 ? 0 : points.Max(p => Math.Abs(p.Value));
 		foreach (var p in points) p.Ratio = max == 0 ? 0 : (double)(Math.Abs(p.Value) / max);
 		m.Trend = points.Count >= 2 && points.Any(p => p.Value != 0) ? points : new();
-		var (pa, pd) = Store.NetWorth(owner, mStart.AddDays(-1), includeStocks: false);
-		var (na, nd) = Store.NetWorth(owner, today, includeStocks: false);
-		var diff = (na - nd) - (pa - pd);
-		m.NetWorthUp = diff >= 0;
-		m.NetWorthChangeText = pa == 0 && pd == 0 ? "" : $"이번 달 {(diff >= 0 ? "+" : "-")}{Math.Abs(diff):N0}원 (계좌 기준)";
+		(m.NetWorthChangeText, m.NetWorthUp) = MonthInsights.NetWorthChange(Store, owner);
 		m.IsEmpty = Data.Accounts.Count == 0 && Data.Stocks.Count == 0 && Data.Cards.Count == 0;
 		return m;
 	}
@@ -443,7 +439,9 @@ public static class AssetsDesk
 		var sub = Spans(11, (string.Join(" ", new[] { r.Account.Kind, r.NumberText, r.RateText }.Where(x => x != "")), DK.Sub, false),
 						(r.BreakdownText == "" ? "" : " " + r.BreakdownText, Brown, false));
 		sub.LineBreakMode = LineBreakMode.TailTruncation;
-		g.Add(new VerticalStackLayout { VerticalOptions = LayoutOptions.Center, Children = { title, sub } }, 1);
+		var texts = new VerticalStackLayout { VerticalOptions = LayoutOptions.Center, Children = { title, sub } };
+		if (r.Flow != "") texts.Add(DK.T(r.Flow, 11, false, Color.FromArgb("#4F6FA0")));
+		g.Add(texts, 1);
 		// 통장 내역 (PC "내역" 버튼과 같음) + 계좌번호가 있으면 복사 버튼
 		var tools = new HorizontalStackLayout { Spacing = 6, VerticalOptions = LayoutOptions.Center, Margin = new Thickness(8, 0, 0, 0) };
 		var hist = new Border
@@ -886,6 +884,8 @@ public static class AssetsDesk
 			Balance = Cash + StockValue;
 			(InterestBefore, InterestAfter) = Store.ExpectedInterest(a);
 		}
+		/// <summary>이번 달 들어온·나간 돈 (PC·폰과 같음)</summary>
+		public string Flow => LedgerStore.IsLoan(Account) ? "" : MonthInsights.AccountMonthFlow(Store, Account);
 		public string Title => string.IsNullOrWhiteSpace(Account.Name) ? Account.Bank : $"{Account.Bank} · {Account.Name}";
 		public string NumberText => string.IsNullOrWhiteSpace(Account.Number) ? "" : Account.Number;
 		public string BalanceText => $"{Balance:N0}원";

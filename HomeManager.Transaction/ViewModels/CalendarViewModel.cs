@@ -21,6 +21,7 @@ namespace HomeManager.Transaction.ViewModels
         [ObservableProperty] private decimal _monthExpense;
         [ObservableProperty] private decimal _dayIncome;
         [ObservableProperty] private decimal _dayExpense;
+        [ObservableProperty] private string _noSpendText = "";
 
         public string MonthLabel => Month.ToString("yyyy년 M월");
         public string SelectedLabel => SelectedDate.ToString("M월 d일 dddd");
@@ -69,6 +70,8 @@ namespace HomeManager.Transaction.ViewModels
             var end = start.AddDays(41);
             var entries = Store.Query(start, end, Owner).ToList();
             var upcoming = Store.GetUpcoming(end, Owner).Where(u => u.Date >= start).ToList();
+            var maxExp = entries.Where(e => e.Type == EntryTypes.Expense && e.Date.Month == first.Month && e.Date.Year == first.Year)
+                .GroupBy(e => e.Date.Date).Select(g => g.Sum(e => e.Amount)).DefaultIfEmpty(0).Max();
 
             Days.Clear();
             for (int i = 0; i < 42; i++)
@@ -85,6 +88,7 @@ namespace HomeManager.Transaction.ViewModels
                     Income = de.Where(e => e.Type == EntryTypes.Income).Sum(e => e.Amount),
                     Expense = de.Where(e => e.Type == EntryTypes.Expense).Sum(e => e.Amount),
                     Count = de.Count,
+                    Heat = MonthInsights.HeatLevel(de.Where(e => e.Type == EntryTypes.Expense).Sum(e => e.Amount), maxExp),
                     Planned = up.Where(u => u.Type == EntryTypes.Expense).Sum(u => u.Amount),
                     PlannedNames = string.Join(", ", up.Select(u => u.Name)),
                 });
@@ -92,6 +96,8 @@ namespace HomeManager.Transaction.ViewModels
             var mEnd = first.AddMonths(1).AddDays(-1);
             MonthIncome = entries.Where(e => e.Date >= first && e.Date <= mEnd && e.Type == EntryTypes.Income).Sum(e => e.Amount);
             MonthExpense = entries.Where(e => e.Date >= first && e.Date <= mEnd && e.Type == EntryTypes.Expense).Sum(e => e.Amount);
+            var noSpend = MonthInsights.NoSpendDays(Store, Month, Owner);
+            NoSpendText = noSpend > 0 ? $"무지출 {noSpend}일" : "";
             OnPropertyChanged(nameof(MonthNet));
             LoadSelected();
         }
@@ -119,6 +125,9 @@ namespace HomeManager.Transaction.ViewModels
         public decimal Expense { get; set; }
         public decimal Planned { get; set; }
         public int Count { get; set; }
+        public int Heat { get; set; }
+        /// <summary>지출이 많은 날일수록 붉게 (이 달 가장 많이 쓴 날 기준, 폰·맥과 같음)</summary>
+        public string HeatBg => IsCurrentMonth && Heat > 0 ? MonthInsights.HeatColors[Heat] : "#FAFBFC";
         public string PlannedNames { get; set; } = "";
         public string? PlannedTip => PlannedNames.Length == 0 ? null : "예정: " + PlannedNames;
         public bool IsSunday   => Date.DayOfWeek == DayOfWeek.Sunday;

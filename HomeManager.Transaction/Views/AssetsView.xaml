@@ -47,6 +47,7 @@
                         <TextBlock FontSize="11" Foreground="{StaticResource SubTextBrush}" TextTrimming="CharacterEllipsis">
                             <Run Text="{Binding Account.Kind, Mode=OneWay}"/> <Run Text="{Binding NumberText, Mode=OneWay}"/> <Run Text="{Binding RateText, Mode=OneWay}"/> <Run Text="{Binding BreakdownText, Mode=OneWay}" Foreground="#C27C00"/>
                         </TextBlock>
+                        <TextBlock Text="{Binding Flow}" FontSize="11" Foreground="#4F6FA0" Visibility="{Binding Flow, Converter={StaticResource Vis}}"/>
                     </StackPanel>
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                         <!-- 통장 내역 (그동안 들어오고 나간 돈) -->

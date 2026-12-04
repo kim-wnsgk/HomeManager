@@ -27,6 +27,7 @@ public static class CalendarDesk
 	{
 		public DateTime Date;
 		public bool InMonth, IsToday, IsSelected;
+		public int Heat;
 		public readonly Border Box;
 		public readonly Label Day = new() { FontSize = 13, VerticalOptions = LayoutOptions.Start, HorizontalOptions = LayoutOptions.Start };
 		public readonly Label Holiday = new() { FontSize = 10, TextColor = Sun, VerticalOptions = LayoutOptions.Center, LineBreakMode = LineBreakMode.TailTruncation, MaxLines = 1 };
@@ -59,7 +60,7 @@ public static class CalendarDesk
 		/// <summary>PC Border.Style 트리거 순서: 마우스 → 오늘 → 선택, 다른 달은 흐리게</summary>
 		public void Paint()
 		{
-			Box.BackgroundColor = IsSelected ? SelBg : IsToday ? TodayBg : _hover ? CellHover : CellBg;
+			Box.BackgroundColor = IsSelected ? SelBg : IsToday ? TodayBg : _hover ? CellHover : InMonth && Heat > 0 ? Color.FromArgb(MonthInsights.HeatColors[Heat]) : CellBg;   // 붉을수록 많이 쓴 날 (PC·폰과 같음)
 			Box.Stroke = IsSelected ? Sat : Colors.Transparent;
 			Box.Opacity = InMonth ? 1 : 0.4;
 		}
@@ -189,6 +190,7 @@ public static class CalendarDesk
 			var entries = Store.Query(start, end, owner).ToList();
 			var byDay = entries.GroupBy(e => e.Date.Date).ToDictionary(g => g.Key, g => g.ToList());
 			var upcoming = Store.GetUpcoming(end, owner).Where(u => u.Date >= start).GroupBy(u => u.Date.Date).ToDictionary(g => g.Key, g => g.ToList());
+			var maxExp = byDay.Where(kv => kv.Key.Month == first.Month).Select(kv => kv.Value.Where(e => e.Type == EntryTypes.Expense).Sum(e => e.Amount)).DefaultIfEmpty(0).Max();
 
 			for (int i = 0; i < 42; i++)
 			{
@@ -207,6 +209,7 @@ public static class CalendarDesk
 				c.Holiday.Text = hol ?? "";
 				var inc = de.Where(e => e.Type == EntryTypes.Income).Sum(e => e.Amount);
 				var exp = de.Where(e => e.Type == EntryTypes.Expense).Sum(e => e.Amount);
+				c.Heat = MonthInsights.HeatLevel(exp, maxExp);
 				var planned = up.Where(u => u.Type == EntryTypes.Expense).Sum(u => u.Amount);
 				var plannedNames = string.Join(", ", up.Select(u => u.Name));
 				c.Planned.Text = planned == 0 ? (plannedNames.Length > 0 ? "● 예정" : "") : $"● {planned:N0}";
@@ -228,6 +231,8 @@ public static class CalendarDesk
 			fs.Spans.Add(new Span { Text = $"{me:N0}", TextColor = DK.Expense, FontAttributes = FontAttributes.Bold });
 			fs.Spans.Add(new Span { Text = "      합계 ", TextColor = DK.Sub });
 			fs.Spans.Add(new Span { Text = $"{mi - me:N0}", TextColor = DK.Text, FontAttributes = FontAttributes.Bold });
+			var noSpend = MonthInsights.NoSpendDays(Store, first, owner);
+			if (noSpend > 0) fs.Spans.Add(new Span { Text = $"      무지출 {noSpend}일", TextColor = DK.Income, FontAttributes = FontAttributes.Bold });
 			monthSum.FormattedText = fs;
 
 			loadSelected();
