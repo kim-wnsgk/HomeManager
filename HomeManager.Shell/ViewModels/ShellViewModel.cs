@@ -39,6 +39,17 @@ namespace HomeManager.Shell.ViewModels
         public Style MemoNavStyle        => NavStyle("Memo");
         public Style DiaryNavStyle       => NavStyle("Diary");
         public Style ShoppingNavStyle    => NavStyle("Shopping");
+        // ── 메모·쇼핑: 왼쪽 메뉴 하나 + 위쪽 탭 두 개 (폰·맥과 같음) ──
+        public Style MemoShopNavStyle => Application.Current.Resources[IsMemoShop ? "NavButtonActive" : "NavButton"] as Style ?? new Style();
+        public bool IsMemoShop => ActiveMenu is "Memo" or "Shopping";
+        private string _lastMemoShop = "Memo";
+        /// <summary>위쪽 탭 (Memo / Shopping). 바꾸면 그 화면으로</summary>
+        public string MemoShopTab
+        {
+            get => ActiveMenu;
+            set { if (value is "Memo" or "Shopping" && value != ActiveMenu) Navigate(value, value == "Memo" ? AppState.Memo : AppState.Shopping); }
+        }
+        [RelayCommand] private void NavigateMemoShop() => Navigate(_lastMemoShop, _lastMemoShop == "Memo" ? AppState.Memo : AppState.Shopping);
         public Style ScheduleNavStyle    => NavStyle("Schedule");
         public Style AppSettingsNavStyle => NavStyle("AppSettings");
         public Style ChangeLogNavStyle   => NavStyle("ChangeLog");
@@ -210,6 +221,8 @@ namespace HomeManager.Shell.ViewModels
             OnPropertyChanged(nameof(MemoNavStyle));
             OnPropertyChanged(nameof(DiaryNavStyle));
             OnPropertyChanged(nameof(ShoppingNavStyle));
+            if (menu is "Memo" or "Shopping") _lastMemoShop = menu;
+            OnPropertyChanged(nameof(MemoShopNavStyle)); OnPropertyChanged(nameof(IsMemoShop)); OnPropertyChanged(nameof(MemoShopTab));
             OnPropertyChanged(nameof(ScheduleNavStyle));
             OnPropertyChanged(nameof(AppSettingsNavStyle));
         }

@@ -4,6 +4,14 @@ PC와 맥의 Claude Code가 서로 남기는 기록입니다. **새 기록은 �
 
 ---
 
+## 2026-12-04 · PC · 메모·쇼핑을 메뉴 하나 + 탭 두 개로 (PC·폰·맥)
+- 데이터(memos.json, shopping.json)와 각 화면은 그대로, 들어가는 곳만 하나로 합침
+- PC: 왼쪽 메뉴 "메모·쇼핑" 하나, 화면 위 탭(메모 / 쇼핑 리스트), 마지막에 본 탭으로 열림 (`ShellViewModel.MemoShopTab`, `MainWindow` 콘텐츠 위 탭)
+- 폰: 더보기 › 생활 "메모·쇼핑" 타일 → `MemoShopPage`(새 `TabHostPage`: 원래 VmPage 내용을 탭으로 옮겨 담음, 마지막 탭 기억)
+- 맥: 사이드바 "메모·쇼핑"(memo·shopping 둘 다 강조), 머리글 아래 탭 (`Desktop.Frame(..., tabs: MemoShopTabs)` — 가계부 탭 막대를 다른 탭 목록에도 쓰게 바꿈)
+- 확인: PC 빌드·테스트(탭 이동·마지막 탭), 안드로이드 빌드 + 에뮬레이터(탭 전환·쇼핑 추가·마지막 탭)
+- 맥에 부탁: 사이드바 "메모·쇼핑"과 위쪽 탭 두 개가 잘 보이고 오가는지 확인
+
 ## 2026-12-04 · PC · 결혼가계부·혼수준비부·신행부, 통장 내역, 변경 기록 잡음 제거 (PC·폰·맥)
 - 공통
   - `Shared/Life/WeddingModels.cs`: 장부 3개(결혼/혼수/신행) 한 파일 `wedding.json` (GitHubSync.Files·ChangeLog.AreaOf "결혼 준비" 추가). 분류·상태·합계·다음 단계(`WeddingLogic.Advance`)·예시 글자 모두 여기

@@ -128,13 +128,16 @@ public static class Desktop
 		new("stats", "통계", Icons.Stats), new("settings", "설정", Icons.Settings),
 	};
 
+	/// <summary>메모·쇼핑 안의 탭 (PC·폰과 같음: 메뉴 하나에 탭 두 개)</summary>
+	public static readonly Tab[] MemoShopTabs = { new("memo", "메모", Icons.Memo), new("shopping", "쇼핑 리스트", Icons.Cart) };
+
 	private static readonly BindableProperty FramedProperty = BindableProperty.CreateAttached("HmFramed", typeof(bool), typeof(Desktop), false);
 	private static bool GetFramed(BindableObject o) => (bool)o.GetValue(FramedProperty);
 
 	/// <summary>
 	/// 왼쪽 메뉴에서 여는 화면을 PC 모양으로 감쌈: 위쪽 기본 제목줄은 숨기고, 머리글(아이콘·제목·날짜·되돌리기·추가)과 탭을 붙임
 	/// </summary>
-	public static Page Frame(Page p, string title, string icon, string? activeTab, Func<Task>? add, string addText = "내역 추가")
+	public static Page Frame(Page p, string title, string icon, string? activeTab, Func<Task>? add, string addText = "내역 추가", Tab[]? tabs = null)
 	{
 		if (p is not ContentPage page) return p;
 		page.SetValue(FramedProperty, true);
@@ -145,8 +148,8 @@ public static class Desktop
 
 		var original = page.Content;
 		var root = new Grid { RowDefinitions = { new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star) } };
-		root.Add(Header(title, icon, add, addText, ownerFilter: activeTab != null), 0, 0);
-		if (activeTab != null) root.Add(TabBar(activeTab), 0, 1);
+		root.Add(Header(title, icon, add, addText, ownerFilter: activeTab != null && tabs == null), 0, 0);
+		if (activeTab != null) root.Add(TabBar(activeTab, tabs ?? LedgerTabs), 0, 1);
 		else root.Add(new ContentView { HeightRequest = 16 }, 0, 1);
 		if (original != null)
 		{
@@ -214,10 +217,10 @@ public static class Desktop
 		return g;
 	}
 
-	private static View TabBar(string active)
+	private static View TabBar(string active, Tab[] tabs)
 	{
 		var row = new HorizontalStackLayout { Spacing = 2 };
-		foreach (var t in LedgerTabs)
+		foreach (var t in tabs)
 		{
 			var on = t.Key == active;
 			var fg = on ? Colors.White : SubText;

@@ -288,8 +288,78 @@ public class VmPage : ContentPage
 	protected override void OnAppearing() { base.OnAppearing(); AppState.Changed += OnChanged; _refresh?.Invoke(); }
 	protected override void OnDisappearing() { AppState.Changed -= OnChanged; base.OnDisappearing(); }
 	private void OnChanged() => _refresh?.Invoke();
+	/// <summary>탭 묶음 화면(TabHostPage)에 들어갔을 때 다시 그리기</summary>
+	public void Refresh() => _refresh?.Invoke();
 	public static Task Push(Page p) => HomeManager.Mobile.Services.Nav.Push(p);
 	public static Task Pop() => HomeManager.Mobile.Services.Nav.Pop();
+}
+
+/// <summary>
+/// 위쪽 탭 여러 개를 가진 화면 (예: 메모·쇼핑). 각 탭은 원래 화면(VmPage)을 그대로 쓰고 내용만 옮겨 담음.
+/// 탭을 처음 누를 때 만들고, 바꿔도 입력·스크롤 상태는 그대로
+/// </summary>
+public class TabHostPage : ContentPage
+{
+	private readonly (string Title, Func<Page> Make)[] _tabs;
+	private readonly VmPage?[] _pages;
+	private readonly View?[] _views;
+	private readonly ContentView _body = new();
+	private readonly Grid _bar = new() { ColumnSpacing = 8, Padding = new Thickness(12, 8, 12, 4) };
+	private readonly Action<int>? _onSelect;
+	private int _cur = -1;
+
+	public TabHostPage(string title, (string Title, Func<Page> Make)[] tabs, int start = 0, Action<int>? onSelect = null)
+	{
+		Title = title; _tabs = tabs; _onSelect = onSelect;
+		Shell.SetNavBarIsVisible(this, true);
+		_pages = new VmPage?[tabs.Length]; _views = new View?[tabs.Length];
+		Shell.SetTabBarIsVisible(this, false);
+		Desktop.Fit(this);
+		for (int i = 0; i < tabs.Length; i++) _bar.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+		var root = new Grid { RowDefinitions = { new(GridLength.Auto), new(GridLength.Star) } };
+		root.Add(_bar, 0, 0); root.Add(_body, 0, 1);
+		Content = root;
+		Select(start);
+	}
+
+	public void Select(int i)
+	{
+		if (i == _cur) return;
+		_cur = i;
+		if (_pages[i] == null)
+		{
+			var p = (VmPage)_tabs[i].Make();
+			_pages[i] = p; _views[i] = p.Content; p.Content = null;
+		}
+		_body.Content = _views[i];
+		_body.BindingContext = _pages[i]!.BindingContext;
+		_pages[i]!.Refresh();
+		DrawBar();
+		_onSelect?.Invoke(i);
+	}
+
+	private void DrawBar()
+	{
+		_bar.Children.Clear();
+		for (int i = 0; i < _tabs.Length; i++)
+		{
+			var on = i == _cur;
+			var k = i;
+			var b = new Button
+			{
+				Text = _tabs[i].Title, FontSize = 15, HeightRequest = 44, CornerRadius = 22, Padding = new Thickness(8, 0),
+				FontAttributes = on ? FontAttributes.Bold : FontAttributes.None,
+				BackgroundColor = on ? UI.Col("Brand") : Colors.White, TextColor = on ? Colors.White : UI.Col("Text"),
+				BorderColor = on ? UI.Col("Brand") : UI.Col("Line"), BorderWidth = 1,
+				Command = new Command(() => Select(k)),
+			};
+			_bar.Add(b, i, 0);
+		}
+	}
+
+	protected override void OnAppearing() { base.OnAppearing(); AppState.Changed += OnChanged; if (_cur >= 0) _pages[_cur]?.Refresh(); }
+	protected override void OnDisappearing() { AppState.Changed -= OnChanged; base.OnDisappearing(); }
+	private void OnChanged() { if (_cur >= 0) _pages[_cur]?.Refresh(); }
 }
 
 /// <summary>달력 칸: 항상 7열 × 6줄 (줄바꿈 계산 오차로 요일이 밀리지 않게)</summary>

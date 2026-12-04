@@ -179,9 +179,9 @@
                     <Button Tag="&#xE804;" Content="차계부" Command="{Binding NavigateCarCommand}" Style="{Binding CarNavStyle}"/>
 
                     <TextBlock Text="생활" Foreground="#6E7F99" FontSize="11" FontWeight="SemiBold" Margin="22,18,0,6"/>
-                    <Button Tag="&#xE70B;" Content="메모"        Command="{Binding NavigateMemoCommand}"     Style="{Binding MemoNavStyle}"/>
+                    <!-- 메모·쇼핑: 메뉴 하나, 안에서 탭 두 개 (폰·맥과 같음) -->
+                    <Button Tag="&#xE70B;" Content="메모·쇼핑"   Command="{Binding NavigateMemoShopCommand}" Style="{Binding MemoShopNavStyle}"/>
                     <Button Tag="&#xE736;" Content="일기"        Command="{Binding NavigateDiaryCommand}"    Style="{Binding DiaryNavStyle}"/>
-                    <Button Tag="&#xE7BF;" Content="쇼핑 리스트" Command="{Binding NavigateShoppingCommand}" Style="{Binding ShoppingNavStyle}"/>
                     <Button Tag="&#xE787;" Content="일정"        Command="{Binding NavigateScheduleCommand}" Style="{Binding ScheduleNavStyle}"/>
 
                     <!-- 결혼 준비 -->
@@ -211,7 +211,16 @@
 
         <!-- ══ 콘텐츠 ══ -->
         <Border Grid.Column="1" Padding="26,20,26,18">
-            <ContentControl Content="{Binding CurrentView}" Focusable="False"/>
+            <DockPanel>
+                <!-- 메모·쇼핑 탭 -->
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,14" Visibility="{Binding IsMemoShop, Converter={StaticResource BoolVis}}">
+                    <RadioButton Style="{StaticResource SegRadio}" GroupName="memoShop" Content="📝 메모"
+                                 IsChecked="{Binding MemoShopTab, Converter={StaticResource Eq}, ConverterParameter=Memo}"/>
+                    <RadioButton Style="{StaticResource SegRadio}" GroupName="memoShop" Content="🛒 쇼핑 리스트"
+                                 IsChecked="{Binding MemoShopTab, Converter={StaticResource Eq}, ConverterParameter=Shopping}"/>
+                </StackPanel>
+                <ContentControl Content="{Binding CurrentView}" Focusable="False"/>
+            </DockPanel>
         </Border>
     </Grid>
 

@@ -167,8 +167,9 @@ public partial class MoreVM : ObservableObject
 	public record Tile(string Icon, string Title, string Key, string Bg);
 	public List<Tile> LifeTiles { get; } = new()
 	{
-		new("📝", "메모", "memo", "#FFF8DB"), new("📔", "일기", "diary", "#FCE8EF"),
-		new("🛒", "쇼핑", "shopping", "#E3F6EC"), new("🗓", "일정", "schedule", "#E7EFFE"),
+		// 메모·쇼핑은 한 화면에 탭 두 개 (PC·맥과 같음)
+		new("📝", "메모·쇼핑", "memoshop", "#FFF8DB"), new("📔", "일기", "diary", "#FCE8EF"),
+		new("🗓", "일정", "schedule", "#E7EFFE"),
 	};
 	public List<Tile> MoneyTiles { get; } = new()
 	{
@@ -189,7 +190,7 @@ public partial class MoreVM : ObservableObject
 	[RelayCommand]
 	private Task Open(string key) => HomeManager.Mobile.Services.Nav.Push(key switch
 	{
-		"memo" => MemoListPage.Create(), "diary" => DiaryPageBuilder.Create(), "shopping" => ShoppingPage.Create(), "schedule" => SchedulePage.Create(),
+		"memoshop" => MemoShopPage.Create(), "memo" => MemoShopPage.Create(0), "shopping" => MemoShopPage.Create(1), "diary" => DiaryPageBuilder.Create(), "schedule" => SchedulePage.Create(),
 		"car" => CarPage.Create(), "stats" => StatsPage.Create(), "budget" => BudgetsPage.Create(),
 		"accounts" => AccountsPage.Create(), "changes" => ChangeLogPage.Create(), "cards" => CardsPage.Create(), "stocks" => StocksPage.Create(), "categories" => CategoriesPage.Create(),
 		_ when key.StartsWith("wedding:") => WeddingPage.Create(key[8..]),

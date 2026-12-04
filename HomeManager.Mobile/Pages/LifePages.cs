@@ -177,6 +177,15 @@ public static class MemoListPage
 	}
 }
 
+/// <summary>메모·쇼핑: 한 화면에 탭 두 개 (PC·맥과 같음). 마지막에 본 탭으로 열림</summary>
+public static class MemoShopPage
+{
+	private static int _last;
+	public static Page Create(int? tab = null) =>
+		new TabHostPage("메모·쇼핑", new (string, Func<Page>)[] { ("📝 메모", MemoListPage.Create), ("🛒 쇼핑 리스트", ShoppingPage.Create) },
+			tab ?? _last, i => _last = i);
+}
+
 public static class MemoEditPage
 {
 	public static Page Create(MemoListVM list, MemoItem? item)

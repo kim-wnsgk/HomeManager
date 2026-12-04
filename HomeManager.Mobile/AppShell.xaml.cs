@@ -41,9 +41,9 @@ public partial class AppShell : Shell
 			new Screen("stats", () => L(Pages.Desk.StatsDesk.Create(), "stats")),
 			new Screen("settings", () => L(Pages.Desk.SettingsDesk.Create(), "settings")),
 			new Screen("car", () => Frame(Pages.Desk.CarDesk.Create(), "차계부", Icons.Car, null, null)),
-			new Screen("memo", () => Frame(Pages.Desk.MemoDesk.Create(), "메모", Icons.Memo, null, null)),
+			new Screen("memo", () => Frame(Pages.Desk.MemoDesk.Create(), "메모·쇼핑", Icons.Memo, "memo", null, tabs: MemoShopTabs)),
 			new Screen("diary", () => Frame(Pages.Desk.DiaryDesk.Create(), "일기", Icons.Diary, null, null)),
-			new Screen("shopping", () => Frame(Pages.Desk.ShoppingDesk.Create(), "쇼핑 리스트", Icons.Cart, null, null)),
+			new Screen("shopping", () => Frame(Pages.Desk.ShoppingDesk.Create(), "메모·쇼핑", Icons.Cart, "shopping", null, tabs: MemoShopTabs)),
 			new Screen("schedule", () => Frame(Pages.Desk.ScheduleDesk.Create(), "일정", Icons.Calendar, null, null)),
 			new Screen("wedding", () => Frame(Pages.Desk.WeddingDesk.Create(HomeManager.Wedding.WeddingBooks.Wedding), "결혼가계부", Icons.Heart, null, null)),
 			new Screen("dowry", () => Frame(Pages.Desk.WeddingDesk.Create(HomeManager.Wedding.WeddingBooks.Dowry), "혼수준비부", Icons.Home, null, null)),
@@ -76,9 +76,9 @@ public partial class AppShell : Shell
 		menu.Add(Nav(new NavEntry("가계부", Icons.Wallet, "home", ledgerKeys)));
 		menu.Add(Nav(new NavEntry("차계부", Icons.Car, "car", new[] { "car" })));
 		menu.Add(SectionTitle("생활", 18));
-		menu.Add(Nav(new NavEntry("메모", Icons.Memo, "memo", new[] { "memo" })));
+		// 메모·쇼핑: 메뉴 하나 + 위쪽 탭 두 개 (PC·폰과 같음)
+		menu.Add(Nav(new NavEntry("메모·쇼핑", Icons.Memo, "memo", new[] { "memo", "shopping" })));
 		menu.Add(Nav(new NavEntry("일기", Icons.Diary, "diary", new[] { "diary" })));
-		menu.Add(Nav(new NavEntry("쇼핑 리스트", Icons.Cart, "shopping", new[] { "shopping" })));
 		menu.Add(Nav(new NavEntry("일정", Icons.Calendar, "schedule", new[] { "schedule" })));
 		// 결혼 준비 (PC 사이드바와 같은 구성)
 		menu.Add(SectionTitle("결혼 준비", 18));
