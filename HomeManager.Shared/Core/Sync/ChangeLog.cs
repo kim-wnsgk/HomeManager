@@ -68,7 +68,7 @@ namespace HomeManager.Core.Sync
                     var key = (FilePath, fi.LastWriteTimeUtc, fi.Length);
                     if (_cache != null && key == _cacheKey) return new List<ChangeRecord>(_cache);
                     _cache = (JsonSerializer.Deserialize<ChangeLogData>(File.ReadAllText(FilePath), Opts)?.Items ?? new())
-                        .Where(r => !IsAutoOnly(r)).ToList();   // 예전에 남은 주가 자동 갱신 기록은 안 보이게
+                        .Where(r => !IsNoise(r)).ToList();   // 예전에 남은 필요 없는 기록(주가 자동 갱신·일기·동기화 줄)은 안 보이게
                     _cacheKey = key;
                     return new List<ChangeRecord>(_cache);
                 }
@@ -149,6 +149,9 @@ namespace HomeManager.Core.Sync
         public static void RecordConflicts(string file, IEnumerable<JsonMerge.ConflictInfo> details)
         {
             var recs = new List<ChangeRecord>();
+            if (SkipFiles.Contains(file)) return;
+            // 자동 값(주가·시세 시각 등)끼리 부딪친 건 사람이 볼 필요 없음
+            details = details.Where(d => d.Revived || !Hidden.Contains(d.Path.Split('/').Last())).ToList();
             foreach (var g in details.GroupBy(d => (d.Item is { } o ? Key(o) : null) ?? d.Path))
             {
                 var first = g.First();
@@ -180,8 +183,8 @@ namespace HomeManager.Core.Sync
         }
 
         /// <summary>동기화 결과도 한 줄 남김 (받은/올린 변경 수)</summary>
-        public static void AddSync(string message) =>
-            Add(new[] { New("동기화", "동기화", message, "", "동기화") });
+        /// <remarks>동기화할 때마다 한 줄씩 쌓여서 정작 볼 기록을 가리므로 이제 남기지 않음 (동기화 결과는 알림·로그로 확인)</remarks>
+        public static void AddSync(string message) { }
 
         private static ChangeRecord New(string area, string action, string summary, string detail, string label) => new()
         {
@@ -199,6 +202,8 @@ namespace HomeManager.Core.Sync
             try
             {
                 if (beforeJson == afterJson) return;
+                // 일기는 쓰는 동안 자동 저장돼서 '수정'이 계속 쌓이고, 남이 볼 일도 아니라서 기록 안 함
+                if (SkipFiles.Contains(file)) return;
                 var before = Parse(beforeJson) as JsonObject;
                 var after = Parse(afterJson) as JsonObject;
                 if (after == null) return;
@@ -258,6 +263,7 @@ namespace HomeManager.Core.Sync
 
         private static string AreaOf(string file, string prop) => (file, prop) switch
         {
+            ("wedding.json", _) => "결혼 준비",
             (_, "Entries") => "내역",
             (_, "Accounts") => "계좌",
             (_, "Cards") => "카드",
@@ -311,17 +317,34 @@ namespace HomeManager.Core.Sync
             ["Memo"] = "메모", ["Name"] = "이름", ["Title"] = "제목", ["Content"] = "내용", ["Type"] = "구분", ["Installment"] = "할부",
             ["Kind"] = "종류", ["OpeningBalance"] = "기준 잔액", ["PaymentDay"] = "결제일", ["IsClosed"] = "해지", ["Done"] = "완료",
             ["Price"] = "가격", ["Quantity"] = "수량", ["Mood"] = "기분", ["Weather"] = "날씨", ["Author"] = "작성자",
+            ["LinkedAccountId"] = "연결 계좌", ["LinkedCardId"] = "연결 카드", ["Last4"] = "카드 끝 4자리", ["Bank"] = "은행",
+            ["Issuer"] = "카드사", ["Number"] = "계좌번호", ["Budget"] = "예산", ["Paid"] = "낸 돈", ["Status"] = "상태",
+            ["Vendor"] = "업체", ["Book"] = "장부",
         };
         // 화면엔 안 보이는 자동 값은 수정 내용에서 뺌
         private static readonly HashSet<string> Hidden = new() { "Id", "CreatedAt", "UpdatedAt", "ModifiedAt", "Modified", "Updated" };
         // 주식 시세를 받아올 때 프로그램이 저절로 바꾸는 값 (사람이 수정한 게 아님)
-        private static readonly string[] AutoFields = { "LastPrice", "ChangePct", "PriceTime", "MarketStatus" };
+        // + 화면에 안 보이는 계산 값(Display)·저장할 때 저절로 맞춰지는 값(CycleStartDay)
+        private static readonly string[] AutoFields = { "LastPrice", "ChangePct", "PriceTime", "MarketStatus", "Display", "CycleStartDay" };
         static ChangeLog() { foreach (var f in AutoFields) Hidden.Add(f); }
 
-        /// <summary>자동 값만 바뀐 '수정' 기록인지 (예전에 남은 "PriceTime" 같은 기록 걸러내기)</summary>
-        private static bool IsAutoOnly(ChangeRecord r) =>
-            r.Action == "수정" && r.Detail != "" &&
-            r.Detail.Split(" · ").All(p => AutoFields.Any(f => p == f || p.StartsWith(f + " ")));
+        /// <summary>기록하지 않는 파일 (일기)</summary>
+        private static readonly HashSet<string> SkipFiles = new() { "diary.json" };
+
+        /// <summary>
+        /// 볼 필요 없는 기록인지: 일기, 동기화 한 줄, 자동 값만 바뀐 '수정'·'충돌'
+        /// (예전에 남은 "PriceTime" 같은 기록도 걸러냄. 수정 내용에 섞인 자동 값 부분은 글에서 뺌)
+        /// </summary>
+        private static bool IsNoise(ChangeRecord r)
+        {
+            if (r.Area == "일기" || r.Action == "동기화") return true;
+            if (r.Action is not ("수정" or "충돌") || r.Detail == "") return false;
+            var parts = r.Detail.Split(" · ");
+            bool Auto(string p) => AutoFields.Any(f => p == f || p.StartsWith(f + " ") || p.StartsWith(f + ":"));
+            if (parts.All(Auto)) return true;
+            if (parts.Any(Auto)) r.Detail = string.Join(" · ", parts.Where(p => !Auto(p)));
+            return false;
+        }
 
         /// <summary>바뀐 칸: "금액 10,000 → 12,000 · 내용"</summary>
         private static string Diff(JsonObject a, JsonObject b)

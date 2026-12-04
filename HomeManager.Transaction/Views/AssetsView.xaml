@@ -49,6 +49,16 @@
                         </TextBlock>
                     </StackPanel>
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <!-- 통장 내역 (그동안 들어오고 나간 돈) -->
+                        <Button Content="내역" Cursor="Hand" Margin="10,0,0,0" Padding="7,2" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"
+                                Foreground="#0E7C66" ToolTip="이 통장에 그동안 들어오고 나간 내역"
+                                Command="{Binding DataContext.ShowAccountHistoryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border Background="#E7F6EF" CornerRadius="6" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
                         <!-- 계좌번호 복사 (맥·폰과 같음) -->
                         <Button Content="복사" Cursor="Hand" Margin="10,0,0,0" Padding="7,2" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"
                                 Foreground="{StaticResource PrimaryBrush}" ToolTip="계좌번호 복사"

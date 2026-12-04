@@ -66,6 +66,8 @@ namespace HomeManager.Transaction.ViewModels
         [RelayCommand] private void SetFilter(string? cat) => Filter = cat ?? All;
         [RelayCommand] private void AddAccount() => Dialogs.EditAccount(null, Root.DefaultOwner);
         [RelayCommand] private void EditAccount(AccountRow? r) { if (r != null) Dialogs.EditAccount(r.Account, r.Account.Owner); }
+        /// <summary>통장 내역 보기 (그동안 들어오고 나간 돈)</summary>
+        [RelayCommand] private void ShowAccountHistory(AccountRow? r) { if (r != null) Dialogs.ShowAccountStatement(r.Account); }
         [RelayCommand] private void AddCard() => Dialogs.EditCard(null, Root.DefaultOwner);
         [RelayCommand] private void EditCard(CardRow? r) { if (r != null) Dialogs.EditCard(r.Card, r.Card.Owner); }
         // 끌어서 순서 바꾸기 (계좌·대출·카드)

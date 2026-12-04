@@ -1,0 +1,138 @@
+namespace HomeManager.Wedding
+{
+    /// <summary>
+    /// 결혼 준비 장부 3개: 결혼가계부(예식 비용·축의금) / 혼수준비부(살 것) / 신행부(신혼여행 예약·준비).
+    /// 하나의 wedding.json에 모두 저장하고 동기화함 (PC·폰·맥 공통).
+    /// </summary>
+    public static class WeddingBooks
+    {
+        public const string Wedding   = "결혼";
+        public const string Dowry     = "혼수";
+        public const string Honeymoon = "신행";
+        public static readonly string[] List = { Wedding, Dowry, Honeymoon };
+
+        public const string FileName = "wedding.json";
+
+        public static string Title(string book) => book switch
+        {
+            Wedding => "결혼가계부", Dowry => "혼수준비부", Honeymoon => "신행부", _ => book,
+        };
+
+        public static string Help(string book) => book switch
+        {
+            Wedding   => "예식장·스드메·예물 등 결혼 비용과 축의금을 정리해요. 계약금·잔금을 나눠 적으면 남은 지불액이 보여요.",
+            Dowry     => "가전·가구 등 혼수로 살 것을 적고, 산 가격과 받은 날을 정리해요.",
+            Honeymoon => "항공·숙소·투어 예약과 여행 준비(여권·환전 등)를 정리해요.",
+            _ => "",
+        };
+
+        /// <summary>장부별 기본 분류</summary>
+        public static string[] Categories(string book) => book switch
+        {
+            Wedding   => new[] { "예식장", "스드메", "예물·예단", "한복·예복", "청첩장", "본식 스냅·영상", "사회·축가", "부케·답례품", "상견례·식사", "축의금", "부모님 지원", "기타" },
+            Dowry     => new[] { "가전", "가구", "침구", "주방", "욕실·생활", "인테리어", "기타" },
+            Honeymoon => new[] { "항공", "숙소", "투어·액티비티", "교통", "식비", "쇼핑·선물", "보험·환전", "준비물", "기타" },
+            _ => new[] { "기타" },
+        };
+
+        /// <summary>장부별 진행 상태 (앞 → 뒤로 진행)</summary>
+        public static string[] Statuses(string book) => book switch
+        {
+            Wedding   => new[] { "알아보는 중", "계약함", "완료" },
+            Dowry     => new[] { "살 것", "주문함", "받음" },
+            Honeymoon => new[] { "할 일", "예약함", "완료" },
+            _ => new[] { "할 일", "완료" },
+        };
+
+        public static string FirstStatus(string book) => Statuses(book)[0];
+        public static string DoneStatus(string book) => Statuses(book)[^1];
+
+        /// <summary>돈을 받은 쪽 (결혼가계부의 축의금·부모님 지원)</summary>
+        public const string Income  = "수입";
+        public const string Expense = "지출";
+        public static bool IsIncomeCategory(string cat) => cat is "축의금" or "부모님 지원";
+
+        /// <summary>누가 냈는지</summary>
+        public static readonly string[] Payers = { "남편", "아내", "공동", "양가", "신랑측", "신부측" };
+    }
+
+    public class WeddingData
+    {
+        public List<WeddingItem> Items { get; set; } = new();
+        /// <summary>장부별 전체 예산 (키: 결혼/혼수/신행)</summary>
+        public Dictionary<string, decimal> Budgets { get; set; } = new();
+        public DateTime? WeddingDate { get; set; }
+        public string    HoneymoonPlace { get; set; } = "";
+        public DateTime? HoneymoonStart { get; set; }
+        public DateTime? HoneymoonEnd   { get; set; }
+    }
+
+    public class WeddingItem
+    {
+        public string    Id       { get; set; } = Guid.NewGuid().ToString("N");
+        public string    Book     { get; set; } = WeddingBooks.Wedding;
+        public string    Kind     { get; set; } = WeddingBooks.Expense;   // 지출 / 수입(축의금 등)
+        public string    Category { get; set; } = "기타";
+        public string    Name     { get; set; } = "";
+        public string    Vendor   { get; set; } = "";     // 업체·판매처·항공사 등
+        public decimal   Budget   { get; set; }           // 예산 (계획)
+        public decimal   Price    { get; set; }           // 실제 금액 (계약·구매 가격)
+        public decimal   Paid     { get; set; }           // 지금까지 낸 돈 (계약금 등)
+        public string    PaidBy   { get; set; } = "공동";
+        public string    Status   { get; set; } = "";
+        public DateTime? Date     { get; set; }           // 예약일·결제 예정일·받는 날
+        public string    Memo     { get; set; } = "";
+        public DateTime  CreatedAt { get; set; } = DateTime.Now;
+
+        /// <summary>계산에 쓸 금액: 실제 금액이 있으면 그것, 없으면 예산</summary>
+        public decimal Amount => Price > 0 ? Price : Budget;
+        public bool IsIncome => Kind == WeddingBooks.Income;
+        /// <summary>아직 낼 돈 (지출만)</summary>
+        public decimal Remaining => IsIncome ? 0 : Math.Max(0, Amount - Paid);
+    }
+
+    /// <summary>장부 하나의 합계</summary>
+    public record WeddingTotals(decimal BookBudget, decimal PlannedSum, decimal Expected, decimal Paid, decimal Remaining, decimal Income,
+                                int Count, int Done)
+    {
+        /// <summary>전체 예산 대비 남은 돈 (예산을 정했을 때만 의미 있음)</summary>
+        public decimal BudgetLeft => BookBudget - Expected;
+        public double Progress => Count == 0 ? 0 : (double)Done / Count;
+    }
+
+    public static class WeddingLogic
+    {
+        public static WeddingTotals Totals(WeddingData d, string book)
+        {
+            var items = d.Items.Where(i => i.Book == book).ToList();
+            var exp = items.Where(i => !i.IsIncome).ToList();
+            var done = WeddingBooks.DoneStatus(book);
+            return new WeddingTotals(
+                d.Budgets.TryGetValue(book, out var b) ? b : 0,
+                exp.Sum(i => i.Budget), exp.Sum(i => i.Amount), exp.Sum(i => i.Paid), exp.Sum(i => i.Remaining),
+                items.Where(i => i.IsIncome).Sum(i => i.Amount),
+                items.Count, items.Count(i => i.Status == done));
+        }
+
+        /// <summary>저장 전 정리: 빈 상태·분류 채우기, 수입 분류면 수입으로</summary>
+        public static void FixUp(WeddingItem i)
+        {
+            if (!WeddingBooks.List.Contains(i.Book)) i.Book = WeddingBooks.Wedding;
+            if (string.IsNullOrWhiteSpace(i.Category)) i.Category = "기타";
+            if (string.IsNullOrWhiteSpace(i.Status) || !WeddingBooks.Statuses(i.Book).Contains(i.Status)) i.Status = WeddingBooks.FirstStatus(i.Book);
+            i.Kind = i.Book == WeddingBooks.Wedding && WeddingBooks.IsIncomeCategory(i.Category) ? WeddingBooks.Income : WeddingBooks.Expense;
+            if (i.Budget < 0) i.Budget = 0;
+            if (i.Price < 0) i.Price = 0;
+            if (i.Paid < 0) i.Paid = 0;
+            i.Name = i.Name.Trim(); i.Vendor = i.Vendor.Trim();
+        }
+
+        /// <summary>D-day 글자 ("D-30", "D-day", "D+3")</summary>
+        public static string DDay(DateTime? date, DateTime? today = null)
+        {
+            if (date is not { } d) return "";
+            var n = (d.Date - (today ?? DateTime.Today)).Days;
+            return n == 0 ? "D-day" : n > 0 ? $"D-{n}" : $"D+{-n}";
+        }
+    }
+}

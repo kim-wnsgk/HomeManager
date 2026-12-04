@@ -42,6 +42,13 @@ namespace HomeManager.Shell.ViewModels
         public Style ScheduleNavStyle    => NavStyle("Schedule");
         public Style AppSettingsNavStyle => NavStyle("AppSettings");
         public Style ChangeLogNavStyle   => NavStyle("ChangeLog");
+        public Style WeddingNavStyle     => NavStyle("Wedding:결혼");
+        public Style DowryNavStyle       => NavStyle("Wedding:혼수");
+        public Style HoneymoonNavStyle   => NavStyle("Wedding:신행");
+
+        // ── 결혼 준비 (결혼가계부·혼수준비부·신행부) ──
+        private readonly Dictionary<string, WeddingViewModel> _wedding = new();
+        [RelayCommand] private void NavigateWedding(string book) => Navigate("Wedding:" + book, AppState.Idle);
 
         // ── 변경 기록 ──
         private ChangeLogViewModel? _changeLog;
@@ -189,6 +196,7 @@ namespace HomeManager.Shell.ViewModels
                 "Shopping"    => Shown(_shopping ??= new ShoppingViewModel(Logger)),
                 "Schedule"    => Shown(_schedule ??= new ScheduleViewModel(Logger)),
                 "ChangeLog"   => ShowChangeLog(),
+                _ when menu.StartsWith("Wedding:") => Shown(_wedding.TryGetValue(menu[8..], out var w) ? w : _wedding[menu[8..]] = new WeddingViewModel(menu[8..])),
                 _             => CurrentView
             };
 
@@ -197,6 +205,8 @@ namespace HomeManager.Shell.ViewModels
             OnPropertyChanged(nameof(CarNavStyle));
             StatusText = menu switch { "Car" => "차계부", "Transaction" => "가계부", "AppSettings" => "설정", "ChangeLog" => "변경 기록", _ => StatusText };
             OnPropertyChanged(nameof(ChangeLogNavStyle));
+            OnPropertyChanged(nameof(WeddingNavStyle)); OnPropertyChanged(nameof(DowryNavStyle)); OnPropertyChanged(nameof(HoneymoonNavStyle));
+            if (menu.StartsWith("Wedding:")) StatusText = HomeManager.Wedding.WeddingBooks.Title(menu[8..]);
             OnPropertyChanged(nameof(MemoNavStyle));
             OnPropertyChanged(nameof(DiaryNavStyle));
             OnPropertyChanged(nameof(ShoppingNavStyle));

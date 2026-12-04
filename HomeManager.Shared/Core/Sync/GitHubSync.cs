@@ -82,7 +82,7 @@ namespace HomeManager.Core.Sync
     public static class GitHubSync
     {
         /// <summary>동기화하는 파일 (모두 같은 저장 폴더)</summary>
-        public static readonly string[] Files = { "ledger.json", "memos.json", "diary.json", "shopping.json", "schedule.json", ChangeLog.FileName };
+        public static readonly string[] Files = { "ledger.json", "memos.json", "diary.json", "shopping.json", "schedule.json", "wedding.json", ChangeLog.FileName };
         /// <summary>동기화 기록에 남는 기기 이름 (폰 앱은 "폰 (모델명)"으로 바꿈)</summary>
         public static string DeviceName { get; set; } = Environment.MachineName;
 

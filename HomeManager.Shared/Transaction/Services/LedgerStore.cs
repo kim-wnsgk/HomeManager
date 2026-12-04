@@ -634,6 +634,47 @@ namespace HomeManager.Transaction.Services
             return bal;
         }
 
+        /// <summary>
+        /// 통장 거래내역: 기준일부터 이 계좌에 들어오고 나간 내역을 날짜순으로, 그 뒤 잔액과 함께 (AccountBalance와 같은 규칙).
+        /// PC 자산 › 통장 내역, 폰·맥 계좌 내역 화면이 같이 씀
+        /// </summary>
+        public List<AccountLine> AccountStatement(AccountInfo a)
+        {
+            var lines = new List<AccountLine>();
+            decimal bal = a.OpeningBalance;
+            foreach (var e in Data.Entries.Where(e => e.Date.Date >= a.OpeningDate.Date).OrderBy(e => e.Date).ThenBy(e => e.CreatedAt))
+            {
+                decimal d = 0;
+                switch (e.Type)
+                {
+                    case EntryTypes.Income when e.AccountId == a.Id: d = e.Amount; break;
+                    case EntryTypes.Expense when EffectiveAccountId(e) == a.Id: d = -e.Amount; break;
+                    case EntryTypes.CardPayment when e.AccountId == a.Id: d = -e.Amount; break;
+                    case EntryTypes.Transfer:
+                        if (e.AccountId == a.Id) d -= e.Amount;
+                        if (e.ToAccountId == a.Id) d += e.Amount;
+                        break;
+                }
+                if (d == 0 && !(e.Type == EntryTypes.Transfer && (e.AccountId == a.Id || e.ToAccountId == a.Id))) continue;
+                bal += d;
+                lines.Add(new AccountLine(e, d, bal, AccountLineText(e, a)));
+            }
+            return lines;
+        }
+
+        /// <summary>통장 내역 한 줄 설명: "점심 (식비)" / "→ 신한 적금 이체" / "현대카드 M 대금"</summary>
+        private string AccountLineText(LedgerEntry e, AccountInfo a)
+        {
+            var desc = string.IsNullOrWhiteSpace(e.Description) ? e.Category : e.Description;
+            return e.Type switch
+            {
+                EntryTypes.Transfer => e.AccountId == a.Id ? $"이체 → {AccountName(e.ToAccountId)}" + (desc != "" ? $" · {desc}" : "")
+                                                           : $"이체 ← {AccountName(e.AccountId)}" + (desc != "" ? $" · {desc}" : ""),
+                EntryTypes.CardPayment => $"{CardName(e.ToCardId)} 카드대금" + (desc != "" && desc != e.Category ? $" · {desc}" : ""),
+                _ => desc + (e.Category != "" && desc != e.Category ? $" ({e.Category})" : "") + (e.CardId != "" && e.Type == EntryTypes.Expense ? $" · {CardName(e.CardId)}" : ""),
+            };
+        }
+
         /// <summary>예상 이자 (단리, 세전/세후 15.4%)</summary>
         public (decimal beforeTax, decimal afterTax) ExpectedInterest(AccountInfo a)
         {
@@ -859,6 +900,9 @@ namespace HomeManager.Transaction.Services
         public IEnumerable<LedgerEntry> Query(DateTime from, DateTime to, string owner) =>
             Data.Entries.Where(e => e.Date.Date >= from.Date && e.Date.Date <= to.Date && OwnerMatch(e.Owner, owner));
     }
+
+    /// <summary>통장 내역 한 줄: 내역, 이 통장 기준 들어온(+)/나간(-) 금액, 그 뒤 잔액, 설명</summary>
+    public record AccountLine(LedgerEntry Entry, decimal Delta, decimal Balance, string Text);
 
     public class UpcomingItem
     {

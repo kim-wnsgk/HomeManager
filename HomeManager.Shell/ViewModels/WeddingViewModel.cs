@@ -1,0 +1,300 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using HomeManager.Core.Helpers;
+using HomeManager.Core.Services;
+using HomeManager.Wedding;
+using System.Globalization;
+
+namespace HomeManager.Shell.ViewModels
+{
+    /// <summary>목록 한 줄</summary>
+    public class WeddingRow
+    {
+        public WeddingRow(WeddingItem i) => Item = i;
+        public WeddingItem Item { get; }
+        public string Category => Item.Category;
+        public string Name => Item.Name;
+        public string Vendor => Item.Vendor;
+        public bool HasVendor => Item.Vendor != "";
+        public string Memo => Item.Memo;
+        public bool HasMemo => Item.Memo != "";
+        public string Status => Item.Status;
+        public bool IsDone => Item.Status == WeddingBooks.DoneStatus(Item.Book);
+        public bool IsIncome => Item.IsIncome;
+        public string PaidBy => Item.PaidBy;
+        public DateTime? Date => Item.Date;
+        public string DateText => Item.Date is { } d ? $"{d:yyyy.MM.dd (ddd)}" : "";
+        public string DDay => Item.Date is { } && !IsDone ? WeddingLogic.DDay(Item.Date) : "";
+        public decimal Budget => Item.Budget;
+        public decimal Amount => Item.Amount;
+        public string BudgetText => Item.Budget > 0 ? $"{Item.Budget:N0}" : "";
+        public string BudgetLine => Item.Budget > 0 ? $"예산 {Item.Budget:N0}" : "";
+        public string PriceText => Item.Price > 0 ? $"{Item.Price:N0}" : "";
+        public string PaidText => IsIncome ? "" : Item.Paid > 0 ? $"{Item.Paid:N0}" : "";
+        public string RemainText => !IsIncome && Item.Remaining > 0 ? $"· 남은 {Item.Remaining:N0}" : "";
+        /// <summary>예산보다 비싸게 샀으면 빨간 표시</summary>
+        public bool OverBudget => !IsIncome && Item.Budget > 0 && Item.Price > Item.Budget;
+        /// <summary>상태 색: 처음 회색 · 중간 파랑 · 완료 초록</summary>
+        public string StatusColor
+        {
+            get
+            {
+                var s = WeddingBooks.Statuses(Item.Book);
+                return Item.Status == s[^1] ? "#2E9E6A" : Item.Status == s[0] ? "#8A93A0" : "#3B6FE0";
+            }
+        }
+    }
+
+    public class WeddingGroup
+    {
+        public string Category { get; init; } = "";
+        public List<WeddingRow> Rows { get; init; } = new();
+        public string SumText { get; init; } = "";
+    }
+
+    /// <summary>
+    /// 결혼가계부 / 혼수준비부 / 신행부 화면 하나 (book으로 구분). 데이터는 wedding.json 하나를 셋이 같이 씀.
+    /// 맥 Pages/Desk/WeddingDesk.cs, 폰 Pages/WeddingPage.cs와 같은 기능
+    /// </summary>
+    public partial class WeddingViewModel : ModuleViewModelBase
+    {
+        private static LifeStore<WeddingData>? _sharedStore;
+        private static LifeStore<WeddingData> Store => _sharedStore ??= new(WeddingBooks.FileName);
+        private WeddingData Data => Store.Data;
+
+        public string Book { get; }
+        public string Title => WeddingBooks.Title(Book);
+        public string Help => WeddingBooks.Help(Book);
+        public string[] CategoryList => WeddingBooks.Categories(Book);
+        public string[] StatusList => WeddingBooks.Statuses(Book);
+        public string[] PayerList => WeddingBooks.Payers;
+        public bool IsWedding => Book == WeddingBooks.Wedding;
+        public bool IsHoneymoon => Book == WeddingBooks.Honeymoon;
+        public string PriceLabel => Book switch { WeddingBooks.Dowry => "산 가격", WeddingBooks.Honeymoon => "결제 금액", _ => "계약 금액" };
+        public string DateLabel => Book switch { WeddingBooks.Dowry => "받는 날", WeddingBooks.Honeymoon => "날짜", _ => "날짜 (예약·잔금일)" };
+
+        // ── 목록·필터 ──
+        [ObservableProperty] private List<WeddingGroup> _groups = new();
+        [ObservableProperty] private List<string> _filterCategories = new();
+        [ObservableProperty] private string _categoryFilter = "전체";
+        [ObservableProperty] private string _statusFilter = "전체";
+        [ObservableProperty] private string _search = "";
+        public List<string> StatusFilters => new[] { "전체" }.Concat(StatusList).ToList();
+        partial void OnCategoryFilterChanged(string value) { if (value != null) Refresh(); }
+        partial void OnStatusFilterChanged(string value) { if (value != null) Refresh(); }
+        partial void OnSearchChanged(string value) => Refresh();
+        public bool IsEmpty => Groups.Count == 0;
+
+        // ── 합계 ──
+        [ObservableProperty] private string _budgetText = "";      // 전체 예산 입력칸
+        [ObservableProperty] private string _expectedText = "";
+        [ObservableProperty] private string _paidText = "";
+        [ObservableProperty] private string _remainText = "";
+        [ObservableProperty] private string _budgetLeftText = "";
+        [ObservableProperty] private bool _overBudget;
+        [ObservableProperty] private string _incomeText = "";
+        [ObservableProperty] private string _progressText = "";
+        [ObservableProperty] private double _progress;
+        [ObservableProperty] private string _ddayText = "";
+        [ObservableProperty] private DateTime? _mainDate;            // 결혼식 날 / 신행 출발일
+        [ObservableProperty] private DateTime? _endDate;             // 신행 돌아오는 날
+        [ObservableProperty] private string _place = "";             // 신행 장소
+
+        // ── 편집 칸 ──
+        [ObservableProperty] private WeddingItem? _editing;
+        [ObservableProperty] private string _eCategory = "";
+        [ObservableProperty] private string _eName = "";
+        [ObservableProperty] private string _eVendor = "";
+        [ObservableProperty] private string _eBudget = "";
+        [ObservableProperty] private string _ePrice = "";
+        [ObservableProperty] private string _ePaid = "";
+        [ObservableProperty] private string _ePaidBy = "공동";
+        [ObservableProperty] private string _eStatus = "";
+        [ObservableProperty] private DateTime? _eDate;
+        [ObservableProperty] private string _eMemo = "";
+        [ObservableProperty] private string _error = "";
+        public bool IsEditing => Editing != null;
+        public string EditorTitle => IsEditing ? "항목 수정" : "새 항목";
+        public string SaveText => IsEditing ? "수정 저장" : "추가";
+        public bool EIsIncome => IsWedding && WeddingBooks.IsIncomeCategory(ECategory);
+        partial void OnEditingChanged(WeddingItem? value) { OnPropertyChanged(nameof(IsEditing)); OnPropertyChanged(nameof(EditorTitle)); OnPropertyChanged(nameof(SaveText)); }
+        partial void OnECategoryChanged(string value) => OnPropertyChanged(nameof(EIsIncome));
+
+        private bool _loading;
+
+        public WeddingViewModel(string book)
+        {
+            Book = book;
+            NewItem();
+            Refresh();
+        }
+
+        protected override bool ReloadIfChanged() => Store.ReloadIfChanged();
+
+        public override void Refresh()
+        {
+            _loading = true;
+            var all = Data.Items.Where(i => i.Book == Book).ToList();
+            FilterCategories = new[] { "전체" }.Concat(CategoryList.Where(c => all.Any(i => i.Category == c)))
+                .Concat(all.Select(i => i.Category).Where(c => !CategoryList.Contains(c)).Distinct()).ToList();
+            if (!FilterCategories.Contains(CategoryFilter)) CategoryFilter = "전체";
+
+            var s = Search?.Trim() ?? "";
+            var shown = all.Where(i => CategoryFilter == "전체" || i.Category == CategoryFilter)
+                .Where(i => StatusFilter == "전체" || i.Status == StatusFilter)
+                .Where(i => s == "" || $"{i.Name} {i.Vendor} {i.Memo} {i.Category}".Contains(s, StringComparison.OrdinalIgnoreCase));
+            int Ord(string c) { var k = Array.IndexOf(CategoryList, c); return k < 0 ? 999 : k; }
+            Groups = shown.GroupBy(i => i.Category).OrderBy(g => Ord(g.Key)).ThenBy(g => g.Key)
+                .Select(g => new WeddingGroup
+                {
+                    Category = g.Key,
+                    Rows = g.OrderBy(i => i.Date ?? DateTime.MaxValue).ThenBy(i => i.CreatedAt).Select(i => new WeddingRow(i)).ToList(),
+                    SumText = g.All(i => i.IsIncome) ? $"+{g.Sum(i => i.Amount):N0}원" : $"{g.Where(i => !i.IsIncome).Sum(i => i.Amount):N0}원",
+                }).ToList();
+            OnPropertyChanged(nameof(IsEmpty));
+
+            var t = WeddingLogic.Totals(Data, Book);
+            BudgetText = t.BookBudget > 0 ? $"{t.BookBudget:N0}" : "";
+            ExpectedText = $"{t.Expected:N0}원";
+            PaidText = $"{t.Paid:N0}원";
+            RemainText = $"{t.Remaining:N0}원";
+            OverBudget = t.BookBudget > 0 && t.BudgetLeft < 0;
+            BudgetLeftText = t.BookBudget <= 0 ? "전체 예산을 적으면 남은 예산이 보여요"
+                : t.BudgetLeft >= 0 ? $"예산에서 {t.BudgetLeft:N0}원 남음" : $"예산보다 {-t.BudgetLeft:N0}원 초과";
+            IncomeText = $"{t.Income:N0}원";
+            Progress = t.Progress;
+            ProgressText = t.Count == 0 ? "아직 항목이 없어요" : $"{WeddingBooks.DoneStatus(Book)} {t.Done} / {t.Count}개";
+
+            MainDate = IsHoneymoon ? Data.HoneymoonStart : Data.WeddingDate;
+            EndDate = Data.HoneymoonEnd;
+            Place = Data.HoneymoonPlace;
+            DdayText = MainDate is { } md ? $"{(IsHoneymoon ? "출발" : "결혼식")} {WeddingLogic.DDay(md)}" : "";
+            _loading = false;
+        }
+
+        // ── 날짜·예산 저장 ──
+        partial void OnMainDateChanged(DateTime? value)
+        {
+            if (_loading) return;
+            if (IsHoneymoon) Data.HoneymoonStart = value; else Data.WeddingDate = value;
+            SaveWithUndo(IsHoneymoon ? "신행 출발일" : "결혼식 날짜");
+        }
+        partial void OnEndDateChanged(DateTime? value)
+        {
+            if (_loading || !IsHoneymoon) return;
+            Data.HoneymoonEnd = value; SaveWithUndo("신행 돌아오는 날");
+        }
+
+        [RelayCommand]
+        private void SavePlace()
+        {
+            if (Data.HoneymoonPlace == (Place ?? "").Trim()) return;
+            Data.HoneymoonPlace = (Place ?? "").Trim(); SaveWithUndo("신행 장소");
+        }
+
+        [RelayCommand]
+        private void SaveBudget()
+        {
+            var v = MoneyOf(BudgetText);
+            var cur = Data.Budgets.TryGetValue(Book, out var b) ? b : 0;
+            if (v == cur) { Refresh(); return; }
+            if (v > 0) Data.Budgets[Book] = v; else Data.Budgets.Remove(Book);
+            SaveWithUndo($"{Title} 예산");
+        }
+
+        // ── 편집 ──
+        [RelayCommand]
+        private void NewItem()
+        {
+            Editing = null; Error = "";
+            ECategory = CategoryFilter != "전체" ? CategoryFilter : CategoryList[0];
+            EName = ""; EVendor = ""; EBudget = ""; EPrice = ""; EPaid = ""; EPaidBy = "공동";
+            EStatus = WeddingBooks.FirstStatus(Book); EDate = null; EMemo = "";
+        }
+
+        [RelayCommand]
+        private void Edit(WeddingRow? row)
+        {
+            if (row == null) return;
+            var i = row.Item;
+            Editing = i; Error = "";
+            ECategory = i.Category; EName = i.Name; EVendor = i.Vendor;
+            EBudget = i.Budget > 0 ? $"{i.Budget:N0}" : ""; EPrice = i.Price > 0 ? $"{i.Price:N0}" : ""; EPaid = i.Paid > 0 ? $"{i.Paid:N0}" : "";
+            EPaidBy = i.PaidBy; EStatus = i.Status; EDate = i.Date; EMemo = i.Memo;
+        }
+
+        [RelayCommand]
+        private void SaveItem()
+        {
+            if (string.IsNullOrWhiteSpace(EName)) { Error = "이름을 적어 주세요 (예: " + Example + ")"; return; }
+            decimal? budget = MoneyOrNull(EBudget), price = MoneyOrNull(EPrice), paid = MoneyOrNull(EPaid);
+            if (budget == null || price == null || paid == null) { Error = "금액은 숫자로 적어 주세요 (예: 1500000, 150만)"; return; }
+            var isNew = Editing == null;
+            var snapshot = Snapshot();
+            var i = Editing ?? new WeddingItem { Book = Book };
+            i.Category = string.IsNullOrWhiteSpace(ECategory) ? "기타" : ECategory.Trim();
+            i.Name = EName; i.Vendor = EVendor ?? ""; i.Budget = budget.Value; i.Price = price.Value; i.Paid = paid.Value;
+            i.PaidBy = EPaidBy ?? "공동"; i.Status = EStatus ?? ""; i.Date = EDate; i.Memo = (EMemo ?? "").Trim();
+            WeddingLogic.FixUp(i);
+            if (isNew) Data.Items.Add(i);
+            Store.Save($"{Title} {(isNew ? "추가" : "수정")}: {i.Name}");
+            ShowToast(isNew ? $"✔ '{i.Name}' 추가했어요" : $"✔ '{i.Name}' 수정했어요", () => Restore(snapshot));
+            NewItem();
+            Refresh();
+        }
+
+        [RelayCommand]
+        private void DeleteItem()
+        {
+            if (Editing is not { } i) return;
+            var snapshot = Snapshot();
+            Data.Items.Remove(i);
+            Store.Save($"{Title} 삭제: {i.Name}");
+            ShowToast($"'{i.Name}' 삭제했어요", () => Restore(snapshot));
+            NewItem(); Refresh();
+        }
+
+        /// <summary>상태 버튼: 다음 단계로 (마지막이면 처음으로)</summary>
+        [RelayCommand]
+        private void NextStatus(WeddingRow? row)
+        {
+            if (row == null) return;
+            var s = WeddingBooks.Statuses(Book);
+            var k = Array.IndexOf(s, row.Item.Status);
+            var snapshot = Snapshot();
+            row.Item.Status = s[(k + 1) % s.Length];
+            // 완료로 바꾸면 낸 돈을 금액만큼 채움 (아직 안 적었을 때)
+            if (row.Item.Status == s[^1] && !row.Item.IsIncome && row.Item.Paid == 0 && row.Item.Price > 0) row.Item.Paid = row.Item.Price;
+            Store.Save($"{Title} 상태: {row.Item.Name} → {row.Item.Status}");
+            ShowToast($"'{row.Item.Name}' → {row.Item.Status}", () => Restore(snapshot));
+            Refresh();
+        }
+
+        [RelayCommand] private void ClearFilters() { CategoryFilter = "전체"; StatusFilter = "전체"; Search = ""; }
+
+        private string Example => Book switch { WeddingBooks.Dowry => "냉장고", WeddingBooks.Honeymoon => "왕복 항공권", _ => "예식장 계약" };
+
+        // ── 저장·되돌리기 ──
+        private string Snapshot() => System.Text.Json.JsonSerializer.Serialize(Data);
+        private void Restore(string json)
+        {
+            if (System.Text.Json.JsonSerializer.Deserialize<WeddingData>(json) is not { } d) return;
+            ObjectSync.CopyInto(Data, d);
+            Store.Save($"{Title} 되돌리기");
+            NewItem(); Refresh();
+        }
+        private void SaveWithUndo(string label)
+        {
+            Store.Save(label);
+            Refresh();
+        }
+
+        private static decimal MoneyOf(string? s) => MoneyOrNull(s) ?? 0;
+        /// <summary>빈칸 = 0, 숫자 아니면 null. "150만", "1,500,000" 가능</summary>
+        private static decimal? MoneyOrNull(string? s)
+        {
+            if (string.IsNullOrWhiteSpace(s)) return 0;
+            return HomeManager.Transaction.Services.MoneyText.Parse(s) is { } v ? v : null;
+        }
+    }
+}

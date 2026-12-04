@@ -46,6 +46,14 @@ namespace HomeManager.Transaction.Views
             vm.Detach();
         }
 
+        /// <summary>통장 내역 (그동안 들어오고 나간 돈 + 잔액)</summary>
+        public static void ShowAccountStatement(AccountInfo a)
+        {
+            var vm = new AccountStatementViewModel(a);
+            Show(vm, new AccountStatementView(), 860);
+            vm.Detach();
+        }
+
         private static bool Show(EditorBase vm, FrameworkElement view, double width)
         {
             view.DataContext = vm;
