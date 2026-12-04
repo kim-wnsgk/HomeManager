@@ -32,7 +32,7 @@ public partial class HistoryPage : ContentPage
 			};
 		}
 	}
-	protected override void OnAppearing() { base.OnAppearing(); AppState.Changed += OnChanged; _vm.RefreshAll(); }
+	protected override void OnAppearing() { base.OnAppearing(); AppState.Changed += OnChanged; _vm.ApplyPending(); _vm.RefreshAll(); }
 	protected override void OnDisappearing() { AppState.Changed -= OnChanged; base.OnDisappearing(); }
 	private void OnChanged() => _vm.RefreshAll();
 }

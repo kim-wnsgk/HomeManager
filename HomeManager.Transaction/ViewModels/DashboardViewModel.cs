@@ -19,6 +19,7 @@ namespace HomeManager.Transaction.ViewModels
         [ObservableProperty] private decimal _assetsOnly;
         [ObservableProperty] private decimal _debt;
         [ObservableProperty] private string _paceText = "";
+        [ObservableProperty] private string _changeText = "";
         [ObservableProperty] private string _savingRateText = "";
         [ObservableProperty] private string _assetSubText = "";
         [ObservableProperty] private decimal _cardThisMonth;
@@ -41,6 +42,15 @@ namespace HomeManager.Transaction.ViewModels
         [RelayCommand] private void ThisMonth() => Month = new(DateTime.Today.Year, DateTime.Today.Month, 1);
         [RelayCommand] private void Edit(EntryRow? row) { if (row != null) Dialogs.EditEntry(row.Entry, null, row.Owner); }
         [RelayCommand] private void GoTab(string tab) => Root.Tab = tab;
+        /// <summary>분류 막대를 누르면 이 달·그 분류 지출만 내역 탭에서 (폰·맥과 같음)</summary>
+        [RelayCommand] private void DrillCategory(BarItem? bar)
+        {
+            if (bar == null) return;
+            var h = Root.History;
+            h.ShowMonth(Month);
+            h.TypeFilter = EntryTypes.Expense; h.CategoryFilter = bar.Label;
+            Root.Tab = "History";
+        }
         [RelayCommand] private void Record(UpcomingItem? u) => Root.RecordUpcoming(u);
         [RelayCommand] private void Skip(UpcomingItem? u) => Root.SkipUpcoming(u);
         [RelayCommand] private void OpenUpcoming(UpcomingItem? u) => Root.OpenUpcoming(u);
@@ -53,15 +63,9 @@ namespace HomeManager.Transaction.ViewModels
             Expense = entries.Where(e => e.Type == EntryTypes.Expense).Sum(e => e.Amount);
             Net     = Income - Expense;
             SavingRateText = Income > 0 ? $"저축률 {Net / Income:P0}" : "";
-            // 이번 달 지출 속도: 오늘까지 쓴 돈 ÷ 지난 날수 × 이 달 날수
-            var daysIn = DateTime.DaysInMonth(Month.Year, Month.Month);
-            if (IsThisMonth && DateTime.Today.Day < daysIn && Expense > 0)
-            {
-                var spentSoFar = entries.Where(e => e.Type == EntryTypes.Expense && e.Date.Date <= DateTime.Today).Sum(e => e.Amount);
-                var perDay = spentSoFar / DateTime.Today.Day;
-                PaceText = $"하루 평균 {perDay:N0}원 · 이대로면 월말 약 {Math.Round(perDay * daysIn / 1000m) * 1000m:N0}원";
-            }
-            else PaceText = Expense > 0 ? $"하루 평균 {Expense / daysIn:N0}원" : "";
+            // 이번 달 지출 속도·가장 많이 늘어난 분류 (폰·맥과 같은 MonthInsights)
+            PaceText = MonthInsights.Pace(Store, Month, Owner);
+            ChangeText = MonthInsights.TopCategoryChange(Store, Month, Owner);
 
             // 지난달 같은 기간 비교
             var today = DateTime.Today;

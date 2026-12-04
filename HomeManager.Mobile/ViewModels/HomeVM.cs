@@ -91,6 +91,11 @@ public partial class HomeVM : PageVM
 	[ObservableProperty] private List<UpItem> _upcoming = new();
 	[ObservableProperty] private List<EntryItem> _recent = new();
 	[ObservableProperty] private string _syncText = "";
+	[ObservableProperty] private string _paceText = "";
+	[ObservableProperty] private string _savingRateText = "";
+	[ObservableProperty] private string _changeText = "";
+	public bool HasPace => PaceText != "";
+	public bool HasChange => ChangeText != "";
 
 	public string MonthLabel => Month.ToString("yyyy년 M월");
 	public bool IsThisMonth => Month.Year == DateTime.Today.Year && Month.Month == DateTime.Today.Month;
@@ -111,6 +116,9 @@ public partial class HomeVM : PageVM
 	[RelayCommand] private void Skip(UpItem? u) { if (u != null) UpcomingActions.Skip(u.U); }
 	[RelayCommand] private Task AllUpcoming() => HomeManager.Mobile.Services.Nav.Push(new UpcomingPage());
 	[RelayCommand] private Task Sync() => AppState.SyncAsync(quiet: false);
+	/// <summary>분류 막대를 누르면 그 달·그 분류 지출만 내역 탭에서 (PC 통계와 같음)</summary>
+	[RelayCommand] private Task DrillCategory(Bar? b) => b == null ? Task.CompletedTask : HistoryVM.OpenFiltered(Month, b.Name);
+	[RelayCommand] private Task AllHistory() => HistoryVM.OpenFiltered(Month, "");
 	[ObservableProperty] private bool _isSyncing;
 	/// <summary>화면을 아래로 당기면 동기화</summary>
 	[RelayCommand]
@@ -128,6 +136,10 @@ public partial class HomeVM : PageVM
 		Expense = entries.Where(e => e.Type == EntryTypes.Expense).Sum(e => e.Amount);
 		Net = Income - Expense;
 		OnPropertyChanged(nameof(NetText)); OnPropertyChanged(nameof(NetColor));
+		SavingRateText = Income > 0 ? $"저축률 {Net / Income:P0}" : "";
+		PaceText = MonthInsights.Pace(Store, Month, Owner);
+		ChangeText = MonthInsights.TopCategoryChange(Store, Month, Owner);
+		OnPropertyChanged(nameof(HasPace)); OnPropertyChanged(nameof(HasChange));
 
 		// 지난달 같은 기간 비교 (PC와 같은 계산)
 		var today = DateTime.Today;
@@ -142,7 +154,7 @@ public partial class HomeVM : PageVM
 
 		Budgets = Data.Budgets
 			.Where(b => b.Amount > 0 && (Owner == Owners.All || b.Owner == Owner))
-			.Select(b => new BudgetLine(b, Store.Query(from, to, b.Owner)
+			.Select(b => new BudgetLine(b, Month, Store.Query(from, to, b.Owner)
 				.Where(e => e.Type == EntryTypes.Expense && (b.Category == "전체" || e.Category == b.Category)).Sum(e => e.Amount)))
 			.OrderBy(b => b.B.Category == "전체" ? 0 : 1).ThenByDescending(b => b.Ratio).ToList();
 		OnPropertyChanged(nameof(HasBudgets));
@@ -176,7 +188,10 @@ public class BudgetLine
 {
 	public BudgetItem B { get; }
 	public decimal Spent { get; }
-	public BudgetLine(BudgetItem b, decimal spent) { B = b; Spent = spent; }
+	public DateTime Month { get; }
+	public BudgetLine(BudgetItem b, DateTime month, decimal spent) { B = b; Month = month; Spent = spent; }
+	public string DailyText => MonthInsights.DailyAllowance(Month, B.Amount, Spent);
+	public bool HasDaily => DailyText != "";
 	public string Label => (B.Owner == Owners.All ? "" : $"[{B.Owner}] ") + (B.Category == "전체" ? "월 전체 예산" : B.Category);
 	public double Ratio => B.Amount == 0 ? 0 : (double)(Spent / B.Amount);
 	public double Progress => Math.Min(1, Ratio);

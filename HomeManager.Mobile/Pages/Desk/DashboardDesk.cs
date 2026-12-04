@@ -36,7 +36,7 @@ public static class DashboardDesk
 		public DateTime Month;
 		public bool IsThisMonth;
 		public decimal Income, Expense, Net, TotalAssets, AssetsOnly, Debt, CardThisMonth, CheckThisMonth, CardPaidThisMonth, FixedRemaining;
-		public string CompareText = "", PaceText = "", SavingRateText = "", AssetSubText = "";
+		public string CompareText = "", PaceText = "", ChangeText = "", SavingRateText = "", AssetSubText = "";
 		public List<(string Label, string Pct, string Text, string RemainText, double Ratio, Color Color)> Budgets = new();
 		public List<DeskBar> CategoryBars = new(), MethodBars = new(), AssetBars = new();
 		public List<UpcomingItem> Upcoming = new();
@@ -57,13 +57,9 @@ public static class DashboardDesk
 		d.SavingRateText = d.Income > 0 ? $"저축률 {d.Net / d.Income:P0}" : "";
 
 		var daysIn = DateTime.DaysInMonth(month.Year, month.Month);
-		if (d.IsThisMonth && DateTime.Today.Day < daysIn && d.Expense > 0)
-		{
-			var spentSoFar = entries.Where(e => e.Type == EntryTypes.Expense && e.Date.Date <= DateTime.Today).Sum(e => e.Amount);
-			var perDay = spentSoFar / DateTime.Today.Day;
-			d.PaceText = $"하루 평균 {perDay:N0}원 · 이대로면 월말 약 {Math.Round(perDay * daysIn / 1000m) * 1000m:N0}원";
-		}
-		else d.PaceText = d.Expense > 0 ? $"하루 평균 {d.Expense / daysIn:N0}원" : "";
+		// 지출 속도·가장 많이 늘어난 분류 (PC·폰과 같은 MonthInsights)
+		d.PaceText = MonthInsights.Pace(store, month, owner);
+		d.ChangeText = MonthInsights.TopCategoryChange(store, month, owner);
 
 		// 지난달 같은 기간 비교
 		var today = DateTime.Today;
@@ -156,6 +152,7 @@ public static class DashboardDesk
 			P.Sub($"신용 {d.CardThisMonth:N0} · 체크 {d.CheckThisMonth:N0}", top: 4),
 			P.Sub($"카드대금 납부 {d.CardPaidThisMonth:N0}원 (지출 미포함)", 11, top: 2));
 		if (d.PaceText != "") t2s.Add(P.Sub(d.PaceText, 11, Color.FromArgb("#C27C00"), top: 2));
+		if (d.ChangeText != "") t2s.Add(P.Sub(d.ChangeText, 11, top: 2));
 		var t2 = DK.Card(t2s);
 		var t3s = DK.Stack(0, P.TileHead(P.Icons.Calc, "#EEF2FD", DK.Primary, "수입 - 지출"), P.TileValue(DK.Won(d.Net)));
 		if (d.SavingRateText != "") t3s.Add(P.Sub(d.SavingRateText, 12, DK.Income, bold: true, top: 4));
@@ -189,9 +186,9 @@ public static class DashboardDesk
 			var bar = DK.Bar(b.Ratio, b.Color); bar.Margin = new Thickness(0, 5, 0, 2);
 			budget.Add(new VerticalStackLayout { Margin = new Thickness(0, 4, 0, 8), Children = { head, bar, P.Sub(b.Text, 11) } });
 		}
-		var cat = DK.Stack(0, P.CardHead("어디에 많이 썼나 (분류)"));
+		var cat = DK.Stack(0, P.CardHead("어디에 많이 썼나 (분류 · 누르면 내역)"));
 		if (d.CategoryBars.Count == 0) cat.Add(P.Empty("아직 지출 내역이 없어요."));
-		cat.Add(P.Bars(d.CategoryBars));
+		cat.Add(P.Bars(d.CategoryBars, b => _ = HomeManager.Mobile.Services.Nav.Push(StatsDesk.DrillPage(b.Label, d.Month, d.Month.AddMonths(1).AddDays(-1)))));
 		var method = DK.Stack(0, P.CardHead("무엇으로 결제했나"));
 		if (d.MethodBars.Count == 0) method.Add(P.Empty("-"));
 		method.Add(P.Bars(d.MethodBars));

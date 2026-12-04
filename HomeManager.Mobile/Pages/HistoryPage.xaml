@@ -31,6 +31,9 @@
             <Border BackgroundColor="White" StrokeShape="RoundRectangle 12" Stroke="{StaticResource Line}" Padding="10,0">
                 <Entry Placeholder="검색 (내용, 분류, 카드, 금액…) — 전체 기간" Text="{Binding Search}" FontSize="14" ClearButtonVisibility="WhileEditing" />
             </Border>
+            <!-- 분류 필터 ('한눈에'에서 분류를 눌러 들어온 경우) -->
+            <Button Text="{Binding CategoryFilterText}" IsVisible="{Binding HasCategoryFilter}" Command="{Binding ClearCategoryCommand}"
+                    Style="{StaticResource Small}" BackgroundColor="#1F2A44" TextColor="White" HorizontalOptions="Start" Margin="0,6,0,0" />
             <!-- 합계 + 선택 모드 (체크해서 여러 개 지우기) -->
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6" Margin="4,6,0,0">
                 <Label Text="{Binding Summary}" Style="{StaticResource SubText}" VerticalOptions="Center" />

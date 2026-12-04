@@ -29,6 +29,7 @@
                         </TextBlock>
                         <TextBlock Style="{StaticResource SubText}" FontSize="11" Margin="0,2,0,0" Text="{Binding CardPaidThisMonth, StringFormat=카드대금 납부 {0:N0}원 (지출 미포함)}"/>
                         <TextBlock Style="{StaticResource SubText}" FontSize="11" Margin="0,2,0,0" Text="{Binding PaceText}" Foreground="#C27C00" Visibility="{Binding PaceText, Converter={StaticResource Vis}}"/>
+                        <TextBlock Style="{StaticResource SubText}" FontSize="11" Margin="0,2,0,0" Text="{Binding ChangeText}" TextWrapping="Wrap" Visibility="{Binding ChangeText, Converter={StaticResource Vis}}"/>
                     </StackPanel>
                 </Border>
                 <Border Style="{StaticResource Card}" Margin="6">
@@ -90,10 +91,19 @@
 
                     <Border Style="{StaticResource Card}" Margin="0,0,0,16">
                         <StackPanel>
-                            <TextBlock Text="어디에 많이 썼나 (분류)" Style="{StaticResource CardTitle}"/>
+                            <TextBlock Text="어디에 많이 썼나 (분류 · 누르면 내역)" Style="{StaticResource CardTitle}"/>
                             <TextBlock Style="{StaticResource EmptyText}" Text="아직 지출 내역이 없어요."
                                        Visibility="{Binding CategoryBars, Converter={StaticResource Vis}, ConverterParameter=!}"/>
-                            <ItemsControl ItemsSource="{Binding CategoryBars}" ItemTemplate="{StaticResource BarRowTemplate}"/>
+                            <ItemsControl ItemsSource="{Binding CategoryBars}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Style="{StaticResource RowButton}" Padding="0"
+                                                Command="{Binding DataContext.DrillCategoryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
+                                            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource BarRowTemplate}"/>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                         </StackPanel>
                     </Border>
 

@@ -25,6 +25,30 @@ public partial class HistoryVM : PageVM
 	partial void OnMonthChanged(DateTime value) { OnPropertyChanged(nameof(MonthLabel)); Refresh(); }
 	partial void OnSearchChanged(string value) => Refresh();
 	partial void OnTypeFilterChanged(string value) => Refresh();
+
+	// ── 분류 필터: '한눈에'에서 분류 막대를 누르면 그 달·그 분류 지출만 ──
+	[ObservableProperty] private string _categoryFilter = "";
+	public bool HasCategoryFilter => CategoryFilter != "";
+	public string CategoryFilterText => $"분류: {CategoryFilter}  ✕";
+	partial void OnCategoryFilterChanged(string value) { OnPropertyChanged(nameof(HasCategoryFilter)); OnPropertyChanged(nameof(CategoryFilterText)); Refresh(); }
+	[RelayCommand] private void ClearCategory() => CategoryFilter = "";
+	private static (DateTime Month, string Category)? _pending;
+	/// <summary>내역 탭을 이 달(·분류)로 열기. 탭이 보일 때 적용</summary>
+	public static Task OpenFiltered(DateTime month, string category)
+	{
+		_pending = (month, category);
+		return Shell.Current.GoToAsync("//history");
+	}
+	/// <summary>보일 때 호출: 다른 화면에서 맡긴 필터 적용</summary>
+	public void ApplyPending()
+	{
+		if (_pending is not { } p) return;
+		_pending = null;
+		Search = "";
+		Month = new DateTime(p.Month.Year, p.Month.Month, 1);
+		TypeFilter = p.Category == "" ? "전체" : EntryTypes.Expense;
+		CategoryFilter = p.Category;
+	}
 	[RelayCommand] private void PrevMonth() => Month = Month.AddMonths(-1);
 	[RelayCommand] private void NextMonth() => Month = Month.AddMonths(1);
 	[RelayCommand] private void SetType(string t) => TypeFilter = t;
@@ -92,6 +116,7 @@ public partial class HistoryVM : PageVM
 		var (from, to) = q == "" ? (Month, Month.AddMonths(1).AddDays(-1)) : (new DateTime(2000, 1, 1), new DateTime(2100, 1, 1));
 		var list = Store.Query(from, to, Owner)
 			.Where(e => TypeFilter == "전체" || e.Type == TypeFilter)
+			.Where(e => CategoryFilter == "" || e.Category == CategoryFilter)
 			.Where(e => q == "" || e.Description.Contains(q, StringComparison.OrdinalIgnoreCase) || e.Category.Contains(q) || e.Memo.Contains(q, StringComparison.OrdinalIgnoreCase)
 						|| Store.EntryMethodLabel(e).Contains(q, StringComparison.OrdinalIgnoreCase) || e.Amount.ToString().Contains(q.Replace(",", "")))
 			.ToList();

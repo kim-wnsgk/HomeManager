@@ -270,7 +270,7 @@ public static class StatsDesk
 	}
 
 	// ── 분류 누르면: 그 기간·분류의 지출 내역 (PC는 내역 탭으로 필터해서 이동) ──
-	private static Page DrillPage(string category, DateTime from, DateTime to)
+	internal static Page DrillPage(string category, DateTime from, DateTime to)
 	{
 		var scroll = new ScrollView();
 		DK.DPage? page = null;

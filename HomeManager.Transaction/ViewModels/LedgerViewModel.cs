@@ -454,6 +454,8 @@ namespace HomeManager.Transaction.ViewModels
         [RelayCommand] private void NextMonth() { Period = Periods.Monthly; Month = Month.AddMonths(1); }
         [RelayCommand] private void ThisMonth() { Period = Periods.Monthly; Month = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1); }
 
+        /// <summary>이 달(월 단위)로 맞춤</summary>
+        public void ShowMonth(DateTime m) { Month = new DateTime(m.Year, m.Month, 1); Period = Periods.Monthly; SetRange(Month, Month.AddMonths(1).AddDays(-1)); }
         public void CopyPeriodFrom(PeriodPageBase other)
         {
             if (other.IsMonthMode) { Month = other.Month; Period = Periods.Monthly; SetRange(Month, Month.AddMonths(1).AddDays(-1)); }
