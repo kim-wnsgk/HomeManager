@@ -4,6 +4,16 @@ PC와 맥의 Claude Code가 서로 남기는 기록입니다. **새 기록은 �
 
 ---
 
+## 2026-12-04 · PC · 폰 업데이트를 확인 창 없이 (자기 자신 설치)
+- 폰(`Services/MobileUpdater.cs`, 새 `Platforms/Android/AndroidSelfInstaller.cs`): 설치 화면을 여는 대신 안드로이드 설치 세션(PackageInstaller)으로 직접 설치, 안드로이드 12+는 `USER_ACTION_NOT_REQUIRED` → 확인 창 없이 업데이트 후 앱이 닫힘(다시 열면 새 버전)
+  - 'HomeManager 앱 설치 허용'이 꺼져 있으면 안내 후 그 설정 화면을 엶(처음 한 번). 세션 방식이 실패하면 예전처럼 설치 화면
+  - 확인이 필요하다고 하면(`PendingUserAction`) `InstallResultReceiver`가 확인 창을 띄움. 매니페스트에 `UPDATE_PACKAGES_WITHOUT_USER_ACTION`
+- 맥 업데이트 코드는 그대로 (`#if MACCATALYST` 부분 안 건드림)
+- 확인: 안드로이드 빌드 오류 0. 에뮬레이터(안드로이드 15)에 정식 서명 1.0.1을 깔고 → [설치] → 허용 안내·설정 화면 → 허용 후 [설치] → 확인 창 없이 Release 1.0.28로 바뀜(installer = HomeManager)
+- 주의: 실제 폰은 이 코드가 든 버전을 설치할 때까지는 예전 방식이라 한 번 더 확인 창이 뜸. 삼성 '자동 차단기'가 켜져 있으면 막힘(폰 설정에서 꺼야 함)
+- 주의: PC 에뮬레이터(hm_test)의 앱이 이제 정식 서명 1.0.28 → 디버그 빌드를 깔기 전에 `adb uninstall com.kimwnsgk.homemanager`
+- 맥에 부탁: 없음 (맥 빌드에서 `MobileUpdater.cs` 컴파일만 한 번 확인해 주면 좋음)
+
 ## 2026-12-04 · PC · 메모·쇼핑을 메뉴 하나 + 탭 두 개로 (PC·폰·맥)
 - 데이터(memos.json, shopping.json)와 각 화면은 그대로, 들어가는 곳만 하나로 합침
 - PC: 왼쪽 메뉴 "메모·쇼핑" 하나, 화면 위 탭(메모 / 쇼핑 리스트), 마지막에 본 탭으로 열림 (`ShellViewModel.MemoShopTab`, `MainWindow` 콘텐츠 위 탭)

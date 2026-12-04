@@ -94,17 +94,47 @@ public static class MobileUpdater
 		catch (Exception ex) { AppLog.Warn($"맥 업데이트 실패: {ex.Message}"); Toast.Show($"업데이트 실패: {ex.Message}"); return false; }
 	}
 #else
-	/// <summary>폰: 받아서 설치 화면 열기</summary>
+	/// <summary>
+	/// 폰: 받아서 앱이 직접 설치 (안드로이드 설치 세션).
+	/// 안드로이드 12 이상 + 'HomeManager의 앱 설치 허용'을 한 번 켜 두면, 자기 자신 업데이트는 확인 창 없이 설치됨.
+	/// 허용이 꺼져 있으면 그 설정 화면으로 안내. 세션 방식이 안 되면 예전처럼 설치 화면을 엶.
+	/// </summary>
 	public static async Task<bool> InstallAsync(Info info)
 	{
+		string? path = null;
 		try
 		{
-			var path = Path.Combine(FileSystem.CacheDirectory, $"HomeManager-{info.VersionText}.apk");
+			path = Path.Combine(FileSystem.CacheDirectory, $"HomeManager-{info.VersionText}.apk");
+			Toast.Show("새 버전 받는 중...");
 			await DownloadAsync(info, path);
-			AppLog.Info($"폰 업데이트 {info.VersionText} 설치 화면 열기");
-			return await Launcher.Default.OpenAsync(new OpenFileRequest("HomeManager 업데이트", new ReadOnlyFile(path, "application/vnd.android.package-archive")));
+#if ANDROID
+			if (!await AndroidSelfInstaller.EnsurePermissionAsync()) return false;
+			AppLog.Info($"폰 업데이트 {info.VersionText} 설치 시작 (설치 세션)");
+			Toast.Show("설치 중이에요. 끝나면 앱이 닫히니 다시 열어 주세요");
+			await AndroidSelfInstaller.InstallAsync(path);
+			return true;
+#else
+			return await OpenInstallScreenAsync(info, path);
+#endif
 		}
-		catch (Exception ex) { AppLog.Warn($"폰 업데이트 실패: {ex.Message}"); Toast.Show($"업데이트 실패: {ex.Message}"); return false; }
+		catch (Exception ex)
+		{
+			AppLog.Warn($"폰 업데이트(설치 세션) 실패: {ex.Message}");
+			if (path != null && File.Exists(path))
+			{
+				try { return await OpenInstallScreenAsync(info, path); }
+				catch (Exception ex2) { AppLog.Warn($"폰 업데이트 실패: {ex2.Message}"); }
+			}
+			Toast.Show($"업데이트 실패: {ex.Message}");
+			return false;
+		}
+	}
+
+	/// <summary>예전 방식: 안드로이드 설치 화면 열기 (매번 확인 필요)</summary>
+	private static Task<bool> OpenInstallScreenAsync(Info info, string path)
+	{
+		AppLog.Info($"폰 업데이트 {info.VersionText} 설치 화면 열기");
+		return Launcher.Default.OpenAsync(new OpenFileRequest("HomeManager 업데이트", new ReadOnlyFile(path, "application/vnd.android.package-archive")));
 	}
 #endif
 
