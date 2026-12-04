@@ -20,6 +20,21 @@
             </UniformGrid>
         </Border>
 
+        <!-- 자주 쓰는 내역 (새로 쓸 때만): 누르면 한 번에 채움 -->
+        <StackPanel Visibility="{Binding HasQuickPicks, Converter={StaticResource BoolVis}}">
+            <TextBlock Text="자주 쓰는 내역 (누르면 채워져요)" Style="{StaticResource FieldLabel}"/>
+            <ItemsControl ItemsSource="{Binding QuickPicks}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Button Style="{StaticResource SmallButton}" Content="{Binding Label}" Margin="0,0,4,4" Background="#FFF7E6" BorderBrush="#F5D58A"
+                                ToolTip="{Binding Category}"
+                                Command="{Binding DataContext.ApplyQuickCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+
         <!-- 금액 -->
         <TextBlock Text="금액" Style="{StaticResource FieldLabel}"/>
         <TextBox x:Name="AmountBox" Style="{StaticResource InputBox}" FontSize="20" FontWeight="SemiBold" MinHeight="44"

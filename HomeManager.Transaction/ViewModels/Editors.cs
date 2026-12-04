@@ -76,7 +76,11 @@ namespace HomeManager.Transaction.ViewModels
         public bool ShowPayNow => ShowCard && Method == PayMethods.Credit;
         [ObservableProperty] private string _memo = "";
 
-        public List<string> Categories => EntryWriter.CategoriesFor(Data, Type);
+        // 분류는 최근 많이 쓴 순서 (폰·맥과 같음)
+        public List<string> Categories => EntryWriter.CategoriesByUse(Data, Type);
+        // 자주 쓰는 내역 (새로 쓸 때만): 누르면 내용·분류·금액·결제수단을 한 번에 채움
+        public List<EntryWriter.QuickPick> QuickPicks => IsEdit ? new() : EntryWriter.QuickPicks(Data, Type, Owner, 8);
+        public bool HasQuickPicks => QuickPicks.Count > 0;
         public List<Option> Cards => Data.Cards
             .Where(c => !c.IsClosed && c.Kind == Method)
             .OrderByDescending(c => c.Owner == Owner).ThenBy(c => c.Owner)
@@ -218,8 +222,23 @@ namespace HomeManager.Transaction.ViewModels
             foreach (var p in new[] { nameof(Categories), nameof(Cards), nameof(Accounts), nameof(IsExpense), nameof(IsIncome),
                                       nameof(IsTransfer), nameof(IsCardPayment), nameof(ShowCard), nameof(ShowAccount), nameof(ShowInstallment), nameof(ShowPayNow),
                                       nameof(ShowDescription), nameof(AccountLabel), nameof(AmountPreview), nameof(MethodHint), nameof(BillHint), nameof(BillEntries), nameof(BillEntriesSummary), nameof(ShowBillEntriesList),
-                                      nameof(NoCards), nameof(NoCreditCards), nameof(RecentDescriptions), nameof(AllCreditCards) })
+                                      nameof(NoCards), nameof(NoCreditCards), nameof(RecentDescriptions), nameof(AllCreditCards),
+                                      nameof(QuickPicks), nameof(HasQuickPicks) })
                 OnPropertyChanged(p);
+        }
+
+        [RelayCommand] private void ApplyQuick(EntryWriter.QuickPick? q)
+        {
+            if (q == null) return;
+            Description = q.Description;   // 예전 내역으로 분류·결제수단이 먼저 맞춰지고
+            Category = q.Category; AmountText = q.Amount.ToString("N0");
+            if (IsExpense && !string.IsNullOrEmpty(q.Method))
+            {
+                Method = q.Method;
+                if (Cards.Any(c => c.Id == q.CardId)) CardId = q.CardId;
+            }
+            if (!string.IsNullOrEmpty(q.AccountId)) AccountId = q.AccountId;
+            if (IsTransfer && !string.IsNullOrEmpty(q.ToAccountId)) ToAccountId = q.ToAccountId;
         }
 
         partial void OnTypeChanged(string value)
@@ -278,6 +297,7 @@ namespace HomeManager.Transaction.ViewModels
         {
             if (!Apply()) return;
             AmountText = ""; Description = ""; Memo = ""; Installment = 0; Error = "";
+            OnPropertyChanged(nameof(QuickPicks)); OnPropertyChanged(nameof(HasQuickPicks));
             Error = "✔ 저장했어요. 계속 입력하세요. (잘못 넣었으면 '되돌리기')";
         }
         [RelayCommand] private void Delete()

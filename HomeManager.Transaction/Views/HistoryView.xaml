@@ -25,8 +25,8 @@
                         <ComboBox ItemsSource="{Binding CardList}" ItemTemplate="{StaticResource OptionTemplate}" SelectedValuePath="Id" SelectedValue="{Binding CardFilter}" Width="150"/>
                     </StackPanel>
                     <StackPanel Margin="0,0,12,6">
-                        <TextBlock Text="검색 (내용·메모·금액)" Style="{StaticResource FieldLabel}" Margin="0,0,0,3"/>
-                        <TextBox Style="{StaticResource InputBox}" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=250}" Width="150" Height="32" Padding="8,0"/>
+                        <TextBlock Text="검색 (내용·메모·금액) · Ctrl+F" Style="{StaticResource FieldLabel}" Margin="0,0,0,3"/>
+                        <TextBox x:Name="SearchBox" Style="{StaticResource InputBox}" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=250}" Width="150" Height="32" Padding="8,0"/>
                     </StackPanel>
                     <Button Style="{StaticResource LinkButton}" Content="필터 초기화" Command="{Binding ClearFiltersCommand}" VerticalAlignment="Bottom" Margin="0,0,0,12"/>
                 </WrapPanel>

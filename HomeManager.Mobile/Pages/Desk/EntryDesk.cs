@@ -30,6 +30,8 @@ internal class EntryDeskPage : ContentPage
 	private readonly Action<string> _refreshMethod;
 	private readonly Picker _category;
 	private readonly FlexLayout _hints = new() { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap, Margin = new Thickness(0, 6, 0, 0) };
+	private readonly FlexLayout _quickPicks = new() { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap };
+	private readonly VerticalStackLayout _quickBox = new();
 	private readonly Label _billToggleText = DK.T("", 12.5, true, Purple);
 	private readonly Label _billArrow = DK.T("▾", 11, false, Purple);
 	private readonly VerticalStackLayout _billList = new();
@@ -40,6 +42,7 @@ internal class EntryDeskPage : ContentPage
 	public EntryDeskPage(EntryEditorVM vm)
 	{
 		_vm = vm;
+		vm.ShowAllCategories = true;   // 맥은 분류를 드롭다운으로 고르니 전부 (많이 쓴 순)
 		BindingContext = vm;
 		Title = vm.Title;
 		BackgroundColor = Color.FromArgb("#66000000");   // 투명이면 맥에서도 뒤 화면 위에 겹쳐 뜸
@@ -59,6 +62,11 @@ internal class EntryDeskPage : ContentPage
 			BackgroundColor = Color.FromArgb("#EEF1F6"), StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = 12 },
 			Padding = 4, Content = _typeBox,
 		});
+
+		// ── 자주 쓰는 내역 (새로 쓸 때만, 누르면 한 번에 채움) ──
+		_quickBox.Add(DK.FieldLabel("자주 쓰는 내역 (누르면 채워져요)"));
+		_quickBox.Add(_quickPicks);
+		body.Add(_quickBox);
 
 		// ── 금액 ──
 		body.Add(DK.FieldLabel("금액"));
@@ -232,7 +240,7 @@ internal class EntryDeskPage : ContentPage
 		Content = new Grid { Children = { dialog } };
 
 		// ── VM 바뀜 → 그리기 ──
-		RefreshType(); RefreshOwner(); RefreshCategory(); RefreshHints(); RefreshBill();
+		RefreshType(); RefreshOwner(); RefreshCategory(); RefreshHints(); RefreshBill(); RefreshQuick();
 		vm.PropertyChanged += OnVm;
 		_vmHandlers = name =>
 		{
@@ -243,6 +251,7 @@ internal class EntryDeskPage : ContentPage
 				case nameof(EntryEditorVM.MethodChips): _refreshMethod(vm.Method); break;
 				case nameof(EntryEditorVM.CategoryChips): RefreshCategory(); break;
 				case nameof(EntryEditorVM.DescriptionHints): RefreshHints(); break;
+				case nameof(EntryEditorVM.QuickChips): RefreshQuick(); break;
 				case nameof(EntryEditorVM.BillHint): billHintVis(); break;
 				case nameof(EntryEditorVM.BillEntries): RefreshBill(); break;
 				case nameof(EntryEditorVM.MethodHint): hintVis(); break;
@@ -311,6 +320,19 @@ internal class EntryDeskPage : ContentPage
 		if (_category.ItemsSource is not List<string> old || !old.SequenceEqual(list)) _category.ItemsSource = list;
 		_category.SelectedItem = _vm.Category;
 		_syncingCategory = false;
+	}
+
+	/// <summary>자주 쓰는 내역 버튼 (PC·폰과 같음)</summary>
+	private void RefreshQuick()
+	{
+		_quickPicks.Children.Clear();
+		foreach (var q in _vm.QuickChips)
+		{
+			var b = Small(q.Text, () => _vm.ApplyQuickCommand.Execute(q.Value));
+			b.Margin = new Thickness(0, 0, 4, 4);
+			_quickPicks.Children.Add(b);
+		}
+		_quickBox.IsVisible = _vm.HasQuick;
 	}
 
 	/// <summary>PC의 "최근 내용" 콤보 대신: 비슷한 예전 내용 작은 버튼</summary>

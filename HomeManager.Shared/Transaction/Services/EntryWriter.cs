@@ -54,6 +54,38 @@ namespace HomeManager.Transaction.Services
             _ => d.ExpenseCategories
         };
 
+        /// <summary>자주 쓰는 내역 한 개 (누르면 입력 칸을 채움)</summary>
+        public record QuickPick(string Description, string Category, decimal Amount, string Method, string CardId, string AccountId, string ToAccountId, int Count)
+        {
+            public string Label => $"{Description} {Amount:N0}";
+        }
+
+        /// <summary>최근 120일 동안 2번 이상 같은 내용·분류·금액으로 쓴 내역 (많이 쓴 순, 같으면 최근 순)</summary>
+        public static List<QuickPick> QuickPicks(LedgerData d, string type, string owner, int max = 8)
+        {
+            if (type == EntryTypes.CardPayment) return new();
+            var since = DateTime.Today.AddDays(-120);
+            return d.Entries
+                .Where(e => e.Type == type && e.Date >= since && e.Amount > 0 && !string.IsNullOrWhiteSpace(e.Description)
+                            && (string.IsNullOrEmpty(owner) || e.Owner == owner))
+                .GroupBy(e => (D: e.Description.Trim(), e.Category, e.Amount))
+                .Where(g => g.Count() >= 2)
+                .OrderByDescending(g => g.Count()).ThenByDescending(g => g.Max(e => e.Date))
+                .Take(max)
+                .Select(g => { var l = g.OrderByDescending(e => e.Date).First(); return new QuickPick(g.Key.D, g.Key.Category, g.Key.Amount, l.Method, l.CardId, l.AccountId, l.ToAccountId, g.Count()); })
+                .ToList();
+        }
+
+        /// <summary>분류 목록을 최근 90일 많이 쓴 순서로 (안 쓴 분류는 원래 순서대로 뒤에)</summary>
+        public static List<string> CategoriesByUse(LedgerData d, string type)
+        {
+            var all = CategoriesFor(d, type);
+            var since = DateTime.Today.AddDays(-90);
+            var counts = d.Entries.Where(e => e.Type == type && e.Date >= since && !string.IsNullOrEmpty(e.Category))
+                .GroupBy(e => e.Category).ToDictionary(g => g.Key, g => g.Count());
+            return all.Select((c, i) => (c, i)).OrderByDescending(x => counts.GetValueOrDefault(x.c)).ThenBy(x => x.i).Select(x => x.c).ToList();
+        }
+
         /// <summary>카드대금 날짜에 가장 가까운 결제일의 청구서</summary>
         public static LedgerStore.CardBill? BillNear(LedgerStore store, string cardId, DateTime date)
         {

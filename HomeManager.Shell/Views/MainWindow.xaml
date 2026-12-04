@@ -21,6 +21,9 @@
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource BgBrush}">
 
+    <Window.InputBindings>
+        <KeyBinding Key="F5" Command="{Binding SyncCommand}"/>
+    </Window.InputBindings>
     <Window.Resources>
         <DataTemplate DataType="{x:Type tv:LedgerViewModel}">
             <tviews:LedgerView/>
@@ -128,7 +131,7 @@
                             </StackPanel>
                         </Button>
                         <!-- 동기화 버튼 -->
-                        <Button Command="{Binding SyncCommand}" Cursor="Hand" ToolTip="GitHub 비공개 저장소로 두 PC 데이터 합치기" Margin="0,0,0,10">
+                        <Button Command="{Binding SyncCommand}" Cursor="Hand" ToolTip="GitHub 비공개 저장소로 두 PC 데이터 합치기 (F5)" Margin="0,0,0,10">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
                                     <Border x:Name="bd" Background="#26FFFFFF" CornerRadius="10" Padding="12,9">

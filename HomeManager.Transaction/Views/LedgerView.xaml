@@ -67,14 +67,14 @@
         <Border DockPanel.Dock="Top" Background="White" CornerRadius="12" Padding="5" Margin="0,8,0,16" BorderBrush="#EBEEF3" BorderThickness="1"
                 Visibility="{Binding HideTabs, Converter={StaticResource Vis}, ConverterParameter=!}" HorizontalAlignment="Left">
             <StackPanel Orientation="Horizontal">
-                <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE80F;" Content="한눈에"   IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=Home}"/>
-                <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE787;" Content="달력"     IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=Calendar}"/>
-                <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE8FD;" Content="내역"     IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=History}"/>
-                <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE8C7;" Content="카드"     IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=Cards}"/>
-                <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE825;" Content="자산"     IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=Assets}"/>
-                <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE8EE;" Content="고정·예정" IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=Recurring}"/>
-                <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE9D2;" Content="통계"     IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=Stats}"/>
-                <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE713;" Content="설정"     IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=Settings}"/>
+                <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE80F;" Content="한눈에"   IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=Home}" ToolTip="Ctrl+1"/>
+                <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE787;" Content="달력"     IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=Calendar}" ToolTip="Ctrl+2"/>
+                <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE8FD;" Content="내역"     IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=History}" ToolTip="Ctrl+3"/>
+                <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE8C7;" Content="카드"     IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=Cards}" ToolTip="Ctrl+4"/>
+                <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE825;" Content="자산"     IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=Assets}" ToolTip="Ctrl+5"/>
+                <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE8EE;" Content="고정·예정" IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=Recurring}" ToolTip="Ctrl+6"/>
+                <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE9D2;" Content="통계"     IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=Stats}" ToolTip="Ctrl+7"/>
+                <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE713;" Content="설정"     IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=Settings}" ToolTip="Ctrl+8"/>
             </StackPanel>
         </Border>
         <Border DockPanel.Dock="Top" Height="16" Visibility="{Binding HideTabs, Converter={StaticResource BoolVis}}"/>

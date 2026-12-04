@@ -21,6 +21,19 @@
                     </BindableLayout.ItemTemplate>
                 </FlexLayout>
 
+                <!-- 자주 쓰는 내역: 누르면 한 번에 채워짐 -->
+                <VerticalStackLayout IsVisible="{Binding HasQuick}">
+                    <Label Text="자주 쓰는 내역 (누르면 채워져요)" Style="{StaticResource Field}" />
+                    <FlexLayout Wrap="Wrap" BindableLayout.ItemsSource="{Binding QuickChips}">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource Chip}" Text="{Binding Text}" BackgroundColor="#FFF7E6" BorderColor="#F5D58A" TextColor="#7A5200"
+                                        Command="{Binding Source={RelativeSource AncestorType={x:Type vm:EntryEditorVM}}, Path=ApplyQuickCommand}" CommandParameter="{Binding Value}" />
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </FlexLayout>
+                </VerticalStackLayout>
+
                 <!-- 금액 -->
                 <Label Text="금액" Style="{StaticResource Field}" />
                 <Border BackgroundColor="White" Stroke="{StaticResource Line}" StrokeShape="RoundRectangle 12" Padding="12,0">
@@ -90,6 +103,8 @@
                         </DataTemplate>
                     </BindableLayout.ItemTemplate>
                 </FlexLayout>
+                <Button Text="{Binding MoreCategoriesText}" IsVisible="{Binding HasMoreCategories}" Command="{Binding ToggleCategoriesCommand}"
+                        BackgroundColor="Transparent" TextColor="#3D63DD" FontSize="13" Padding="4,0" HeightRequest="34" HorizontalOptions="Start" />
 
                 <!-- 결제수단 (지출) -->
                 <VerticalStackLayout IsVisible="{Binding IsExpense}">

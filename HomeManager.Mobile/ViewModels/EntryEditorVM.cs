@@ -45,7 +45,32 @@ public partial class EntryEditorVM : ObservableObject
 		{ EntryTypes.Income => "#1E9E6A", EntryTypes.Expense => "#E2554F", _ => "#3D63DD" }))).ToList();
 	public List<Chip> OwnerChips => Owners.List.Select(o => new Chip(o, o == Owner, AppState.OwnerColor(o))).ToList();
 	public List<Chip> MethodChips => PayMethods.List.Select(m => new Chip(m, m == Method)).ToList();
-	public List<Chip> CategoryChips => EntryWriter.CategoriesFor(Data, Type).Select(c => new Chip(c, c == Category, Color.FromArgb("#1F2A44"))).ToList();
+	// 분류는 많이 쓴 것 먼저 8개만, "전체 보기"로 펼침 (스크롤 줄이기)
+	private const int CategoryFold = 8;
+	[ObservableProperty] private bool _showAllCategories;
+	private List<string> OrderedCategories => EntryWriter.CategoriesByUse(Data, Type);
+	public List<Chip> CategoryChips
+	{
+		get
+		{
+			var all = OrderedCategories;
+			var shown = ShowAllCategories ? all : all.Take(CategoryFold).ToList();
+			if (!string.IsNullOrEmpty(Category) && !shown.Contains(Category) && all.Contains(Category)) shown = shown.Append(Category).ToList();
+			return shown.Select(c => new Chip(c, c == Category, Color.FromArgb("#1F2A44"))).ToList();
+		}
+	}
+	public bool HasMoreCategories => OrderedCategories.Count > CategoryFold;
+	public string MoreCategoriesText => ShowAllCategories ? "접기 ▴" : $"전체 보기 ({OrderedCategories.Count}) ▾";
+
+	// 자주 쓰는 내역 (새로 쓸 때만): 누르면 내용·분류·금액·결제수단을 한 번에 채움
+	private List<EntryWriter.QuickPick> _quick = new();
+	public List<Chip> QuickChips => _quick.Select((q, i) => new Chip(q.Label, false, null, i.ToString())).ToList();
+	public bool HasQuick => !IsEdit && _quick.Count > 0;
+	private void LoadQuick()
+	{
+		_quick = IsEdit ? new() : EntryWriter.QuickPicks(Data, Type, Owner, 6);
+		OnPropertyChanged(nameof(QuickChips)); OnPropertyChanged(nameof(HasQuick));
+	}
 	public List<Chip> DescriptionHints => string.IsNullOrWhiteSpace(Description) || IsEdit ? new() :
 		Data.Entries.Where(e => e.Type == Type && e.Description != Description && e.Description.Contains(Description.Trim(), StringComparison.OrdinalIgnoreCase))
 			.OrderByDescending(e => e.Date).Select(e => e.Description).Distinct().Take(5).Select(d => new Chip(d, false)).ToList();
@@ -156,13 +181,14 @@ public partial class EntryEditorVM : ObservableObject
 			_card = Cards.FirstOrDefault(c => c.Id == _lastCardId) ?? Cards.FirstOrDefault();
 			_account = Opt.None;
 		}
+		LoadQuick();
 	}
 
 	private void RefreshAll()
 	{
 		foreach (var p in new[] { nameof(TypeChips), nameof(OwnerChips), nameof(MethodChips), nameof(CategoryChips), nameof(Cards), nameof(CreditCards), nameof(Accounts),
 								  nameof(IsExpense), nameof(IsTransfer), nameof(IsCardPayment), nameof(ShowCard), nameof(ShowAccount), nameof(ShowInstallment), nameof(ShowPayNow),
-								  nameof(ShowDescription), nameof(NoCards), nameof(AccountLabel), nameof(MethodHint), nameof(BillHint), nameof(BillEntries), nameof(AmountPreview) })
+								  nameof(ShowDescription), nameof(NoCards), nameof(AccountLabel), nameof(MethodHint), nameof(BillHint), nameof(BillEntries), nameof(AmountPreview), nameof(HasMoreCategories), nameof(MoreCategoriesText) })
 			OnPropertyChanged(p);
 	}
 
@@ -172,13 +198,15 @@ public partial class EntryEditorVM : ObservableObject
 		if (!cats.Contains(Category)) Category = cats.FirstOrDefault() ?? "";
 		RefreshAll();
 		if (value == EntryTypes.CardPayment && ToCard == null) ToCard = CreditCards.FirstOrDefault();
+		ShowAllCategories = false; LoadQuick();
 	}
 	partial void OnMethodChanged(string value)
 	{
 		RefreshAll();
 		if (ShowCard && (Card == null || !Cards.Any(c => c.Id == Card.Id))) Card = Cards.FirstOrDefault();
 	}
-	partial void OnOwnerChanged(string value) => RefreshAll();
+	partial void OnOwnerChanged(string value) { RefreshAll(); LoadQuick(); }
+	partial void OnShowAllCategoriesChanged(bool value) { OnPropertyChanged(nameof(CategoryChips)); OnPropertyChanged(nameof(MoreCategoriesText)); }
 	partial void OnCategoryChanged(string value) => OnPropertyChanged(nameof(CategoryChips));
 	partial void OnCardChanged(Opt? value) => OnPropertyChanged(nameof(MethodHint));
 	partial void OnDateChanged(DateTime value) { OnPropertyChanged(nameof(BillHint)); OnPropertyChanged(nameof(BillEntries)); }
@@ -213,6 +241,21 @@ public partial class EntryEditorVM : ObservableObject
 	[RelayCommand] private void SetMethod(string m) => Method = m;
 	[RelayCommand] private void SetCategory(string c) => Category = c;
 	[RelayCommand] private void PickDescription(string d) => Description = d;
+	[RelayCommand] private void ToggleCategories() => ShowAllCategories = !ShowAllCategories;
+	[RelayCommand] private void ApplyQuick(string idx)
+	{
+		if (!int.TryParse(idx, out var i) || i < 0 || i >= _quick.Count) return;
+		var q = _quick[i];
+		Description = q.Description; // 예전 내역으로 분류·결제수단이 먼저 맞춰지고
+		Category = q.Category; AmountText = q.Amount.ToString("N0");
+		if (IsExpense && !string.IsNullOrEmpty(q.Method))
+		{
+			Method = q.Method;
+			if (Cards.FirstOrDefault(c => c.Id == q.CardId) is { } pc) Card = pc;
+		}
+		if (Accounts.FirstOrDefault(a => a.Id == q.AccountId) is { } pa) Account = pa;
+		if (IsTransfer && Accounts.FirstOrDefault(a => a.Id == q.ToAccountId) is { } pt) ToAccount = pt;
+	}
 	[RelayCommand] private void SetDate(string s) => Date = s switch { "어제" => DateTime.Today.AddDays(-1), "그제" => DateTime.Today.AddDays(-2), _ => DateTime.Today };
 	[RelayCommand] private void AddAmount(string s)
 	{
@@ -229,7 +272,7 @@ public partial class EntryEditorVM : ObservableObject
 	[RelayCommand] private void SaveAndNew()
 	{
 		if (!Apply()) return;
-		AmountText = ""; Description = ""; Memo = ""; Installment = "일시불"; Error = "";
+		AmountText = ""; Description = ""; Memo = ""; Installment = "일시불"; Error = ""; LoadQuick();
 	}
 	[RelayCommand]
 	private async Task Delete()
