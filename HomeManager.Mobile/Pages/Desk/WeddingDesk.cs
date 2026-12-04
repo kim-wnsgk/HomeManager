@@ -1,0 +1,493 @@
+using HomeManager.Mobile.Services;
+using HomeManager.Transaction.Models;
+using HomeManager.Transaction.Services;
+using HomeManager.Wedding;
+using Microsoft.Maui.Controls.Shapes;
+using static HomeManager.Mobile.Pages.Desk.LifeKit;
+
+namespace HomeManager.Mobile.Pages.Desk;
+
+/// <summary>
+/// 맥 결혼가계부·혼수준비부·신행부 = PC HomeManager.Shell/Views/WeddingView.xaml.
+/// 위: 요약 카드 4개 (예산 / 예상 총액 / 낸 돈·남은 돈 / 진행·날짜) · 왼쪽: 분류별 항목 · 오른쪽: 항목 추가·수정
+/// 데이터·규칙은 폰과 같음 (WeddingVM.Store, WeddingLogic)
+/// </summary>
+public static class WeddingDesk
+{
+	private static readonly Color Green = Color.FromArgb("#2E9E6A");
+	private static readonly Color Blue = Color.FromArgb("#3B6FE0");
+	private static readonly Color Gray = Color.FromArgb("#8A93A0");
+
+	public static Page Create(string book)
+	{
+		var s = new State(book);
+		return new DK.DPage(WeddingBooks.Title(book), s.Refresh) { Content = s.Build() };
+	}
+
+	private sealed class State
+	{
+		private readonly string _book;
+		private static WeddingData Data => WeddingVM.Store.Data;
+		private string Title => WeddingBooks.Title(_book);
+		private bool IsHoneymoon => _book == WeddingBooks.Honeymoon;
+		private string[] Cats => WeddingBooks.Categories(_book);
+		private string[] Statuses => WeddingBooks.Statuses(_book);
+
+		private string _catFilter = "전체", _statusFilter = "전체", _search = "";
+		private WeddingItem? _editing;
+		private bool _loading;
+
+		// 요약
+		private Entry _budget = null!;
+		private readonly Label _budgetLeft = new() { FontSize = 12, TextColor = DK.Sub, Margin = new Thickness(0, 6, 0, 0) };
+		private readonly Label _expected = new() { FontSize = 20, FontAttributes = FontAttributes.Bold, TextColor = DK.Text };
+		private readonly Label _paid = new() { FontSize = 20, FontAttributes = FontAttributes.Bold, TextColor = DK.Text };
+		private readonly Label _remain = new() { FontSize = 12, TextColor = DK.Expense, Margin = new Thickness(0, 6, 0, 0) };
+		private readonly Label _progressText = new() { FontSize = 12, TextColor = DK.Sub };
+		private readonly ContentView _progressBar = new() { Margin = new Thickness(0, 6, 0, 10) };
+		private readonly Label _income = new() { FontSize = 12, FontAttributes = FontAttributes.Bold, TextColor = DK.Income, Margin = new Thickness(0, 6, 0, 0) };
+		private readonly Label _dday = new() { FontSize = 14, FontAttributes = FontAttributes.Bold, TextColor = DK.Expense, VerticalOptions = LayoutOptions.Center };
+		private Border _ddayBox = null!;
+		private CheckBox _hasMain = null!, _hasEnd = null!;
+		private readonly DatePicker _main = new() { FontSize = 13, Format = "yyyy.MM.dd (ddd)", TextColor = DK.Text, VerticalOptions = LayoutOptions.Center };
+		private readonly DatePicker _end = new() { FontSize = 13, Format = "yyyy.MM.dd (ddd)", TextColor = DK.Text, VerticalOptions = LayoutOptions.Center };
+		private Entry _place = null!;
+
+		// 목록
+		private Picker _catPicker = null!, _statusPicker = null!;
+		private readonly VerticalStackLayout _list = new();
+		private readonly Label _empty = Empty("");
+
+		// 편집
+		private readonly Label _editorTitle = new() { FontSize = 15, FontAttributes = FontAttributes.Bold, TextColor = DK.Text };
+		private Picker _eCat = null!, _eStatus = null!, _ePaidBy = null!;
+		private Entry _eName = null!, _eVendor = null!, _eBudget = null!, _ePrice = null!, _ePaid = null!;
+		private CheckBox _eHasDate = null!;
+		private readonly DatePicker _eDate = new() { FontSize = 13, Format = "yyyy.MM.dd (ddd)", TextColor = DK.Text, VerticalOptions = LayoutOptions.Center };
+		private Editor _eMemo = null!;
+		private View _ePaidField = null!;
+		private readonly Label _error = new() { FontSize = 12, TextColor = DK.Error, IsVisible = false };
+		private readonly ContentView _deleteHolder = new();
+		private readonly ContentView _saveHolder = new();
+
+		public State(string book) => _book = book;
+
+		public View Build()
+		{
+			// ── 머리줄: 설명 | D-day ──
+			_ddayBox = new Border
+			{
+				BackgroundColor = Color.FromArgb("#FDECEF"), StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = 12 },
+				Padding = new Thickness(12, 5), Content = _dday, VerticalOptions = LayoutOptions.Center,
+			};
+			var top = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, Margin = new Thickness(0, 0, 0, 14) };
+			var help = DK.SubText(WeddingBooks.Help(_book)); help.VerticalOptions = LayoutOptions.Center;
+			top.Add(help); top.Add(_ddayBox, 1);
+
+			// ── 요약 카드 4개 ──
+			(var budgetBox, _budget) = TextBox("", "예: 3000만", Keyboard.Numeric, TextAlignment.End);
+			_budget.Completed += (_, _) => SaveBudget();
+			_budget.Unfocused += (_, _) => SaveBudget();
+			var budgetCard = DK.Card(DK.Stack(0, CardLabel("전체 예산"), DK.Cols("*,6,Auto", 0, budgetBox, new ContentView(), L("원", 12, DK.Sub)), _budgetLeft), 16);
+			var expectedCard = DK.Card(DK.Stack(0, CardLabel("예상 총액"), _expected, DK.SubText("금액을 모르면 예산으로 계산해요")), 16);
+			var paidCard = DK.Card(DK.Stack(0, CardLabel("낸 돈 / 남은 돈"), _paid, _remain, _income), 16);
+
+			(var hasMainRow, _hasMain) = CheckRow(IsHoneymoon ? "출발" : "결혼식", false, _ => SaveDates());
+			_main.DateSelected += (_, _) => SaveDates();
+			var dates = DK.Stack(4, DK.Cols("Auto,8,*", 0, hasMainRow, new ContentView(), DK.Input(_main)));
+			if (IsHoneymoon)
+			{
+				(var hasEndRow, _hasEnd) = CheckRow("도착", false, _ => SaveDates());
+				_end.DateSelected += (_, _) => SaveDates();
+				(var placeBox, _place) = TextBox("", "어디로 (예: 발리)");
+				_place.Completed += (_, _) => SavePlace(); _place.Unfocused += (_, _) => SavePlace();
+				dates.Add(DK.Cols("Auto,8,*", 0, hasEndRow, new ContentView(), DK.Input(_end)));
+				dates.Add(placeBox);
+			}
+			var progressCard = DK.Card(DK.Stack(0, _progressText, _progressBar, dates), 16);
+			var cards = DK.Cols("*,14,*,14,*,14,*", 0, budgetCard, new ContentView(), expectedCard, new ContentView(), paidCard, new ContentView(), progressCard);
+			cards.Margin = new Thickness(0, 0, 0, 14);
+
+			// ── 필터 ──
+			(var catBox, _catPicker) = ComboBox(new[] { "전체" }.Concat(Cats).ToList(), "전체", c => { if (_loading) return; _catFilter = c; Redraw(); }, 160);
+			(var stBox, _statusPicker) = ComboBox(new[] { "전체" }.Concat(Statuses).ToList(), "전체", c => { if (_loading) return; _statusFilter = c; Redraw(); }, 140);
+			var (searchBox, searchEntry) = SearchBox("이름·업체·메모 검색", t => { _search = t; Redraw(); }, width: 200);
+			var clear = DK.LinkButton("필터 초기화", () => { _loading = true; _catPicker.SelectedItem = "전체"; _statusPicker.SelectedItem = "전체"; searchEntry.Text = ""; _loading = false; _catFilter = _statusFilter = "전체"; _search = ""; Redraw(); });
+			var filters = new HorizontalStackLayout { Spacing = 10, Children = { Labeled("분류", catBox), Labeled("상태", stBox), Labeled("검색", searchBox), clear } };
+			clear.VerticalOptions = LayoutOptions.End; clear.Margin = new Thickness(4, 0, 0, 8);
+			var filterCard = DK.Card(filters, 14);
+			filterCard.Margin = new Thickness(0, 0, 0, 12);
+
+			var listCard = DK.Card(new ScrollView { Content = DK.Stack(0, _empty, _list) }, 14);
+			var left = Rows(("Auto", filterCard), ("*", listCard));
+
+			// ── 오른쪽: 편집 ──
+			(var eNameBox, _eName) = TextBox();
+			(var eVendorBox, _eVendor) = TextBox();
+			(var eBudgetBox, _eBudget) = TextBox("", "", Keyboard.Numeric, TextAlignment.End);
+			(var ePriceBox, _ePrice) = TextBox("", "", Keyboard.Numeric, TextAlignment.End);
+			(var ePaidBox, _ePaid) = TextBox("", "", Keyboard.Numeric, TextAlignment.End);
+			(var eCatBox, _eCat) = ComboBox(Cats, Cats[0], c => UpdateIncome());
+			(var eStatusBox, _eStatus) = ComboBox(Statuses, Statuses[0], _ => { });
+			(var ePaidByBox, _ePaidBy) = ComboBox(WeddingBooks.Payers, "공동", _ => { });
+			(var eHasDateRow, _eHasDate) = CheckRow("정함", false, v => _eDate.IsEnabled = v);
+			_eMemo = new Editor { FontSize = 13, TextColor = DK.Text, HeightRequest = 70 };
+			foreach (var e in new[] { _eName, _eVendor, _eBudget, _ePrice, _ePaid }) e.Completed += (_, _) => SaveItem();
+			var newLink = DK.LinkButton("＋ 새로 쓰기", NewItem);
+			var head = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) } };
+			head.Add(_editorTitle); head.Add(newLink, 1);
+			_ePaidField = Fld("낸 돈 (계약금 등)", ePaidBox);
+			var priceLabel = _book == WeddingBooks.Honeymoon ? "결제 금액" : _book == WeddingBooks.Dowry ? "산 가격" : "계약 금액";
+			var dateLabel = _book switch { WeddingBooks.Dowry => "받는 날", WeddingBooks.Honeymoon => "날짜", _ => "날짜 (예약·잔금일)" };
+			var editor = DK.Stack(0,
+				head,
+				Fld("분류", eCatBox),
+				Fld("이름", eNameBox),
+				Fld("업체 · 어디서", eVendorBox),
+				DK.Cols("*,10,*", 0, Fld("예산", eBudgetBox), new ContentView(), Fld(priceLabel, ePriceBox)),
+				DK.Cols("*,10,*", 0, _ePaidField, new ContentView(), Fld("누가", ePaidByBox)),
+				DK.Cols("*,10,*", 0, Fld("상태", eStatusBox), new ContentView(), Fld(dateLabel, DK.Cols("Auto,*", 0, eHasDateRow, DK.Input(_eDate)))),
+				Fld("메모", DK.Input(_eMemo)),
+				_error,
+				DK.Cols("Auto,*,Auto", 0, _deleteHolder, new ContentView(), _saveHolder));
+			((View)editor.Children[^1]).Margin = new Thickness(0, 14, 0, 0);
+			var editorCard = DK.Card(new ScrollView { Content = editor }, 16);
+
+			var body = DK.Cols("*,16,330", 0, left, new ContentView(), editorCard);
+			NewItem();
+			return Rows(("Auto", top), ("Auto", cards), ("*", body));
+		}
+
+		private static Label CardLabel(string t) => new() { Text = t, FontSize = 12, TextColor = DK.Sub, Margin = new Thickness(0, 0, 0, 6) };
+		private static View Labeled(string label, View v) { var l = DK.FieldLabel(label); l.Margin = new Thickness(0, 0, 0, 3); return DK.Stack(0, l, v); }
+		private static View Fld(string label, View v) => DK.Field(label, v);
+
+		public void Refresh()
+		{
+			WeddingVM.Store.ReloadIfChanged();
+			Redraw();
+		}
+
+		private void Redraw()
+		{
+			_loading = true;
+			var all = Data.Items.Where(i => i.Book == _book).ToList();
+			var s = _search.Trim();
+			var shown = all.Where(i => _catFilter == "전체" || i.Category == _catFilter)
+				.Where(i => _statusFilter == "전체" || i.Status == _statusFilter)
+				.Where(i => s == "" || $"{i.Name} {i.Vendor} {i.Memo} {i.Category}".Contains(s, StringComparison.OrdinalIgnoreCase)).ToList();
+			int Ord(string c) { var k = Array.IndexOf(Cats, c); return k < 0 ? 999 : k; }
+			_list.Children.Clear();
+			foreach (var g in shown.GroupBy(i => i.Category).OrderBy(g => Ord(g.Key)).ThenBy(g => g.Key))
+			{
+				var gh = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, Margin = new Thickness(4, 10, 6, 4) };
+				gh.Add(L(g.Key, 13.5, DK.Text, true));
+				gh.Add(L(g.All(i => i.IsIncome) ? $"+{g.Sum(i => i.Amount):N0}원" : $"{g.Where(i => !i.IsIncome).Sum(i => i.Amount):N0}원", 13, DK.Text, true), 1);
+				_list.Add(gh);
+				_list.Add(new BoxView { HeightRequest = 1, Color = DK.RowLine });
+				foreach (var i in g.OrderBy(i => i.Date ?? DateTime.MaxValue).ThenBy(i => i.CreatedAt)) _list.Add(ItemRow(i));
+			}
+			_empty.Text = all.Count == 0 ? $"아직 항목이 없어요. 오른쪽에서 추가해 보세요 (예: {WeddingLogic.Example(_book)})" : "조건에 맞는 항목이 없어요.";
+			_empty.IsVisible = shown.Count == 0;
+
+			var t = WeddingLogic.Totals(Data, _book);
+			if (!_budget.IsFocused) _budget.Text = t.BookBudget > 0 ? $"{t.BookBudget:N0}" : "";
+			_budgetLeft.Text = t.BookBudget <= 0 ? "전체 예산을 적으면 남은 예산이 보여요"
+				: t.BudgetLeft >= 0 ? $"예산에서 {t.BudgetLeft:N0}원 남음" : $"예산보다 {-t.BudgetLeft:N0}원 초과";
+			_budgetLeft.TextColor = t.BookBudget > 0 && t.BudgetLeft < 0 ? DK.Expense : DK.Sub;
+			_expected.Text = $"{t.Expected:N0}원";
+			_paid.Text = $"{t.Paid:N0}원";
+			_remain.Text = $"앞으로 낼 돈 {t.Remaining:N0}원";
+			_income.Text = $"받은 축의금·지원 {t.Income:N0}원";
+			_income.IsVisible = _book == WeddingBooks.Wedding;
+			_progressText.Text = t.Count == 0 ? "아직 항목이 없어요" : $"{WeddingBooks.DoneStatus(_book)} {t.Done} / {t.Count}개";
+			_progressBar.Content = DK.Bar(t.Progress, Green, 8);
+
+			var main = IsHoneymoon ? Data.HoneymoonStart : Data.WeddingDate;
+			_hasMain.IsChecked = main != null; _main.IsEnabled = main != null;
+			if (main is { } m) _main.Date = m;
+			if (IsHoneymoon)
+			{
+				_hasEnd.IsChecked = Data.HoneymoonEnd != null; _end.IsEnabled = Data.HoneymoonEnd != null;
+				if (Data.HoneymoonEnd is { } e) _end.Date = e;
+				if (!_place.IsFocused) _place.Text = Data.HoneymoonPlace;
+			}
+			_dday.Text = main is { } md ? $"{(IsHoneymoon ? "출발" : "결혼식")} {WeddingLogic.DDay(md)}" : "";
+			_ddayBox.IsVisible = main != null;
+			_loading = false;
+		}
+
+		private View ItemRow(WeddingItem i)
+		{
+			var done = i.Status == Statuses[^1];
+			var color = done ? Green : i.Status == Statuses[0] ? Gray : Blue;
+			var pill = new Border
+			{
+				BackgroundColor = done ? Color.FromArgb("#E7F6EF") : Colors.White, Stroke = color, StrokeThickness = 1.2,
+				StrokeShape = new RoundRectangle { CornerRadius = 12 }, Padding = new Thickness(10, 3), MinimumWidthRequest = 74,
+				VerticalOptions = LayoutOptions.Center, HorizontalOptions = LayoutOptions.Start,
+				Content = new Label { Text = i.Status, FontSize = 11.5, FontAttributes = FontAttributes.Bold, TextColor = color, HorizontalOptions = LayoutOptions.Center },
+			};
+			ToolTipProperties.SetText(pill, "눌러서 다음 단계로");
+			Desktop.Tap(pill, () => Advance(i), DK.Hover);
+
+			var name = new Label { FontSize = 13.5, TextColor = DK.Text, LineBreakMode = LineBreakMode.TailTruncation };
+			name.FormattedText = new FormattedString
+			{
+				Spans =
+				{
+					new Span { Text = i.Name, FontAttributes = FontAttributes.Bold },
+					new Span { Text = i.Vendor != "" ? "  " + i.Vendor : "", FontSize = 11.5, TextColor = DK.Sub },
+				}
+			};
+			var dday = i.Date is { } && !done ? WeddingLogic.DDay(i.Date) : "";
+			var sub = new Label { FontSize = 11.5, TextColor = DK.Sub };
+			sub.FormattedText = new FormattedString
+			{
+				Spans =
+				{
+					new Span { Text = string.Join(" ", new[] { i.PaidBy, i.Date is { } d ? $"{d:yyyy.MM.dd (ddd)}" : "" }.Where(x => x != "")) },
+					new Span { Text = dday != "" ? "  " + dday : "", TextColor = DK.Expense, FontAttributes = FontAttributes.Bold },
+					new Span { Text = i.Memo != "" ? "  📝 " + i.Memo : "" },
+				}
+			};
+			var amount = L(i.Amount > 0 ? (i.IsIncome ? $"+{i.Amount:N0}원" : $"{i.Amount:N0}원") : "", 14, i.IsIncome ? DK.Income : DK.Text, true);
+			amount.HorizontalOptions = LayoutOptions.End;
+			var detail = new Label { FontSize = 11, TextColor = DK.Sub, HorizontalOptions = LayoutOptions.End };
+			detail.FormattedText = new FormattedString
+			{
+				Spans =
+				{
+					new Span { Text = i.Budget > 0 ? $"예산 {i.Budget:N0}" : "" },
+					new Span { Text = !i.IsIncome && i.Remaining > 0 ? $" · 남은 {i.Remaining:N0}" : "", TextColor = DK.Expense },
+				}
+			};
+			if (!i.IsIncome && i.Budget > 0 && i.Price > i.Budget) amount.TextColor = DK.Expense;
+
+			var g = new Grid { ColumnDefinitions = { new(new GridLength(90)), new(GridLength.Star), new(GridLength.Auto) }, ColumnSpacing = 8, Padding = new Thickness(4, 0) };
+			g.Add(pill, 0);
+			g.Add(DK.Stack(2, name, sub), 1);
+			g.Add(DK.Stack(2, amount, detail), 2);
+			var row = RowButton(g, () => Edit(i));
+			if (_editing == i) row.BackgroundColor = DK.PrimaryLight;
+			return DK.Stack(0, row, new BoxView { HeightRequest = 1, Color = DK.RowLine });
+		}
+
+		// ── 편집 ──
+		private void NewItem()
+		{
+			_editing = null;
+			_editorTitle.Text = "새 항목";
+			_eCat.SelectedItem = _catFilter != "전체" && Cats.Contains(_catFilter) ? _catFilter : Cats[0];
+			_eName.Text = _eVendor.Text = _eBudget.Text = _ePrice.Text = _ePaid.Text = _eMemo.Text = "";
+			_eName.Placeholder = "예: " + WeddingLogic.Example(_book);
+			_ePaidBy.SelectedItem = "공동"; _eStatus.SelectedItem = Statuses[0];
+			_eHasDate.IsChecked = false; _eDate.IsEnabled = false; _eDate.Date = DateTime.Today;
+			_error.IsVisible = false;
+			_deleteHolder.Content = null;
+			_saveHolder.Content = DK.PrimaryButton("추가", SaveItem);
+			UpdateIncome();
+			Redraw();
+		}
+
+		private void Edit(WeddingItem i)
+		{
+			_editing = i;
+			_editorTitle.Text = "항목 수정";
+			_eCat.SelectedItem = Cats.Contains(i.Category) ? i.Category : null;
+			_eName.Text = i.Name; _eVendor.Text = i.Vendor;
+			_eBudget.Text = i.Budget > 0 ? $"{i.Budget:N0}" : ""; _ePrice.Text = i.Price > 0 ? $"{i.Price:N0}" : ""; _ePaid.Text = i.Paid > 0 ? $"{i.Paid:N0}" : "";
+			_ePaidBy.SelectedItem = i.PaidBy; _eStatus.SelectedItem = i.Status;
+			_eHasDate.IsChecked = i.Date != null; _eDate.IsEnabled = i.Date != null; _eDate.Date = i.Date ?? DateTime.Today;
+			_eMemo.Text = i.Memo;
+			_error.IsVisible = false;
+			_deleteHolder.Content = DK.DangerButton("삭제", DeleteItem);
+			_saveHolder.Content = DK.PrimaryButton("수정 저장", SaveItem);
+			UpdateIncome();
+			Redraw();
+		}
+
+		private void UpdateIncome()
+		{
+			if (_ePaidField == null) return;
+			_ePaidField.IsVisible = !(_book == WeddingBooks.Wedding && WeddingBooks.IsIncomeCategory(_eCat.SelectedItem as string ?? ""));
+		}
+
+		private static decimal? Money(string? s) => string.IsNullOrWhiteSpace(s) ? 0 : MoneyText.Parse(s);
+
+		private void SaveItem()
+		{
+			if (string.IsNullOrWhiteSpace(_eName.Text)) { ShowError($"이름을 적어 주세요 (예: {WeddingLogic.Example(_book)})"); return; }
+			decimal? b = Money(_eBudget.Text), p = Money(_ePrice.Text), pd = Money(_ePaid.Text);
+			if (b == null || p == null || pd == null) { ShowError("금액은 숫자로 적어 주세요 (예: 1500000, 150만)"); return; }
+			var snap = Snapshot();
+			var isNew = _editing == null;
+			var i = _editing ?? new WeddingItem { Book = _book };
+			i.Category = _eCat.SelectedItem as string ?? "기타";
+			i.Name = _eName.Text ?? ""; i.Vendor = _eVendor.Text ?? ""; i.Budget = b.Value; i.Price = p.Value; i.Paid = pd.Value;
+			i.PaidBy = _ePaidBy.SelectedItem as string ?? "공동"; i.Status = _eStatus.SelectedItem as string ?? "";
+			i.Date = _eHasDate.IsChecked ? _eDate.Date.Date : null; i.Memo = (_eMemo.Text ?? "").Trim();
+			WeddingLogic.FixUp(i);
+			if (isNew) Data.Items.Add(i);
+			Save($"{Title} {(isNew ? "추가" : "수정")}: {i.Name}");
+			ToastUndo(isNew ? $"✔ '{i.Name}' 추가했어요" : $"✔ '{i.Name}' 수정했어요", () => Restore(snap));
+			NewItem();
+		}
+
+		private void DeleteItem()
+		{
+			if (_editing is not { } i) return;
+			var snap = Snapshot();
+			Data.Items.Remove(i);
+			Save($"{Title} 삭제: {i.Name}");
+			ToastUndo($"'{i.Name}' 삭제했어요", () => Restore(snap));
+			NewItem();
+		}
+
+		private void Advance(WeddingItem i)
+		{
+			var snap = Snapshot();
+			WeddingLogic.Advance(i);
+			Save($"{Title} 상태: {i.Name} → {i.Status}");
+			ToastUndo($"'{i.Name}' → {i.Status}", () => Restore(snap));
+			Redraw();
+		}
+
+		private void ShowError(string m) { _error.Text = m; _error.IsVisible = true; }
+
+		// ── 예산·날짜 ──
+		private void SaveBudget()
+		{
+			if (_loading) return;
+			var v = MoneyText.Parse(_budget.Text ?? "") ?? 0;
+			var cur = Data.Budgets.TryGetValue(_book, out var b) ? b : 0;
+			if (v == cur) return;
+			var snap = Snapshot();
+			if (v > 0) Data.Budgets[_book] = v; else Data.Budgets.Remove(_book);
+			Save($"{Title} 예산");
+			ToastUndo("예산을 저장했어요", () => Restore(snap));
+			Redraw();
+		}
+
+		private void SaveDates()
+		{
+			if (_loading) return;
+			_main.IsEnabled = _hasMain.IsChecked;
+			DateTime? main = _hasMain.IsChecked ? _main.Date.Date : null;
+			if (IsHoneymoon)
+			{
+				_end.IsEnabled = _hasEnd.IsChecked;
+				DateTime? end = _hasEnd.IsChecked ? _end.Date.Date : null;
+				if (Data.HoneymoonStart == main && Data.HoneymoonEnd == end) return;
+				Data.HoneymoonStart = main; Data.HoneymoonEnd = end;
+				Save("신행 날짜");
+			}
+			else
+			{
+				if (Data.WeddingDate == main) return;
+				Data.WeddingDate = main;
+				Save("결혼식 날짜");
+			}
+			Redraw();
+		}
+
+		private void SavePlace()
+		{
+			if (_loading) return;
+			var p = (_place.Text ?? "").Trim();
+			if (Data.HoneymoonPlace == p) return;
+			Data.HoneymoonPlace = p; Save("신행 장소");
+		}
+
+		// ── 저장·되돌리기 ──
+		private static void Save(string label)
+		{
+			WeddingVM.Store.Save(label);
+			if (WeddingVM.Store.LastError != null) Toast.Show(WeddingVM.Store.LastError);
+		}
+		private static string Snapshot() => System.Text.Json.JsonSerializer.Serialize(Data);
+		private void Restore(string json)
+		{
+			var old = System.Text.Json.JsonSerializer.Deserialize<WeddingData>(json);
+			if (old == null) return;
+			Data.Items = old.Items; Data.Budgets = old.Budgets; Data.WeddingDate = old.WeddingDate;
+			Data.HoneymoonStart = old.HoneymoonStart; Data.HoneymoonEnd = old.HoneymoonEnd; Data.HoneymoonPlace = old.HoneymoonPlace;
+			Save($"{Title} 되돌리기");
+			_editing = null;
+			NewItem();
+		}
+	}
+}
+
+/// <summary>
+/// 맥 통장 내역 = PC AccountStatementView (자산 › 계좌 줄의 "내역").
+/// 그동안 들어오고 나간 돈 + 그때 잔액. 기간·검색 규칙은 PC·폰과 같음 (StatementPeriods)
+/// </summary>
+public static class AccountStatementDesk
+{
+	public static Page Create(AccountInfo account)
+	{
+		var host = new ContentView();
+		string period = StatementPeriods.Default, search = "";
+		Action<System.Collections.IEnumerable>? fill = null;
+		var summary = new Label { FontSize = 13, FontAttributes = FontAttributes.Bold, TextColor = DK.Text, Margin = new Thickness(2, 0, 0, 8) };
+		var balance = new Label { FontSize = 20, FontAttributes = FontAttributes.Bold, TextColor = DK.Text, HorizontalOptions = LayoutOptions.End };
+
+		void load()
+		{
+			var S = AppState.Store;
+			var a = S.Data.Accounts.FirstOrDefault(x => x.Id == account.Id) ?? account;
+			var shown = StatementPeriods.Filter(S.AccountStatement(a), period, search);
+			summary.Text = StatementPeriods.Summary(shown);
+			balance.Text = $"{S.AccountBalance(a):N0}원";
+			fill?.Invoke(shown);
+		}
+
+		var cols = new List<DK.Col>
+		{
+			DK.TextCol("날짜", "120", o => $"{((StatementLine)o).Entry.Date:yyyy.MM.dd (ddd)}"),
+			new("내용", "*", o =>
+			{
+				var l = (StatementLine)o;
+				var st = DK.Stack(0, new Label { Text = l.Text, FontSize = 13, TextColor = DK.Text, LineBreakMode = LineBreakMode.TailTruncation });
+				if (!string.IsNullOrWhiteSpace(l.Entry.Memo)) st.Add(new Label { Text = "📝 " + l.Entry.Memo, FontSize = 11.5, TextColor = DK.Sub, LineBreakMode = LineBreakMode.TailTruncation });
+				st.VerticalOptions = LayoutOptions.Center; st.Margin = new Thickness(8, 4);
+				return st;
+			}),
+			DK.TextCol("들어온 돈", "110", o => ((StatementLine)o).Delta > 0 ? $"+{((StatementLine)o).Delta:N0}" : "", TextAlignment.End, _ => DK.Income, true),
+			DK.TextCol("나간 돈", "110", o => ((StatementLine)o).Delta < 0 ? $"-{-((StatementLine)o).Delta:N0}" : "", TextAlignment.End, _ => DK.Expense, true),
+			DK.TextCol("잔액", "120", o => $"{((StatementLine)o).Balance:N0}", TextAlignment.End),
+		};
+		var (table, f) = DK.Table(cols, null, o => _ = EntryPage.OpenAsync(new HomeManager.Mobile.ViewModels.EntryEditorVM(((StatementLine)o).Entry, null, ((StatementLine)o).Entry.Owner)),
+			"이 기간에 들어오고 나간 내역이 없어요.", scroll: true, maxHeight: 520);
+		fill = f;
+
+		var title = new Label { Text = $"{account.Display} 내역", FontSize = 18, FontAttributes = FontAttributes.Bold, TextColor = DK.Text };
+		var opening = DK.SubText($"기준 잔액 {account.OpeningBalance:N0}원 ({account.OpeningDate:yyyy.MM.dd}부터 계산)");
+		var head = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, Margin = new Thickness(0, 0, 0, 12) };
+		head.Add(DK.Stack(4, title, opening));
+		var nowLabel = DK.FieldLabel("지금 잔액"); nowLabel.Margin = new Thickness(0); nowLabel.HorizontalOptions = LayoutOptions.End;
+		head.Add(DK.Stack(0, nowLabel, balance), 1);
+
+		var (seg, _) = DK.Seg(StatementPeriods.List, period, p => { period = p; load(); });
+		var (searchBox, _) = SearchBox("내용·메모·금액 검색", t => { search = t; load(); }, width: 200);
+		var tools = new HorizontalStackLayout { Spacing = 10, Margin = new Thickness(0, 0, 0, 8), Children = { seg, searchBox } };
+
+		var edit = DK.SecondaryButton("계좌 수정", () => _ = HomeManager.Mobile.Services.Nav.Push(AccountEditPage.Create(account)));
+		var close = DK.PrimaryButton("닫기", () => _ = HomeManager.Mobile.Services.Nav.Pop());
+		var bottom = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto) }, ColumnSpacing = 8, Margin = new Thickness(0, 12, 0, 0) };
+		bottom.Add(DK.SubText("줄을 누르면 그 내역을 고칠 수 있어요."), 0); bottom.Add(edit, 1); bottom.Add(close, 2);
+		((View)bottom.Children[0]).VerticalOptions = LayoutOptions.Center;
+
+		var body = DK.Stack(0, head, tools, summary, DK.Card(table, 0), bottom);
+		host.Content = new ScrollView
+		{
+			Content = new Border
+			{
+				BackgroundColor = Colors.White, StrokeThickness = 0, Padding = new Thickness(22, 18),
+				MaximumWidthRequest = 860, HorizontalOptions = LayoutOptions.Center, Content = body,
+			},
+		};
+		return new DK.DPage($"{account.Display} 내역", load) { Content = host, BackgroundColor = Colors.White };
+	}
+}

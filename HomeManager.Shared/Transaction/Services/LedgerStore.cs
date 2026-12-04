@@ -638,9 +638,9 @@ namespace HomeManager.Transaction.Services
         /// 통장 거래내역: 기준일부터 이 계좌에 들어오고 나간 내역을 날짜순으로, 그 뒤 잔액과 함께 (AccountBalance와 같은 규칙).
         /// PC 자산 › 통장 내역, 폰·맥 계좌 내역 화면이 같이 씀
         /// </summary>
-        public List<AccountLine> AccountStatement(AccountInfo a)
+        public List<StatementLine> AccountStatement(AccountInfo a)
         {
-            var lines = new List<AccountLine>();
+            var lines = new List<StatementLine>();
             decimal bal = a.OpeningBalance;
             foreach (var e in Data.Entries.Where(e => e.Date.Date >= a.OpeningDate.Date).OrderBy(e => e.Date).ThenBy(e => e.CreatedAt))
             {
@@ -657,7 +657,7 @@ namespace HomeManager.Transaction.Services
                 }
                 if (d == 0 && !(e.Type == EntryTypes.Transfer && (e.AccountId == a.Id || e.ToAccountId == a.Id))) continue;
                 bal += d;
-                lines.Add(new AccountLine(e, d, bal, AccountLineText(e, a)));
+                lines.Add(new StatementLine(e, d, bal, AccountLineText(e, a)));
             }
             return lines;
         }
@@ -902,7 +902,37 @@ namespace HomeManager.Transaction.Services
     }
 
     /// <summary>통장 내역 한 줄: 내역, 이 통장 기준 들어온(+)/나간(-) 금액, 그 뒤 잔액, 설명</summary>
-    public record AccountLine(LedgerEntry Entry, decimal Delta, decimal Balance, string Text);
+    public record StatementLine(LedgerEntry Entry, decimal Delta, decimal Balance, string Text);
+
+    /// <summary>통장 내역 기간 (PC·폰·맥 공통)</summary>
+    public static class StatementPeriods
+    {
+        public static readonly string[] List = { "이번 달", "3개월", "올해", "전체" };
+        public const string Default = "3개월";
+        public static DateTime From(string period, DateTime? today = null)
+        {
+            var t = (today ?? DateTime.Today).Date;
+            return period switch
+            {
+                "이번 달" => new DateTime(t.Year, t.Month, 1),
+                "3개월" => new DateTime(t.Year, t.Month, 1).AddMonths(-2),
+                "올해" => new DateTime(t.Year, 1, 1),
+                _ => DateTime.MinValue,
+            };
+        }
+        /// <summary>기간·검색으로 거르고 최근 것이 위로</summary>
+        public static List<StatementLine> Filter(List<StatementLine> all, string period, string? search)
+        {
+            var from = From(period);
+            var s = search?.Trim() ?? "";
+            var shown = all.Where(l => l.Entry.Date.Date >= from)
+                .Where(l => s == "" || $"{l.Text} {l.Entry.Memo} {l.Entry.Amount}".Contains(s, StringComparison.OrdinalIgnoreCase)).ToList();
+            shown.Reverse();
+            return shown;
+        }
+        public static string Summary(List<StatementLine> shown) =>
+            $"{shown.Count:N0}건 · 들어온 돈 +{shown.Where(l => l.Delta > 0).Sum(l => l.Delta):N0}원 · 나간 돈 -{-shown.Where(l => l.Delta < 0).Sum(l => l.Delta):N0}원";
+    }
 
     public class UpcomingItem
     {

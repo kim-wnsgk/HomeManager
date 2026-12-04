@@ -72,7 +72,7 @@ namespace HomeManager.Transaction.ViewModels
             var cur = IsThisMonth ? Store.Query(from, today, Owner).Where(e => e.Type == EntryTypes.Expense).Sum(e => e.Amount) : Expense;
             var diff = cur - prev;
             CompareText = prev == 0 && cur == 0 ? "" :
-                $"지난달 같은 기간보다 {Math.Abs(diff):N0}원 {(diff > 0 ? "더 썼어요 ▲" : diff < 0 ? "덜 썼어요 ▼" : "같아요")}";
+                (diff == 0 ? "지난달 같은 기간과 똑같이 썼어요" : $"지난달 같은 기간보다 {Math.Abs(diff):N0}원 {(diff > 0 ? "더 썼어요 ▲" : "덜 썼어요 ▼")}");
 
             // 예산
             Budgets = Data.Budgets

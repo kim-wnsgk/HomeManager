@@ -444,8 +444,19 @@ public static class AssetsDesk
 						(r.BreakdownText == "" ? "" : " " + r.BreakdownText, Brown, false));
 		sub.LineBreakMode = LineBreakMode.TailTruncation;
 		g.Add(new VerticalStackLayout { VerticalOptions = LayoutOptions.Center, Children = { title, sub } }, 1);
-		// 계좌번호가 있으면 복사 버튼
-		if (r.NumberText != "") { var copy = Clip.Button(() => r.NumberText); copy.Margin = new Thickness(8, 0, 0, 0); g.Add(copy, 2); }
+		// 통장 내역 (PC "내역" 버튼과 같음) + 계좌번호가 있으면 복사 버튼
+		var tools = new HorizontalStackLayout { Spacing = 6, VerticalOptions = LayoutOptions.Center, Margin = new Thickness(8, 0, 0, 0) };
+		var hist = new Border
+		{
+			BackgroundColor = Color.FromArgb("#E7F6EF"), StrokeThickness = 0, StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 6 },
+			Padding = new Thickness(7, 2), VerticalOptions = LayoutOptions.Center,
+			Content = new Label { Text = "내역", FontSize = 11, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#0E7C66") },
+		};
+		ToolTipProperties.SetText(hist, "이 통장에 그동안 들어오고 나간 내역");
+		Desktop.Tap(hist, () => _ = HomeManager.Mobile.Services.Nav.Push(AccountStatementDesk.Create(r.Account)), Color.FromArgb("#D3EFE2"));
+		tools.Add(hist);
+		if (r.NumberText != "") tools.Add(Clip.Button(() => r.NumberText));
+		g.Add(tools, 2);
 		var bal = DK.T(r.BalanceText, 14.5, true); bal.Margin = new Thickness(10, 0, 0, 0);
 		g.Add(bal, 3);
 		return AccountDrag(RowButton(WithGrip(g), () => EditAccount(r.Account), "눌러서 수정"), r.Account);

@@ -259,12 +259,8 @@ namespace HomeManager.Shell.ViewModels
         private void NextStatus(WeddingRow? row)
         {
             if (row == null) return;
-            var s = WeddingBooks.Statuses(Book);
-            var k = Array.IndexOf(s, row.Item.Status);
             var snapshot = Snapshot();
-            row.Item.Status = s[(k + 1) % s.Length];
-            // 완료로 바꾸면 낸 돈을 금액만큼 채움 (아직 안 적었을 때)
-            if (row.Item.Status == s[^1] && !row.Item.IsIncome && row.Item.Paid == 0 && row.Item.Price > 0) row.Item.Paid = row.Item.Price;
+            WeddingLogic.Advance(row.Item);
             Store.Save($"{Title} 상태: {row.Item.Name} → {row.Item.Status}");
             ShowToast($"'{row.Item.Name}' → {row.Item.Status}", () => Restore(snapshot));
             Refresh();
@@ -272,7 +268,7 @@ namespace HomeManager.Shell.ViewModels
 
         [RelayCommand] private void ClearFilters() { CategoryFilter = "전체"; StatusFilter = "전체"; Search = ""; }
 
-        private string Example => Book switch { WeddingBooks.Dowry => "냉장고", WeddingBooks.Honeymoon => "왕복 항공권", _ => "예식장 계약" };
+        private string Example => WeddingLogic.Example(Book);
 
         // ── 저장·되돌리기 ──
         private string Snapshot() => System.Text.Json.JsonSerializer.Serialize(Data);

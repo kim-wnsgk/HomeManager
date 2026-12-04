@@ -218,6 +218,8 @@ public static class AccountEditPage
 			Padding = new Thickness(16, 8, 16, 20),
 			Children =
 			{
+				new Button { Text = "📒 이 통장 내역 보기", Style = Sty("Secondary"), IsVisible = a != null, Margin = new Thickness(0, 4, 0, 6),
+					Command = new Command(() => { if (a != null) _ = VmPage.Push(AccountStatementPage.Create(a)); }) },
 				new Label { Text = "누구 것", Style = Sty("Field") }, Chips(vm, nameof(AccountEditVM.OwnerChips), nameof(AccountEditVM.SetOwnerCommand)),
 				new Label { Text = "종류", Style = Sty("Field") }, Chips(vm, nameof(AccountEditVM.KindChips), nameof(AccountEditVM.SetKindCommand)),
 				Field("은행·증권사", Entry(nameof(AccountEditVM.Bank), "예: KB국민, 키움증권")),

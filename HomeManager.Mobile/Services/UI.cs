@@ -177,14 +177,17 @@ public static class UI
 		rightSub.HorizontalOptions = LayoutOptions.End;
 		rightSub.SetBinding(VisualElement.IsVisibleProperty, nameof(RowItem.HasRightSub));
 
+		// 칸 사이 간격은 보이는 것에만 (아이콘·뱃지가 없는 줄이 왼쪽으로 밀려 들어가지 않게)
+		icon.Margin = new Thickness(0, 0, 10, 0);
+		badge.Margin = new Thickness(0, 0, 10, 0);
 		var g = new Grid
 		{
 			ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) },
-			ColumnSpacing = 10, Padding = new Thickness(0, 9)
+			ColumnSpacing = 0, Padding = new Thickness(0, 9)
 		};
 		g.Add(icon, 0); g.Add(badge, 1);
 		g.Add(new VerticalStackLayout { VerticalOptions = LayoutOptions.Center, Children = { title, sub } }, 2);
-		g.Add(new VerticalStackLayout { VerticalOptions = LayoutOptions.Center, Children = { right, rightSub } }, 3);
+		g.Add(new VerticalStackLayout { VerticalOptions = LayoutOptions.Center, Margin = new Thickness(10, 0, 0, 0), Children = { right, rightSub } }, 3);
 		g.SetBinding(VisualElement.OpacityProperty, nameof(RowItem.Opacity));
 		g.SetBinding(VisualElement.BackgroundColorProperty, nameof(RowItem.Bg));
 		if (tap != null)

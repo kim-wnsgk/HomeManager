@@ -4,6 +4,19 @@ PC와 맥의 Claude Code가 서로 남기는 기록입니다. **새 기록은 �
 
 ---
 
+## 2026-12-04 · PC · 결혼가계부·혼수준비부·신행부, 통장 내역, 변경 기록 잡음 제거 (PC·폰·맥)
+- 공통
+  - `Shared/Life/WeddingModels.cs`: 장부 3개(결혼/혼수/신행) 한 파일 `wedding.json` (GitHubSync.Files·ChangeLog.AreaOf "결혼 준비" 추가). 분류·상태·합계·다음 단계(`WeddingLogic.Advance`)·예시 글자 모두 여기
+  - `LedgerStore.AccountStatement(a)` + `StatementLine` + `StatementPeriods`(기간·검색·합계): 통장에 들어오고 나간 내역과 그때 잔액 (`AccountBalance`와 같은 규칙)
+  - 변경 기록: 일기·"동기화" 줄·주가/표시용 자동 값(LastPrice·PriceTime·Display·CycleStartDay 등)만 바뀐 수정은 안 남기고 예전 것도 숨김. 실제 값이 안 바뀐 '수정'도 안 남김
+- PC: 왼쪽 메뉴 "결혼 준비" 3개(`WeddingView`), 자산 탭 계좌 줄 "내역" 버튼 → 통장 내역 창(`AccountStatementView`, 기간·검색·두 번 눌러 고치기)
+- 폰: 더보기 › "결혼 준비" 타일 3개(`Pages/WeddingPages.cs`, 줄 누르면 다음 단계/수정/지우기, ＋로 추가, 예산·날짜 접기), 자산 탭에서 계좌 누르면 통장 내역(거기서 계좌 수정·번호 복사), 계좌 수정 화면에 "이 통장 내역 보기"
+  - 폰 다듬기: 목록 줄 왼쪽이 괜히 들어가 있던 것(아이콘·뱃지 없는 줄) 고침, "지난달 같은 기간보다 0원 같아요" 문구 고침(PC·맥도)
+- 맥: 사이드바 "결혼 준비" 3개(`Pages/Desk/WeddingDesk.cs`, PC와 같은 배치), 자산 계좌 줄 "내역" 버튼 → `AccountStatementDesk`
+- 확인: PC 빌드 오류 0 + 테스트 폴더로 결혼 3장부·상태 바꾸기·합계·통장 내역 숫자·화면 확인. 안드로이드 빌드 오류 0(맥 Desk 코드도 컴파일됨), 에뮬레이터(가짜 데이터)에서 결혼가계부 추가·상태·되돌리기, 통장 내역 확인
+- 못 한 것: 맥 실제 실행 화면
+- 맥에 부탁: 결혼가계부·혼수준비부·신행부 화면과 자산 › 계좌 "내역" 실제로 열어서 모양·동작 확인(특히 날짜 체크·DatePicker, 오른쪽 편집 칸 스크롤), 이상하면 고치고 기록
+
 ## 2026-12-03 · PC · 주가 자동 값 기록 제외, 선택칸 묶기·계좌번호 복사(PC), 끌 때 표시
 - 공통(`ChangeLog.cs`): 주식 시세 자동 값(LastPrice·ChangePct·PriceTime·MarketStatus)만 바뀐 '수정'은 기록 안 함. 예전에 남은 그런 기록도 `Load`에서 걸러서 안 보이고, 다음 저장 때 파일에서도 빠짐 → 맥·폰도 다음 빌드부터 같음
 - PC 부탁 처리 완료

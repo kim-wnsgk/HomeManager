@@ -28,7 +28,8 @@ public partial class AssetsVM : PageVM
 	{
 		"cards" => CardsPage.Create(), "stocks" => StocksPage.Create(), _ => AccountsPage.Create()
 	});
-	[RelayCommand] private Task EditAccount(AccountLine? a) => a == null ? Task.CompletedTask : HomeManager.Mobile.Services.Nav.Push(AccountEditPage.Create(a.A));
+	/// <summary>계좌 누름 → 통장 내역 (그 화면에서 계좌 수정도 가능 · PC·맥의 "내역"과 같음)</summary>
+	[RelayCommand] private Task EditAccount(AccountLine? a) => a == null ? Task.CompletedTask : HomeManager.Mobile.Services.Nav.Push(AccountStatementPage.Create(a.A));
 	/// <summary>길게 눌러 끌어서 순서 바꾸기 (계좌·카드 관리 화면과 같은 순서)</summary>
 	[RelayCommand] private void MoveAccount(ReorderPair p) { if (p.Dragged is AccountLine a && p.Target is AccountLine b) ReorderUI.MoveAndSave(Data.Accounts, a.A, b.A, "계좌"); }
 	[RelayCommand] private void MoveCard(ReorderPair p) { if (p.Dragged is CardLine a && p.Target is CardLine b) ReorderUI.MoveAndSave(Data.Cards, a.Card, b.Card, "카드"); }

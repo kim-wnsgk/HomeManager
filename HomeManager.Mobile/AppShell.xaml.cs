@@ -45,6 +45,9 @@ public partial class AppShell : Shell
 			new Screen("diary", () => Frame(Pages.Desk.DiaryDesk.Create(), "일기", Icons.Diary, null, null)),
 			new Screen("shopping", () => Frame(Pages.Desk.ShoppingDesk.Create(), "쇼핑 리스트", Icons.Cart, null, null)),
 			new Screen("schedule", () => Frame(Pages.Desk.ScheduleDesk.Create(), "일정", Icons.Calendar, null, null)),
+			new Screen("wedding", () => Frame(Pages.Desk.WeddingDesk.Create(HomeManager.Wedding.WeddingBooks.Wedding), "결혼가계부", Icons.Heart, null, null)),
+			new Screen("dowry", () => Frame(Pages.Desk.WeddingDesk.Create(HomeManager.Wedding.WeddingBooks.Dowry), "혼수준비부", Icons.Home, null, null)),
+			new Screen("honeymoon", () => Frame(Pages.Desk.WeddingDesk.Create(HomeManager.Wedding.WeddingBooks.Honeymoon), "신행부", Icons.Plane, null, null)),
 			new Screen("changes", () => Frame(Pages.Desk.ChangeLogDesk.Create(), "변경 기록", Icons.History, null, null)),
 			new Screen("appsettings", () => Frame(Pages.Desk.SettingsDesk.Create(app: true), "설정", Icons.Settings, null, null)),
 		};
@@ -77,6 +80,11 @@ public partial class AppShell : Shell
 		menu.Add(Nav(new NavEntry("일기", Icons.Diary, "diary", new[] { "diary" })));
 		menu.Add(Nav(new NavEntry("쇼핑 리스트", Icons.Cart, "shopping", new[] { "shopping" })));
 		menu.Add(Nav(new NavEntry("일정", Icons.Calendar, "schedule", new[] { "schedule" })));
+		// 결혼 준비 (PC 사이드바와 같은 구성)
+		menu.Add(SectionTitle("결혼 준비", 18));
+		menu.Add(Nav(new NavEntry("결혼가계부", Icons.Heart, "wedding", new[] { "wedding" })));
+		menu.Add(Nav(new NavEntry("혼수준비부", Icons.Home, "dowry", new[] { "dowry" })));
+		menu.Add(Nav(new NavEntry("신행부", Icons.Plane, "honeymoon", new[] { "honeymoon" })));
 		// 변경 기록: 누가·언제·무엇을 (다른 기기에서 받은 새 기록 수를 함께 표시)
 		// 앱 전체: 변경 기록 + 설정(동기화·이 기기 사용자·업데이트·데이터·로그 — 가계부 설정 탭에서 뺀 것)
 		menu.Add(SectionTitle("앱", 18));

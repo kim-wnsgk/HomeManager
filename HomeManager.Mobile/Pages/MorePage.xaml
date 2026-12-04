@@ -50,6 +50,12 @@
             </Border>
             <Border Style="{StaticResource Card}">
                 <VerticalStackLayout>
+                    <Label Text="결혼 준비" Style="{StaticResource CardTitle}" />
+                    <FlexLayout Wrap="Wrap" BindableLayout.ItemsSource="{Binding WeddingTiles}" BindableLayout.ItemTemplate="{StaticResource TileTemplate}" />
+                </VerticalStackLayout>
+            </Border>
+            <Border Style="{StaticResource Card}">
+                <VerticalStackLayout>
                     <Label Text="설정" Style="{StaticResource CardTitle}" />
                     <FlexLayout Wrap="Wrap" BindableLayout.ItemsSource="{Binding SetupTiles}" BindableLayout.ItemTemplate="{StaticResource TileTemplate}" />
                 </VerticalStackLayout>

@@ -175,6 +175,11 @@ public partial class MoreVM : ObservableObject
 		new("🚗", "차계부", "car", "#E7EFFE"), new("📊", "통계", "stats", "#EFE9FB"),
 		new("📅", "고정·예정", "upcoming", "#FFF1E0"), new("🎯", "예산", "budget", "#E3F6EC"),
 	};
+	public List<Tile> WeddingTiles { get; } = new()
+	{
+		new("💍", "결혼가계부", "wedding:결혼", "#FDECEF"), new("🛋", "혼수준비부", "wedding:혼수", "#FFF1E0"),
+		new("✈️", "신행부", "wedding:신행", "#E7EFFE"),
+	};
 	public List<Tile> SetupTiles { get; } = new()
 	{
 		new("🏦", "계좌", "accounts", "#F1F3F6"), new("💳", "카드", "cards", "#F1F3F6"),
@@ -187,6 +192,7 @@ public partial class MoreVM : ObservableObject
 		"memo" => MemoListPage.Create(), "diary" => DiaryPageBuilder.Create(), "shopping" => ShoppingPage.Create(), "schedule" => SchedulePage.Create(),
 		"car" => CarPage.Create(), "stats" => StatsPage.Create(), "budget" => BudgetsPage.Create(),
 		"accounts" => AccountsPage.Create(), "changes" => ChangeLogPage.Create(), "cards" => CardsPage.Create(), "stocks" => StocksPage.Create(), "categories" => CategoriesPage.Create(),
+		_ when key.StartsWith("wedding:") => WeddingPage.Create(key[8..]),
 		_ => new UpcomingPage()
 	});
 }

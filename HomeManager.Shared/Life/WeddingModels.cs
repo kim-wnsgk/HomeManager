@@ -127,6 +127,25 @@ namespace HomeManager.Wedding
             i.Name = i.Name.Trim(); i.Vendor = i.Vendor.Trim();
         }
 
+        /// <summary>상태를 다음 단계로 (마지막이면 처음으로). 완료로 바꾸면 낸 돈이 비어 있을 때 금액만큼 채움. PC·폰·맥 공통</summary>
+        public static void Advance(WeddingItem i)
+        {
+            var s = WeddingBooks.Statuses(i.Book);
+            var k = Array.IndexOf(s, i.Status);
+            i.Status = s[(k + 1) % s.Length];
+            if (i.Status == s[^1] && !i.IsIncome && i.Paid == 0 && i.Price > 0) i.Paid = i.Price;
+        }
+
+        /// <summary>이름 칸 예시</summary>
+        public static string Example(string book) => book switch
+        {
+            WeddingBooks.Dowry => "냉장고", WeddingBooks.Honeymoon => "왕복 항공권", _ => "예식장 계약",
+        };
+
+        /// <summary>항목 한 줄 설명: 업체 · 누가 · 날짜</summary>
+        public static string SubLine(WeddingItem i) =>
+            string.Join(" · ", new[] { i.Vendor, i.PaidBy, i.Date is { } d ? $"{d:yyyy.MM.dd (ddd)}" : "" }.Where(x => !string.IsNullOrWhiteSpace(x)));
+
         /// <summary>D-day 글자 ("D-30", "D-day", "D+3")</summary>
         public static string DDay(DateTime? date, DateTime? today = null)
         {
