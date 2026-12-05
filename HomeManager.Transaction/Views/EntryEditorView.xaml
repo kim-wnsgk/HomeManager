@@ -133,12 +133,13 @@
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
             <StackPanel>
                 <TextBlock Text="내용 (예: 이마트 장보기)" Style="{StaticResource FieldLabel}"/>
-                <ComboBox IsEditable="True" ItemsSource="{Binding RecentDescriptions}" StaysOpenOnEdit="True"
+                <!-- 앞글자 자동 채우기는 한글 조합 중에 엉뚱한 말(잭슨빌…)로 바뀌어서 끔 → 치는 글자가 들어간 예전 내용만 목록에 보여줌 -->
+                <ComboBox x:Name="DescBox" IsEditable="True" IsTextSearchEnabled="False" ItemsSource="{Binding RecentDescriptions}" StaysOpenOnEdit="True"
                           Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}"/>
             </StackPanel>
             <StackPanel Grid.Column="2">
                 <TextBlock Text="분류" Style="{StaticResource FieldLabel}"/>
-                <ComboBox ItemsSource="{Binding Categories}" IsEditable="True"
+                <ComboBox ItemsSource="{Binding Categories}" IsEditable="True" IsTextSearchEnabled="False"
                           Text="{Binding Category, UpdateSourceTrigger=PropertyChanged}"/>
             </StackPanel>
         </Grid>
