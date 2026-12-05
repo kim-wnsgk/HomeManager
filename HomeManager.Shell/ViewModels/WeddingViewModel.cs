@@ -22,6 +22,10 @@ namespace HomeManager.Shell.ViewModels
         public bool IsDone => Item.Status == WeddingBooks.DoneStatus(Item.Book);
         public bool IsIncome => Item.IsIncome;
         public string PaidBy => Item.PaidBy;
+        /// <summary>결제 방식 · 누구 카드·계좌 (예: "신용카드 · 남편 삼성카드 iD")</summary>
+        public string PayText => WeddingPay.Label(HomeManager.Transaction.Services.LedgerStore.Instance, Item);
+        public HomeManager.Transaction.Models.BankIcons.Icon? PayIcon => WeddingPay.IconOf(HomeManager.Transaction.Services.LedgerStore.Instance, Item);
+        public bool HasPayIcon => PayIcon != null;
         public DateTime? Date => Item.Date;
         public string DateText => Item.Date is { } d ? $"{d:yyyy.MM.dd (ddd)}" : "";
         public string DDay => Item.Date is { } && !IsDone ? WeddingLogic.DDay(Item.Date) : "";
@@ -109,6 +113,27 @@ namespace HomeManager.Shell.ViewModels
         [ObservableProperty] private string _ePrice = "";
         [ObservableProperty] private string _ePaid = "";
         [ObservableProperty] private string _ePaidBy = "공동";
+        // 결제 방식 + 어떤 카드·계좌로 (누구 것) — 폰·맥과 같음
+        [ObservableProperty] private string _ePayMethod = "";
+        [ObservableProperty] private List<HomeManager.Transaction.ViewModels.Option> _eSources = new();
+        [ObservableProperty] private string _ePayWithId = "";
+        public List<string> PayMethodList => WeddingPay.Methods.Select(WeddingPay.MethodText).ToList();
+        /// <summary>콤보박스는 "(안 정함)" 글자, 저장은 ""</summary>
+        public string EPayMethodText
+        {
+            get => WeddingPay.MethodText(EPayMethod);
+            set => EPayMethod = WeddingPay.Methods.FirstOrDefault(m => WeddingPay.MethodText(m) == value) ?? "";
+        }
+        public bool ENeedsSource => WeddingPay.NeedsSource(EPayMethod);
+        public string ESourceLabel => WeddingPay.SourceLabel(EPayMethod);
+        partial void OnEPayMethodChanged(string value)
+        {
+            var keep = EPayWithId;
+            ESources = WeddingPay.Choices(HomeManager.Transaction.Services.LedgerStore.Instance, value)
+                .Select(c => new HomeManager.Transaction.ViewModels.Option(c.Id, c.Text, c.Owner) { Icon = c.Icon }).ToList();
+            EPayWithId = ESources.Any(o => o.Id == keep) ? keep : "";
+            OnPropertyChanged(nameof(EPayMethodText)); OnPropertyChanged(nameof(ENeedsSource)); OnPropertyChanged(nameof(ESourceLabel));
+        }
         [ObservableProperty] private string _eStatus = "";
         [ObservableProperty] private DateTime? _eDate;
         [ObservableProperty] private string _eMemo = "";
@@ -208,7 +233,7 @@ namespace HomeManager.Shell.ViewModels
         {
             Editing = null; Error = "";
             ECategory = CategoryFilter != "전체" ? CategoryFilter : CategoryList[0];
-            EName = ""; EVendor = ""; EBudget = ""; EPrice = ""; EPaid = ""; EPaidBy = "공동";
+            EName = ""; EVendor = ""; EBudget = ""; EPrice = ""; EPaid = ""; EPaidBy = "공동"; EPayWithId = ""; EPayMethod = "";
             EStatus = WeddingBooks.FirstStatus(Book); EDate = null; EMemo = "";
         }
 
@@ -221,6 +246,7 @@ namespace HomeManager.Shell.ViewModels
             ECategory = i.Category; EName = i.Name; EVendor = i.Vendor;
             EBudget = i.Budget > 0 ? $"{i.Budget:N0}" : ""; EPrice = i.Price > 0 ? $"{i.Price:N0}" : ""; EPaid = i.Paid > 0 ? $"{i.Paid:N0}" : "";
             EPaidBy = i.PaidBy; EStatus = i.Status; EDate = i.Date; EMemo = i.Memo;
+            EPayWithId = i.PayWithId ?? ""; EPayMethod = i.PayMethod ?? ""; OnEPayMethodChanged(EPayMethod); EPayWithId = i.PayWithId ?? "";
         }
 
         [RelayCommand]
@@ -235,6 +261,7 @@ namespace HomeManager.Shell.ViewModels
             i.Category = string.IsNullOrWhiteSpace(ECategory) ? "기타" : ECategory.Trim();
             i.Name = EName; i.Vendor = EVendor ?? ""; i.Budget = budget.Value; i.Price = price.Value; i.Paid = paid.Value;
             i.PaidBy = EPaidBy ?? "공동"; i.Status = EStatus ?? ""; i.Date = EDate; i.Memo = (EMemo ?? "").Trim();
+            i.PayMethod = EPayMethod ?? ""; i.PayWithId = EPayWithId ?? "";
             WeddingLogic.FixUp(i);
             if (isNew) Data.Items.Add(i);
             Store.Save($"{Title} {(isNew ? "추가" : "수정")}: {i.Name}");

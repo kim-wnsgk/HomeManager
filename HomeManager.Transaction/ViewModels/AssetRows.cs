@@ -35,7 +35,7 @@ namespace HomeManager.Transaction.ViewModels
             (InterestBefore, InterestAfter) = store.ExpectedInterest(a);
             Flow = LedgerStore.IsLoan(a) ? "" : MonthInsights.AccountMonthFlow(store, a);
         }
-        public string Title => string.IsNullOrWhiteSpace(Account.Name) ? Account.Bank : $"{Account.Bank} · {Account.Name}";
+        public string Title => BankIcons.ShortName(Account);   // 아이콘에 은행이 보이면 은행은 빼고 이름만
         public BankIcons.Icon Icon => BankIcons.ForAccount(Account);
         public string NumberText => string.IsNullOrWhiteSpace(Account.Number) ? "" : Account.Number;
         public string BalanceText => $"{Balance:N0}원";
@@ -114,7 +114,7 @@ namespace HomeManager.Transaction.ViewModels
             ? $"{NextBill.PayDate:M.d} 결제 예정 {NextBill.Remaining:N0}원"
             : $"{NextBill.PayDate:M.d} 결제분 없음";
         public string NextBillSub => NextBill == null ? "" : $"{NextBill.From:M.d}~{NextBill.To:M.d} 이용분";
-        public string Title => Card.Display;
+        public string Title => BankIcons.ShortName(Card);   // 아이콘에 카드사가 보이면 이름만
         public string Sub => string.Join(" · ", new[]
         {
             Card.Kind,

@@ -62,5 +62,21 @@ namespace HomeManager.Transaction.Models
         public static Icon ForAccount(AccountInfo a) =>
             string.IsNullOrWhiteSpace(a.Bank) && a.Kind == "현금" ? For("현금") : For(string.IsNullOrWhiteSpace(a.Bank) ? a.Name : a.Bank);
         public static Icon ForCard(CardInfo c) => For(string.IsNullOrWhiteSpace(c.Issuer) ? c.Name : c.Issuer);
+
+        /// <summary>아는 은행·카드사라 아이콘에 이름이 보이는지 (모르면 회색 앞 두 글자)</summary>
+        public static bool IsKnown(string? name) => !string.IsNullOrWhiteSpace(name) && For(name).Bg != "#8A94A6";
+
+        /// <summary>
+        /// 아이콘 옆에 쓸 계좌 이름: 아이콘에 은행이 보이면 은행은 빼고 이름만 ("우리" 아이콘 + "우월한 월급 통장").
+        /// 이름이 없거나 모르는 은행이면 예전처럼 은행까지
+        /// </summary>
+        public static string ShortName(AccountInfo a) =>
+            string.IsNullOrWhiteSpace(a.Name) ? a.Display.Trim()
+            : IsKnown(a.Bank) ? a.Name.Trim()
+            : string.IsNullOrWhiteSpace(a.Bank) ? a.Name.Trim() : $"{a.Bank} · {a.Name}".Trim();
+
+        /// <summary>아이콘 옆에 쓸 카드 이름: 아이콘에 카드사가 보이면 카드사는 빼고 이름만</summary>
+        public static string ShortName(CardInfo c) =>
+            string.IsNullOrWhiteSpace(c.Name) || !IsKnown(c.Issuer) ? c.Display : c.Name.Trim();
     }
 }

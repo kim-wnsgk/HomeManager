@@ -79,6 +79,10 @@ namespace HomeManager.Wedding
         public decimal   Price    { get; set; }           // 실제 금액 (계약·구매 가격)
         public decimal   Paid     { get; set; }           // 지금까지 낸 돈 (계약금 등)
         public string    PaidBy   { get; set; } = "공동";
+        /// <summary>결제 방식 (신용카드·체크카드·계좌이체·현금…, ""는 안 정함) — WeddingPay</summary>
+        public string    PayMethod { get; set; } = "";
+        /// <summary>어떤 카드·계좌로 냈는지 (가계부의 카드·계좌 Id, 누구 것인지 보임)</summary>
+        public string    PayWithId { get; set; } = "";
         public string    Status   { get; set; } = "";
         public DateTime? Date     { get; set; }           // 예약일·결제 예정일·받는 날
         public string    Memo     { get; set; } = "";
@@ -125,6 +129,7 @@ namespace HomeManager.Wedding
             if (i.Price < 0) i.Price = 0;
             if (i.Paid < 0) i.Paid = 0;
             i.Name = i.Name.Trim(); i.Vendor = i.Vendor.Trim();
+            WeddingPay.FixUp(i);
         }
 
         /// <summary>상태를 다음 단계로 (마지막이면 처음으로). 완료로 바꾸면 낸 돈이 비어 있을 때 금액만큼 채움. PC·폰·맥 공통</summary>
@@ -144,7 +149,7 @@ namespace HomeManager.Wedding
 
         /// <summary>항목 한 줄 설명: 업체 · 누가 · 날짜</summary>
         public static string SubLine(WeddingItem i) =>
-            string.Join(" · ", new[] { i.Vendor, i.PaidBy, i.Date is { } d ? $"{d:yyyy.MM.dd (ddd)}" : "" }.Where(x => !string.IsNullOrWhiteSpace(x)));
+            string.Join(" · ", new[] { i.Vendor, i.PaidBy, WeddingPay.Label(HomeManager.Transaction.Services.LedgerStore.Instance, i), i.Date is { } d ? $"{d:yyyy.MM.dd (ddd)}" : "" }.Where(x => !string.IsNullOrWhiteSpace(x)));
 
         /// <summary>D-day 글자 ("D-30", "D-day", "D+3")</summary>
         public static string DDay(DateTime? date, DateTime? today = null)

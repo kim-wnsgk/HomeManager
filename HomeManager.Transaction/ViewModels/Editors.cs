@@ -30,10 +30,10 @@ namespace HomeManager.Transaction.ViewModels
         public BankIcons.Icon? Icon { get; init; }
         public bool HasIcon => Icon != null;
         public static Option Of(AccountInfo a) =>
-            new Option(a.Id, a.Display, a.Owner, $"{a.Kind} · {LedgerStore.Instance.AccountBalance(a) + LedgerStore.Instance.StockValueOf(a):N0}원",
+            new Option(a.Id, BankIcons.ShortName(a), a.Owner, $"{a.Kind} · {LedgerStore.Instance.AccountBalance(a) + LedgerStore.Instance.StockValueOf(a):N0}원",
                 a.Kind, Array.IndexOf(AccountKinds.List, a.Kind) is var i and >= 0 ? i : 90) { Icon = BankIcons.ForAccount(a) };
         public static Option Of(CardInfo c) =>
-            new Option(c.Id, c.Display, c.Owner, c.Kind == PayMethods.Credit ? $"신용 · {c.PaymentDay}일 결제"
+            new Option(c.Id, BankIcons.ShortName(c), c.Owner, c.Kind == PayMethods.Credit ? $"신용 · {c.PaymentDay}일 결제"
                 : c.Kind == PayMethods.EasyPay ? (LedgerStore.Instance.CardName(c.LinkedCardId) is { Length: > 0 } via ? $"간편결제 → {via}" : "간편결제 · 바로 출금")
                 : "체크 · 바로 출금",
                 c.Kind == PayMethods.Credit ? "신용카드" : c.Kind == PayMethods.Check ? "체크카드" : c.Kind,

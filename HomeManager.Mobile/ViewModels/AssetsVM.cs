@@ -117,7 +117,7 @@ public class AccountLine
 		StockValue = AppState.Store.StockValueOf(a);
 		(_, _interestAfter) = AppState.Store.ExpectedInterest(a);
 	}
-	public string Title => string.IsNullOrWhiteSpace(A.Name) ? A.Bank : $"{A.Bank} · {A.Name}";
+	public string Title => BankIcons.ShortName(A);   // 아이콘에 은행이 보이면 은행은 빼고 이름만
 	public string Sub => string.Join(" · ", new[]
 	{
 		A.Number,
@@ -159,7 +159,7 @@ public class CardLine
 		Card = c; ThisMonth = thisMonth;
 		if (c.Kind == PayMethods.Credit) Bill = AppState.Store.NextBill(c);
 	}
-	public string Title => Card.Display;
+	public string Title => BankIcons.ShortName(Card);
 	private BankIcons.Icon Ic => BankIcons.ForCard(Card);
 	public string IconText => Ic.Text;
 	public Color IconBg => Color.FromArgb(Ic.Bg);

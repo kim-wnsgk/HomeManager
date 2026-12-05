@@ -1,4 +1,5 @@
 using HomeManager.Mobile.Services;
+using HomeManager.Mobile.ViewModels;
 using HomeManager.Transaction.Models;
 using HomeManager.Transaction.Services;
 using HomeManager.Wedding;
@@ -60,7 +61,21 @@ public static class WeddingDesk
 
 		// 편집
 		private readonly Label _editorTitle = new() { FontSize = 15, FontAttributes = FontAttributes.Bold, TextColor = DK.Text };
-		private Picker _eCat = null!, _eStatus = null!, _ePaidBy = null!;
+		private Picker _eCat = null!, _eStatus = null!, _ePaidBy = null!, _eMethod = null!;
+		// 결제 방식 + 어떤 카드·계좌로 (누구 것) — PC·폰과 같음
+		private GroupPicker _eSource = null!;
+		private View _eSourceField = null!;
+		private Label _eSourceLabel = null!;
+		private static string MethodOf(object? text) => WeddingPay.Methods.FirstOrDefault(m => WeddingPay.MethodText(m) == text as string) ?? "";
+		private void UpdateSources(string? keepId)
+		{
+			var m = MethodOf(_eMethod.SelectedItem);
+			var list = WeddingPay.Choices(AppState.Store, m).Select(c => new Opt(c.Id, c.Text, c.Owner) { Icon = c.Icon }).ToList();
+			_eSource.ItemsSource = list;
+			_eSource.SelectedItem = list.FirstOrDefault(o => o.Id == keepId) ?? list.FirstOrDefault();
+			_eSourceLabel.Text = WeddingPay.SourceLabel(m);
+			_eSourceField.IsVisible = WeddingPay.NeedsSource(m);
+		}
 		private Entry _eName = null!, _eVendor = null!, _eBudget = null!, _ePrice = null!, _ePaid = null!;
 		private CheckBox _eHasDate = null!;
 		private readonly DatePicker _eDate = new() { FontSize = 13, Format = "yyyy.MM.dd (ddd)", TextColor = DK.Text, VerticalOptions = LayoutOptions.Center };
@@ -130,6 +145,11 @@ public static class WeddingDesk
 			(var eCatBox, _eCat) = ComboBox(Cats, Cats[0], c => UpdateIncome());
 			(var eStatusBox, _eStatus) = ComboBox(Statuses, Statuses[0], _ => { });
 			(var ePaidByBox, _ePaidBy) = ComboBox(WeddingBooks.Payers, "공동", _ => { });
+			var methodTexts = WeddingPay.Methods.Select(WeddingPay.MethodText).ToList();
+			_eSource = new GroupPicker { Title = "카드·계좌 선택", FontSize = 13 };
+			_eSourceLabel = DK.FieldLabel("어떤 카드? (누구 것)");
+			_eSourceField = DK.Stack(0, _eSourceLabel, DK.Input(_eSource));
+			(var eMethodBox, _eMethod) = ComboBox(methodTexts, methodTexts[0], _ => UpdateSources((_eSource.SelectedItem as Opt)?.Id));
 			(var eHasDateRow, _eHasDate) = CheckRow("정함", false, v => _eDate.IsEnabled = v);
 			_eMemo = new Editor { FontSize = 13, TextColor = DK.Text, HeightRequest = 70 };
 			foreach (var e in new[] { _eName, _eVendor, _eBudget, _ePrice, _ePaid }) e.Completed += (_, _) => SaveItem();
@@ -146,6 +166,8 @@ public static class WeddingDesk
 				Fld("업체 · 어디서", eVendorBox),
 				DK.Cols("*,10,*", 0, Fld("예산", eBudgetBox), new ContentView(), Fld(priceLabel, ePriceBox)),
 				DK.Cols("*,10,*", 0, _ePaidField, new ContentView(), Fld("누가", ePaidByBox)),
+				Fld("결제 방식", eMethodBox),
+				_eSourceField,
 				DK.Cols("*,10,*", 0, Fld("상태", eStatusBox), new ContentView(), Fld(dateLabel, DK.Cols("Auto,*", 0, eHasDateRow, DK.Input(_eDate)))),
 				Fld("메모", DK.Input(_eMemo)),
 				_error,
@@ -246,7 +268,7 @@ public static class WeddingDesk
 			{
 				Spans =
 				{
-					new Span { Text = string.Join(" ", new[] { i.PaidBy, i.Date is { } d ? $"{d:yyyy.MM.dd (ddd)}" : "" }.Where(x => x != "")) },
+					new Span { Text = string.Join(" · ", new[] { i.PaidBy, WeddingPay.Label(AppState.Store, i), i.Date is { } d ? $"{d:yyyy.MM.dd (ddd)}" : "" }.Where(x => x != "")) },
 					new Span { Text = dday != "" ? "  " + dday : "", TextColor = DK.Expense, FontAttributes = FontAttributes.Bold },
 					new Span { Text = i.Memo != "" ? "  📝 " + i.Memo : "" },
 				}
@@ -266,7 +288,7 @@ public static class WeddingDesk
 
 			var g = new Grid { ColumnDefinitions = { new(new GridLength(90)), new(GridLength.Star), new(GridLength.Auto) }, ColumnSpacing = 8, Padding = new Thickness(4, 0) };
 			g.Add(pill, 0);
-			g.Add(DK.Stack(2, name, sub), 1);
+			g.Add(DK.Stack(2, name, DK.WithPayIcon(sub, WeddingPay.IconOf(AppState.Store, i))), 1);   // 어떤 카드·계좌로 냈는지 은행 아이콘
 			g.Add(DK.Stack(2, amount, detail), 2);
 			var row = RowButton(g, () => Edit(i));
 			if (_editing == i) row.BackgroundColor = DK.PrimaryLight;
@@ -282,6 +304,7 @@ public static class WeddingDesk
 			_eName.Text = _eVendor.Text = _eBudget.Text = _ePrice.Text = _ePaid.Text = _eMemo.Text = "";
 			_eName.Placeholder = "예: " + WeddingLogic.Example(_book);
 			_ePaidBy.SelectedItem = "공동"; _eStatus.SelectedItem = Statuses[0];
+			_eMethod.SelectedItem = WeddingPay.MethodText(""); UpdateSources(null);
 			_eHasDate.IsChecked = false; _eDate.IsEnabled = false; _eDate.Date = DateTime.Today;
 			_error.IsVisible = false;
 			_deleteHolder.Content = null;
@@ -298,6 +321,7 @@ public static class WeddingDesk
 			_eName.Text = i.Name; _eVendor.Text = i.Vendor;
 			_eBudget.Text = i.Budget > 0 ? $"{i.Budget:N0}" : ""; _ePrice.Text = i.Price > 0 ? $"{i.Price:N0}" : ""; _ePaid.Text = i.Paid > 0 ? $"{i.Paid:N0}" : "";
 			_ePaidBy.SelectedItem = i.PaidBy; _eStatus.SelectedItem = i.Status;
+			_eMethod.SelectedItem = WeddingPay.MethodText(i.PayMethod); UpdateSources(i.PayWithId);
 			_eHasDate.IsChecked = i.Date != null; _eDate.IsEnabled = i.Date != null; _eDate.Date = i.Date ?? DateTime.Today;
 			_eMemo.Text = i.Memo;
 			_error.IsVisible = false;
@@ -326,6 +350,7 @@ public static class WeddingDesk
 			i.Category = _eCat.SelectedItem as string ?? "기타";
 			i.Name = _eName.Text ?? ""; i.Vendor = _eVendor.Text ?? ""; i.Budget = b.Value; i.Price = p.Value; i.Paid = pd.Value;
 			i.PaidBy = _ePaidBy.SelectedItem as string ?? "공동"; i.Status = _eStatus.SelectedItem as string ?? "";
+			i.PayMethod = MethodOf(_eMethod.SelectedItem); i.PayWithId = (_eSource.SelectedItem as Opt)?.Id ?? "";
 			i.Date = _eHasDate.IsChecked ? _eDate.Date.Date : null; i.Memo = (_eMemo.Text ?? "").Trim();
 			WeddingLogic.FixUp(i);
 			if (isNew) Data.Items.Add(i);

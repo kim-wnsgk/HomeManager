@@ -128,9 +128,9 @@ public record Opt(string Id, string Text, string Owner = "", string Sub = "", st
 	public BankIcons.Icon? Icon { get; init; }
 	/// <summary>선택 목록에서 묶는 이름 (계좌 종류 / 신용카드·체크카드) — GroupPicker가 이걸로 묶어 보여줌</summary>
 	public static Opt Of(AccountInfo a) =>
-		new(a.Id, a.Display, a.Owner, $"{AppState.Store.AccountBalance(a) + AppState.Store.StockValueOf(a):N0}원", a.Kind) { Icon = BankIcons.ForAccount(a) };
+		new(a.Id, BankIcons.ShortName(a), a.Owner, $"{AppState.Store.AccountBalance(a) + AppState.Store.StockValueOf(a):N0}원", a.Kind) { Icon = BankIcons.ForAccount(a) };
 	public static Opt Of(CardInfo c) =>
-		new(c.Id, c.Display, c.Owner,
+		new(c.Id, BankIcons.ShortName(c), c.Owner,
 			c.Kind == PayMethods.Credit ? $"신용 {c.PaymentDay}일" : c.Kind == PayMethods.EasyPay ? EasySub(c) : "체크 · 바로 출금",
 			c.Kind == PayMethods.Credit ? "신용카드" : c.Kind == PayMethods.EasyPay ? "간편결제" : "체크카드") { Icon = BankIcons.ForCard(c) };
 	private static string EasySub(CardInfo c) =>

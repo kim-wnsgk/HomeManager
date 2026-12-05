@@ -195,7 +195,7 @@ public static class CardsDesk
 		top.Add(Reorder.Handle(), 0);   // 끌어서 순서 바꾸기
 		var badge = DK.BankAndOwner(BankIcons.ForCard(r.Card), r.Card.Owner); badge.Margin = new Thickness(0, 0, 8, 0);
 		top.Add(badge, 1);
-		top.Add(new Label { Text = r.Card.Display, FontSize = 14, FontAttributes = FontAttributes.Bold, TextColor = DK.Text, LineBreakMode = LineBreakMode.TailTruncation, VerticalOptions = LayoutOptions.Center }, 2);
+		top.Add(new Label { Text = BankIcons.ShortName(r.Card), FontSize = 14, FontAttributes = FontAttributes.Bold, TextColor = DK.Text, LineBreakMode = LineBreakMode.TailTruncation, VerticalOptions = LayoutOptions.Center }, 2);
 		top.Add(new Label { Text = $"{r.ThisMonth:N0}원", FontSize = 14, FontAttributes = FontAttributes.Bold, TextColor = DK.Expense, VerticalOptions = LayoutOptions.Center }, 3);
 
 		var bottom = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, Margin = new Thickness(0, 6, 0, 0) };

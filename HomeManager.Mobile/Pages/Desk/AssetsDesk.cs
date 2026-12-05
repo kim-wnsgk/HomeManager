@@ -886,7 +886,7 @@ public static class AssetsDesk
 		}
 		/// <summary>이번 달 들어온·나간 돈 (PC·폰과 같음)</summary>
 		public string Flow => LedgerStore.IsLoan(Account) ? "" : MonthInsights.AccountMonthFlow(Store, Account);
-		public string Title => string.IsNullOrWhiteSpace(Account.Name) ? Account.Bank : $"{Account.Bank} · {Account.Name}";
+		public string Title => BankIcons.ShortName(Account);   // 아이콘에 은행이 보이면 은행은 빼고 이름만
 		public string NumberText => string.IsNullOrWhiteSpace(Account.Number) ? "" : Account.Number;
 		public string BalanceText => $"{Balance:N0}원";
 		public string BreakdownText => StockValue != 0 ? $"예수금 {Cash:N0} · 주식 {StockValue:N0}" : "";
@@ -953,7 +953,7 @@ public static class AssetsDesk
 				MonthlyInterest = Math.Round(Remaining * a.InterestRate / 1200m, 0);
 		}
 		public decimal NextTotal => Next is { } n ? n.principal + n.interest : MonthlyInterest;
-		public string Title => string.IsNullOrWhiteSpace(Account.Name) ? $"{Account.Bank} {Account.LoanType}".Trim() : $"{Account.Bank} · {Account.Name}";
+		public string Title => string.IsNullOrWhiteSpace(Account.Name) ? $"{Account.Bank} {Account.LoanType}".Trim() : BankIcons.ShortName(Account);
 		public string TypeText => string.IsNullOrEmpty(Account.LoanType) ? "대출" : Account.LoanType;
 		public string Sub => string.Join(" · ", new[]
 		{
@@ -1010,7 +1010,7 @@ public static class AssetsDesk
 			? $"{NextBill.PayDate:M.d} 결제 예정 {NextBill.Remaining:N0}원"
 			: $"{NextBill.PayDate:M.d} 결제분 없음";
 		public string NextBillSub => NextBill == null ? "" : $"{NextBill.From:M.d}~{NextBill.To:M.d} 이용분";
-		public string Title => Card.Display;
+		public string Title => BankIcons.ShortName(Card);   // 아이콘에 카드사가 보이면 이름만
 		public string Sub => string.Join(" · ", new[]
 		{
 			Card.Kind,

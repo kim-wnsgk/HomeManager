@@ -95,8 +95,10 @@ public partial class WeddingVM : ObservableObject
 		var s = WeddingBooks.Statuses(i.Book);
 		var done = i.Status == s[^1];
 		var dday = i.Date is { } && !done ? WeddingLogic.DDay(i.Date) : "";
+		var ic = WeddingPay.IconOf(AppState.Store, i);   // 어떤 카드·계좌로 냈는지 은행 아이콘
 		return new RowItem
 		{
+			Icon = ic?.Text ?? "", IconBg = ic == null ? null : Color.FromArgb(ic.Bg), IconFg = ic == null ? Colors.White : Color.FromArgb(ic.Fg),
 			Badge = i.Status, BadgeColor = Color.FromArgb(done ? "#2E9E6A" : i.Status == s[0] ? "#9AA3AF" : "#3B6FE0"),
 			Title = i.Name,
 			Sub = string.Join(" · ", new[] { WeddingLogic.SubLine(i), dday }.Where(x => x != "")),
@@ -274,6 +276,21 @@ public partial class WeddingEditVM : ObservableObject
 	[ObservableProperty] private bool _hasDate;
 	[ObservableProperty] private DateTime _date = DateTime.Today;
 	[ObservableProperty] private string _memo = "";
+	// 결제 방식 + 어떤 카드·계좌로 (누구 것)
+	[ObservableProperty] private string _payMethod = "";
+	[ObservableProperty] private List<Opt> _sources = new();
+	[ObservableProperty] private Opt? _source;
+	public bool NeedsSource => WeddingPay.NeedsSource(PayMethod);
+	public string SourceLabel => WeddingPay.SourceLabel(PayMethod);
+	public List<Chip> MethodChips => WeddingPay.Methods.Select(m => new Chip(m == "" ? "안 정함" : m, m == PayMethod, null, m)).ToList();
+	partial void OnPayMethodChanged(string value)
+	{
+		var keep = Source?.Id;
+		Sources = WeddingPay.Choices(AppState.Store, value).Select(c => new Opt(c.Id, c.Text, c.Owner) { Icon = c.Icon }).ToList();
+		Source = Sources.FirstOrDefault(o => o.Id == keep) ?? Sources.FirstOrDefault();
+		OnPropertyChanged(nameof(MethodChips)); OnPropertyChanged(nameof(NeedsSource)); OnPropertyChanged(nameof(SourceLabel));
+	}
+	[RelayCommand] private void SetPayMethod(string m) => PayMethod = m;
 
 	public bool IsIncome => Book == WeddingBooks.Wedding && WeddingBooks.IsIncomeCategory(Category);
 	public bool NotIncome => !IsIncome;
@@ -291,6 +308,8 @@ public partial class WeddingEditVM : ObservableObject
 		Category = item.Category; Name = item.Name; Vendor = item.Vendor;
 		Budget = item.Budget > 0 ? $"{item.Budget:N0}" : ""; Price = item.Price > 0 ? $"{item.Price:N0}" : ""; Paid = item.Paid > 0 ? $"{item.Paid:N0}" : "";
 		PaidBy = item.PaidBy; Status = item.Status; HasDate = item.Date != null; Date = item.Date ?? DateTime.Today; Memo = item.Memo;
+		PayMethod = item.PayMethod ?? "";
+		Source = Sources.FirstOrDefault(o => o.Id == item.PayWithId) ?? Sources.FirstOrDefault();
 	}
 
 	[RelayCommand] private void SetCategory(string c) => Category = c;
@@ -311,6 +330,7 @@ public partial class WeddingEditVM : ObservableObject
 		var i = _item ?? new WeddingItem { Book = Book };
 		i.Category = Category; i.Name = Name; i.Vendor = Vendor ?? ""; i.Budget = b.Value; i.Price = p.Value; i.Paid = pd.Value;
 		i.PaidBy = PaidBy; i.Status = Status; i.Date = HasDate ? Date.Date : null; i.Memo = (Memo ?? "").Trim();
+		i.PayMethod = PayMethod ?? ""; i.PayWithId = Source?.Id ?? "";
 		WeddingLogic.FixUp(i);
 		if (isNew) WeddingVM.Store.Data.Items.Add(i);
 		WeddingVM.Store.Save($"{title} {(isNew ? "추가" : "수정")}: {i.Name}");
@@ -356,12 +376,21 @@ public static class WeddingEditPage
 				Hint("계약 금액을 모르면 예산만 적어도 돼요."),
 				Field("낸 돈 (계약금 등)", Money(nameof(WeddingEditVM.Paid))).Visible(nameof(WeddingEditVM.NotIncome)),
 				new Label { Text = "누가", Style = Sty("Field") }, Chips(vm, nameof(WeddingEditVM.PayerChips), nameof(WeddingEditVM.SetPaidByCommand)),
+				new Label { Text = "결제 방식", Style = Sty("Field") }, Chips(vm, nameof(WeddingEditVM.MethodChips), nameof(WeddingEditVM.SetPayMethodCommand)),
+				SourceField(),
 				new Label { Text = "상태", Style = Sty("Field") }, Chips(vm, nameof(WeddingEditVM.StatusChips), nameof(WeddingEditVM.SetStatusCommand)),
 				SwitchRow(vm.DateLabel + " 정하기", nameof(WeddingEditVM.HasDate)),
 				Box(Date(nameof(WeddingEditVM.Date))).Visible(nameof(WeddingEditVM.HasDate)),
 				Field("메모", Editor(nameof(WeddingEditVM.Memo), "선택", 70)),
 			}
 		};
+		View SourceField()
+		{
+			var label = new Label { Style = Sty("Field") };
+			label.SetBinding(Label.TextProperty, nameof(WeddingEditVM.SourceLabel));
+			var v = new VerticalStackLayout { Children = { label, Box(Picker(nameof(WeddingEditVM.Sources), nameof(WeddingEditVM.Source), title: "카드·계좌 선택")) } };
+			return v.Visible(nameof(WeddingEditVM.NeedsSource));
+		}
 		var save = Button(item == null ? "추가" : "저장", "Primary", vm.SaveCommand);
 		page.Content = item == null ? WithBottomBar(content, save)
 			: WithBottomBar(content, new Button { Text = "지우기", Style = Sty("Secondary"), TextColor = Col("Expense"), Command = vm.DeleteCommand }, save);
