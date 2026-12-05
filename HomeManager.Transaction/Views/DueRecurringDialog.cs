@@ -95,7 +95,7 @@ namespace HomeManager.Transaction.Views
 
                 var btns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
                 Button Btn(string text, string style, string tip) => new() { Content = text, Style = (Style)Application.Current.Resources[style], Margin = new Thickness(4, 0, 0, 0), Padding = new Thickness(12, 5, 12, 5), MinWidth = 0, ToolTip = tip };
-                var add = Btn("추가", "PrimaryButton", $"{d.Date:M월 d일}로 가계부에 기록");
+                var add = Btn("추가", "PrimaryButton", $"{d.RecordDate:M월 d일}로 가계부에 기록");
                 var later = Btn("아직", "SecondaryButton", "아직 안 빠져나감 — 다음에 켤 때 다시 물어요");
                 var cancel = Btn("취소", "SecondaryButton", "이번 회차는 안 빠져나감 (건너뛰기, '고정·예정'에서 되돌릴 수 있음)");
                 cancel.Foreground = Hex("#E5484D");

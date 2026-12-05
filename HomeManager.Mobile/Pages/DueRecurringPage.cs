@@ -123,7 +123,7 @@ public class DueRecurringPage : ContentPage
 			Command = new Command(async () => { act(); await RemoveAsync(card!); }),
 		};
 		var btns = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Star), new(GridLength.Star) }, ColumnSpacing = 8, Margin = new Thickness(0, 10, 0, 0) };
-		btns.Add(Btn("추가", Primary, Colors.White, () => { if (AppState.Store.ConfirmDue(d)) Toast.Show($"✔ {r.Name} {d.Date:M.d} 추가했어요"); }), 0);
+		btns.Add(Btn("추가", Primary, Colors.White, () => { if (AppState.Store.ConfirmDue(d)) Toast.Show($"✔ {r.Name} {d.RecordDate:M.d} 추가했어요"); }), 0);
 		btns.Add(Btn("아직", Color.FromArgb("#EEF1F6"), Text, () => LedgerStore.SnoozeDue(d)), 1);
 		btns.Add(Btn("취소", Color.FromArgb("#FDECEC"), Color.FromArgb("#E5484D"), () => AppState.Store.CancelDue(d)), 2);
 

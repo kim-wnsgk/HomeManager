@@ -301,8 +301,12 @@ namespace HomeManager.Transaction.Services
             public DueRecurring(RecurringItem r, DateTime date) : this(r, date, PayDateOf(r, date)) { }
             public string Key => $"{Recurring.Id}|{Date:yyyyMMdd}";
             public bool Shifted => PayDate.Date != Date.Date;
+            /// <summary>[추가]하면 기록할 날: 실제 출금일이 지났으면 그날, 아직이면 원래 날짜(그 사이 이미 나간 것)</summary>
+            public DateTime RecordDate => PayDate.Date <= DateTime.Today ? PayDate.Date : Date.Date;
             private static string Day(DateTime d) => d.Date == DateTime.Today ? "오늘" : d.Date == DateTime.Today.AddDays(-1) ? "어제" : d.ToString("M월 d일 (ddd)");
-            public string DateText => Shifted ? $"{Date:M.d (ddd)} → {Day(PayDate)} 출금 (휴일이라 다음 평일)" : Day(Date);
+            public string DateText => !Shifted ? Day(Date)
+                : PayDate.Date > DateTime.Today ? $"{Day(Date)} · 휴일이라 {PayDate:M.d (ddd)} 출금 예정"
+                : $"{Date:M.d (ddd)} → {Day(PayDate)} 출금 (휴일이라 다음 평일)";
         }
 
         /// <summary>계좌에서 나가는 자동이체·계좌이체·이체는 주말·공휴일이면 다음 평일에 빠져나감. 카드·수입 등은 그 날 그대로</summary>
@@ -327,7 +331,7 @@ namespace HomeManager.Transaction.Services
             var today = DateTime.Today;
             return Data.Recurrings.Where(r => r.IsActive && r.AutoRecord)
                 .SelectMany(r => PendingOccurrences(r, today).Select(d => new DueRecurring(r, d)))
-                .Where(d => d.PayDate <= today && !_snoozed.Contains(d.Key))   // 실제 출금일이 돼야 물음
+                .Where(d => !_snoozed.Contains(d.Key))   // 원래 날짜부터 물음 (휴일이라 미뤄지는 것도)
                 .OrderBy(d => d.Date).ThenBy(d => d.Recurring.Name).ToList();
         }
 
@@ -337,12 +341,13 @@ namespace HomeManager.Transaction.Services
             ReloadIfChanged();
             var r = Data.Recurrings.FirstOrDefault(x => x.Id == d.Recurring.Id);
             if (r == null || IsDone(r, d.Date)) return false;
-            if (!d.Shifted) { RecordOccurrence(r, d.Date); return true; }
+            var day = d.RecordDate;
+            if (day == d.Date.Date) { RecordOccurrence(r, d.Date); return true; }
             // 휴일이라 미뤄져 빠져나간 건 실제 출금일로 기록하고, 원래 회차는 처리됨으로
-            Data.Entries.Add(EntryFromRecurring(r, d.PayDate));
+            Data.Entries.Add(EntryFromRecurring(r, day));
             if (!r.SkippedDates.Contains(d.Date.Date)) r.SkippedDates.Add(d.Date.Date);
             Compact(r);
-            Save($"기록: {r.Name} {r.Amount:N0}원 → 내역 {d.PayDate:yyyy.M.d} (원래 {d.Date:M.d})");
+            Save($"기록: {r.Name} {r.Amount:N0}원 → 내역 {day:yyyy.M.d} (원래 {d.Date:M.d})");
             return true;
         }
 
