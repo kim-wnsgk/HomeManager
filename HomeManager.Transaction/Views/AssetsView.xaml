@@ -39,7 +39,10 @@
                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource DragHandle}" Margin="-6,0,4,0"/>
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                    <ContentPresenter Content="{Binding Account.Owner}" ContentTemplate="{StaticResource OwnerBadge}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0">
+                        <ContentPresenter Content="{Binding Icon}" ContentTemplate="{StaticResource BankIconT}" Margin="0,0,8,0"/>
+                        <ContentPresenter Content="{Binding Account.Owner}" ContentTemplate="{StaticResource OwnerBadge}" VerticalAlignment="Center"/>
+                    </StackPanel>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <TextBlock FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" TextTrimming="CharacterEllipsis">
                             <Run Text="{Binding Title, Mode=OneWay}"/> <Run Text="{Binding StatusText, Mode=OneWay}" Foreground="{StaticResource WarningBrush}" FontSize="11"/>
@@ -244,6 +247,7 @@
                                                 <TextBlock Text="{Binding DDay}" FontSize="12" FontWeight="Bold" Foreground="#12A26B"/>
                                             </Border>
                                             <TextBlock Style="{StaticResource DragHandle}" Margin="-6,0,2,0"/>
+                                            <ContentPresenter Content="{Binding Icon}" ContentTemplate="{StaticResource BankIconT}" Margin="0,0,8,0"/>
                                             <ContentPresenter Content="{Binding Account.Owner}" ContentTemplate="{StaticResource OwnerBadge}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                             <TextBlock FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
                                                 <Run Text="{Binding Title, Mode=OneWay}"/> <Run Text="{Binding Account.Kind, Mode=OneWay}" Foreground="{StaticResource SubTextBrush}" FontSize="11"/> <Run Text="{Binding StatusText, Mode=OneWay}" Foreground="{StaticResource WarningBrush}" FontSize="11"/>
@@ -429,6 +433,7 @@
                                             <StackPanel>
                                                 <StackPanel Orientation="Horizontal">
                                                     <TextBlock Style="{StaticResource DragHandle}" Margin="-6,0,2,0"/>
+                                                    <ContentPresenter Content="{Binding Icon}" ContentTemplate="{StaticResource BankIconT}" Margin="0,0,8,0"/>
                                                     <ContentPresenter Content="{Binding Account.Owner}" ContentTemplate="{StaticResource OwnerBadge}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                                     <Border Style="{StaticResource Badge}" Background="#FDECEC" Margin="0,0,8,0" VerticalAlignment="Center">
                                                         <TextBlock Text="{Binding TypeText}" FontSize="11" FontWeight="SemiBold" Foreground="#D9434A"/>
@@ -494,7 +499,7 @@
                                             <Grid>
                                                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                                 <TextBlock Style="{StaticResource DragHandle}" Margin="-6,0,2,0"/>
-                                                <ContentPresenter Grid.Column="1" Content="{Binding Card.Owner}" ContentTemplate="{StaticResource OwnerBadge}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0"><ContentPresenter Content="{Binding Icon}" ContentTemplate="{StaticResource BankIconT}" Margin="0,0,8,0"/><ContentPresenter Content="{Binding Card.Owner}" ContentTemplate="{StaticResource OwnerBadge}" VerticalAlignment="Center"/></StackPanel>
                                                 <StackPanel Grid.Column="2">
                                                     <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/>
                                                     <TextBlock Text="{Binding Sub}" FontSize="11" Foreground="{StaticResource SubTextBrush}" TextTrimming="CharacterEllipsis"/>
@@ -539,7 +544,7 @@
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                             <TextBlock Style="{StaticResource DragHandle}" Margin="-6,0,2,0"/>
-                                            <ContentPresenter Grid.Column="1" Content="{Binding Card.Owner}" ContentTemplate="{StaticResource OwnerBadge}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0"><ContentPresenter Content="{Binding Icon}" ContentTemplate="{StaticResource BankIconT}" Margin="0,0,8,0"/><ContentPresenter Content="{Binding Card.Owner}" ContentTemplate="{StaticResource OwnerBadge}" VerticalAlignment="Center"/></StackPanel>
                                             <StackPanel Grid.Column="2">
                                                 <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/>
                                                 <TextBlock Text="{Binding Sub}" FontSize="11" Foreground="{StaticResource SubTextBrush}" TextTrimming="CharacterEllipsis"/>

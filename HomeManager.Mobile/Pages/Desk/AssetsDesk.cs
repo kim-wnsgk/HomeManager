@@ -432,7 +432,7 @@ public static class AssetsDesk
 	private static View AccountRowView(AccountRow r)
 	{
 		var g = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto), new(GridLength.Auto) } };
-		var badge = DK.OwnerBadge(r.Account.Owner); badge.Margin = new Thickness(0, 0, 10, 0);
+		var badge = DK.BankAndOwner(BankIcons.ForAccount(r.Account), r.Account.Owner); badge.Margin = new Thickness(0, 0, 10, 0);
 		g.Add(badge, 0);
 		var title = Spans(13.5, (r.Title, DK.Text, true, 13.5), (r.StatusText == "" ? "" : " " + r.StatusText, DK.Warning, false, 11.0));
 		title.LineBreakMode = LineBreakMode.TailTruncation;
@@ -487,7 +487,7 @@ public static class AssetsDesk
 	{
 		var st = new VerticalStackLayout();
 		var top = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) } };
-		var badge = DK.OwnerBadge(r.Account.Owner); badge.Margin = new Thickness(0, 0, 8, 0);
+		var badge = DK.BankAndOwner(BankIcons.ForAccount(r.Account), r.Account.Owner); badge.Margin = new Thickness(0, 0, 8, 0);
 		top.Add(badge, 0);
 		var title = Spans(13.5, (r.Title, DK.Text, true, 13.5), (" " + r.Account.Kind, DK.Sub, false, 11.0), (r.StatusText == "" ? "" : " " + r.StatusText, DK.Warning, false, 11.0));
 		title.LineBreakMode = LineBreakMode.TailTruncation; title.VerticalOptions = LayoutOptions.Center;
@@ -626,7 +626,7 @@ public static class AssetsDesk
 
 		var left = new VerticalStackLayout();
 		var top = new HorizontalStackLayout { Spacing = 8 };
-		top.Add(DK.OwnerBadge(r.Account.Owner));
+		top.Add(DK.BankAndOwner(BankIcons.ForAccount(r.Account), r.Account.Owner));
 		top.Add(Badge(r.TypeText, "#FDECEC", "#D9434A", 11, true));
 		top.Add(Spans(14, (r.Title, DK.Text, true, 14), (r.StatusText == "" ? "" : " " + r.StatusText, DK.Warning, false, 11.0)));
 		left.Add(top);
@@ -691,7 +691,7 @@ public static class AssetsDesk
 	{
 		var st = new VerticalStackLayout();
 		var g = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) } };
-		var badge = DK.OwnerBadge(c.Card.Owner); badge.Margin = new Thickness(0, 0, 10, 0);
+		var badge = DK.BankAndOwner(BankIcons.ForCard(c.Card), c.Card.Owner); badge.Margin = new Thickness(0, 0, 10, 0);
 		g.Add(badge, 0);
 		var sub = DK.T(c.Sub, 11, false, DK.Sub); sub.LineBreakMode = LineBreakMode.TailTruncation;
 		g.Add(new VerticalStackLayout { Children = { DK.T(c.Title + (c.Card.IsClosed ? " (해지)" : ""), 13, true), sub } }, 1);
@@ -713,7 +713,7 @@ public static class AssetsDesk
 	private static View CheckRowView(CardRow c)
 	{
 		var g = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) } };
-		var badge = DK.OwnerBadge(c.Card.Owner); badge.Margin = new Thickness(0, 0, 10, 0);
+		var badge = DK.BankAndOwner(BankIcons.ForCard(c.Card), c.Card.Owner); badge.Margin = new Thickness(0, 0, 10, 0);
 		g.Add(badge, 0);
 		var sub = DK.T(c.Sub, 11, false, DK.Sub); sub.LineBreakMode = LineBreakMode.TailTruncation;
 		g.Add(new VerticalStackLayout { Children = { DK.T(c.Title + (c.Card.IsClosed ? " (해지)" : ""), 13, true), sub } }, 1);

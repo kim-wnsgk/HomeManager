@@ -193,7 +193,7 @@ public static class CardsDesk
 		var normalStroke = selected ? DK.Primary : Color.FromArgb("#E6E9EF");
 		var top = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) } };
 		top.Add(Reorder.Handle(), 0);   // 끌어서 순서 바꾸기
-		var badge = DK.OwnerBadge(r.Card.Owner); badge.Margin = new Thickness(0, 0, 8, 0);
+		var badge = DK.BankAndOwner(BankIcons.ForCard(r.Card), r.Card.Owner); badge.Margin = new Thickness(0, 0, 8, 0);
 		top.Add(badge, 1);
 		top.Add(new Label { Text = r.Card.Display, FontSize = 14, FontAttributes = FontAttributes.Bold, TextColor = DK.Text, LineBreakMode = LineBreakMode.TailTruncation, VerticalOptions = LayoutOptions.Center }, 2);
 		top.Add(new Label { Text = $"{r.ThisMonth:N0}원", FontSize = 14, FontAttributes = FontAttributes.Bold, TextColor = DK.Expense, VerticalOptions = LayoutOptions.Center }, 3);

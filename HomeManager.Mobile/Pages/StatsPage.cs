@@ -28,6 +28,9 @@ public partial class StatsVM : PageVM
 	public string NetText => $"{(Income - Expense >= 0 ? "+" : "")}{Income - Expense:N0}원";
 	partial void OnPeriodChanged(string value) => Refresh();
 	[RelayCommand] private void SetPeriod(string p) => Period = p;
+	private DateTime _from, _to;
+	/// <summary>분류 막대를 누르면 그 기간·그 분류 지출만 내역 탭에서 (PC·맥 통계와 같음)</summary>
+	[RelayCommand] private Task DrillCategory(Bar? b) => b == null ? Task.CompletedTask : HistoryVM.OpenFiltered(_from, _to, b.Name);
 
 	public override void Refresh()
 	{
@@ -41,6 +44,7 @@ public partial class StatsVM : PageVM
 			"작년" => (new DateTime(t.Year - 1, 1, 1), new DateTime(t.Year - 1, 12, 31)),
 			_ => (m, m.AddMonths(1).AddDays(-1))
 		};
+		_from = from; _to = to;
 		RangeText = $"{from:yyyy.M.d} ~ {to:yyyy.M.d}";
 		var list = Store.Query(from, to, Owner).ToList();
 		var exp = list.Where(e => e.Type == EntryTypes.Expense).ToList();
@@ -73,7 +77,7 @@ public partial class StatsVM : PageVM
 
 public static class StatsPage
 {
-	private static View Bars(string path, string title)
+	private static View Bars(string path, string title, System.Windows.Input.ICommand? tap = null)
 	{
 		var v = new VerticalStackLayout { Spacing = 8 };
 		v.SetBinding(BindableLayout.ItemsSourceProperty, path);
@@ -89,6 +93,7 @@ public static class StatsPage
 			bar.Add(box);
 			var a = Bound(nameof(Bar.AmountText), 12.5); a.VerticalOptions = LayoutOptions.Center;
 			g.Add(n); g.Add(bar, 1); g.Add(a, 2);
+			if (tap != null) { g.Padding = new Thickness(0, 4); var tg = new TapGestureRecognizer { Command = tap }; tg.SetBinding(TapGestureRecognizer.CommandParameterProperty, "."); g.GestureRecognizers.Add(tg); }
 			return g;
 		}));
 		return Card(CardTitle(title), v).Visible($"{path}.Count");
@@ -109,7 +114,7 @@ public static class StatsPage
 				Pad(Chips(vm, nameof(StatsVM.PeriodChips), nameof(StatsVM.SetPeriodCommand)), 12, 0, 0),
 				Card(BoundHint(nameof(StatsVM.RangeText)), totals, BoundHint(nameof(StatsVM.AvgText))),
 				Bars(nameof(StatsVM.MonthBars), "최근 12개월 지출"),
-				Bars(nameof(StatsVM.CategoryBars), "분류별 지출"),
+				Bars(nameof(StatsVM.CategoryBars), "분류별 지출 (누르면 내역)", vm.DrillCategoryCommand),
 				Bars(nameof(StatsVM.CardBars), "카드별 지출"),
 				Bars(nameof(StatsVM.MethodBars), "결제수단별"),
 				Bars(nameof(StatsVM.OwnerBars), "사람별 지출"),

@@ -76,6 +76,13 @@
     </DataTemplate>
 
     <!-- 사용자 뱃지 -->
+    <!-- 은행·카드사 동그란 아이콘 (Content = BankIcons.Icon, 폰·맥과 같음) -->
+    <DataTemplate x:Key="BankIconT">
+        <Border Width="32" Height="32" CornerRadius="16" Background="{Binding Bg}" VerticalAlignment="Center">
+            <TextBlock Text="{Binding Text}" Foreground="{Binding Fg}" FontSize="10" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+    </DataTemplate>
+
     <DataTemplate x:Key="OwnerBadge">
         <Border Style="{StaticResource Badge}" Background="{Binding Converter={StaticResource OwnerBrush}}">
             <TextBlock Text="{Binding}" Foreground="White" FontSize="11" FontWeight="SemiBold"/>

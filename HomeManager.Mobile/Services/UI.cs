@@ -15,6 +15,11 @@ public class RowItem
 	public Color RightColor { get; init; } = Color.FromArgb("#1F2A44");
 	public Color Bg { get; init; } = Colors.Transparent;
 	public string Icon { get; init; } = "";
+	/// <summary>은행·카드사 동그란 아이콘 배경 (있으면 Icon 글자를 동그라미 안에)</summary>
+	public Color? IconBg { get; init; }
+	public Color IconFg { get; init; } = Colors.White;
+	public bool HasBankIcon => IconBg != null && Icon != "";
+	public bool HasPlainIcon => IconBg == null && Icon != "";
 	public bool Done { get; init; }
 	public object? Tag { get; init; }
 	public bool HasBadge => Badge != "";
@@ -164,7 +169,13 @@ public static class UI
 		badge.SetBinding(VisualElement.IsVisibleProperty, nameof(RowItem.HasBadge));
 		var icon = Bound(nameof(RowItem.Icon), 20);
 		icon.VerticalOptions = LayoutOptions.Center;
-		icon.SetBinding(VisualElement.IsVisibleProperty, nameof(RowItem.HasIcon));
+		icon.SetBinding(VisualElement.IsVisibleProperty, nameof(RowItem.HasPlainIcon));
+		var bankText = Bound(nameof(RowItem.Icon), 10.5, true);
+		bankText.HorizontalOptions = LayoutOptions.Center; bankText.VerticalOptions = LayoutOptions.Center; bankText.LineBreakMode = LineBreakMode.NoWrap;
+		bankText.SetBinding(Label.TextColorProperty, nameof(RowItem.IconFg));
+		var bank = new Border { WidthRequest = 36, HeightRequest = 36, StrokeThickness = 0, StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 18 }, VerticalOptions = LayoutOptions.Center, Content = bankText, Margin = new Thickness(0, 0, 10, 0) };
+		bank.SetBinding(VisualElement.BackgroundColorProperty, nameof(RowItem.IconBg));
+		bank.SetBinding(VisualElement.IsVisibleProperty, nameof(RowItem.HasBankIcon));
 		var title = Bound(nameof(RowItem.Title), 14.5);
 		title.LineBreakMode = LineBreakMode.TailTruncation;
 		title.SetBinding(Label.TextDecorationsProperty, nameof(RowItem.Strike));
@@ -185,7 +196,7 @@ public static class UI
 			ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) },
 			ColumnSpacing = 0, Padding = new Thickness(0, 9)
 		};
-		g.Add(icon, 0); g.Add(badge, 1);
+		g.Add(new Grid { Children = { icon, bank } }, 0); g.Add(badge, 1);
 		g.Add(new VerticalStackLayout { VerticalOptions = LayoutOptions.Center, Children = { title, sub } }, 2);
 		g.Add(new VerticalStackLayout { VerticalOptions = LayoutOptions.Center, Margin = new Thickness(10, 0, 0, 0), Children = { right, rightSub } }, 3);
 		g.SetBinding(VisualElement.OpacityProperty, nameof(RowItem.Opacity));

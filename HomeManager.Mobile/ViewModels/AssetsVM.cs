@@ -137,6 +137,11 @@ public class AccountLine
 		}
 	}
 	public string BalanceText => $"{Balance:N0}원";
+	// 은행 아이콘 (대표 색 + 짧은 이름, PC·맥과 같음)
+	private BankIcons.Icon Ic => BankIcons.ForAccount(A);
+	public string IconText => Ic.Text;
+	public Color IconBg => Color.FromArgb(Ic.Bg);
+	public Color IconFg => Color.FromArgb(Ic.Fg);
 	/// <summary>이번 달 들어온·나간 돈 (대출 제외)</summary>
 	public string Flow => AccountKinds.IsLoan(A.Kind) ? "" : MonthInsights.AccountMonthFlow(AppState.Store, A);
 	public bool HasFlow => Flow != "";
@@ -155,6 +160,10 @@ public class CardLine
 		if (c.Kind == PayMethods.Credit) Bill = AppState.Store.NextBill(c);
 	}
 	public string Title => Card.Display;
+	private BankIcons.Icon Ic => BankIcons.ForCard(Card);
+	public string IconText => Ic.Text;
+	public Color IconBg => Color.FromArgb(Ic.Bg);
+	public Color IconFg => Color.FromArgb(Ic.Fg);
 	public string Sub => string.Join(" · ", new[] { Card.Kind, Card.Kind == PayMethods.Credit ? $"매월 {Card.PaymentDay}일" : "", $"이번 달 {ThisMonth:N0}원",
 		Card.MonthlyTarget > 0 ? (ThisMonth >= Card.MonthlyTarget ? "실적 달성 ✔" : $"실적까지 {Card.MonthlyTarget - ThisMonth:N0}") : "" }.Where(s => s != ""));
 	public bool HasBill => Bill is { Remaining: > 0 };

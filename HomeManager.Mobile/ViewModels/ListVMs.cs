@@ -29,14 +29,22 @@ public partial class HistoryVM : PageVM
 	// ── 분류 필터: '한눈에'에서 분류 막대를 누르면 그 달·그 분류 지출만 ──
 	[ObservableProperty] private string _categoryFilter = "";
 	public bool HasCategoryFilter => CategoryFilter != "";
-	public string CategoryFilterText => $"분류: {CategoryFilter}  ✕";
+	// 통계에서 여러 달 기간으로 들어오면 그 기간 (분류 칩을 끄면 같이 풀림)
+	private (DateTime From, DateTime To)? _range;
+	public string CategoryFilterText => $"분류: {CategoryFilter}" + (_range is { } r ? $" · {r.From:yy.M.d}~{r.To:yy.M.d}" : "") + "  ✕";
 	partial void OnCategoryFilterChanged(string value) { OnPropertyChanged(nameof(HasCategoryFilter)); OnPropertyChanged(nameof(CategoryFilterText)); Refresh(); }
-	[RelayCommand] private void ClearCategory() => CategoryFilter = "";
-	private static (DateTime Month, string Category)? _pending;
+	[RelayCommand] private void ClearCategory() { _range = null; CategoryFilter = ""; }
+	private static (DateTime Month, string Category, (DateTime, DateTime)? Range)? _pending;
 	/// <summary>내역 탭을 이 달(·분류)로 열기. 탭이 보일 때 적용</summary>
 	public static Task OpenFiltered(DateTime month, string category)
 	{
-		_pending = (month, category);
+		_pending = (month, category, null);
+		return Shell.Current.GoToAsync("//history");
+	}
+	/// <summary>내역 탭을 기간·분류로 열기 (통계에서)</summary>
+	public static Task OpenFiltered(DateTime from, DateTime to, string category)
+	{
+		_pending = (from, category, (from, to));
 		return Shell.Current.GoToAsync("//history");
 	}
 	/// <summary>보일 때 호출: 다른 화면에서 맡긴 필터 적용</summary>
@@ -45,12 +53,13 @@ public partial class HistoryVM : PageVM
 		if (_pending is not { } p) return;
 		_pending = null;
 		Search = "";
+		_range = p.Range;
 		Month = new DateTime(p.Month.Year, p.Month.Month, 1);
 		TypeFilter = p.Category == "" ? "전체" : EntryTypes.Expense;
 		CategoryFilter = p.Category;
 	}
-	[RelayCommand] private void PrevMonth() => Month = Month.AddMonths(-1);
-	[RelayCommand] private void NextMonth() => Month = Month.AddMonths(1);
+	[RelayCommand] private void PrevMonth() { _range = null; Month = Month.AddMonths(-1); OnPropertyChanged(nameof(CategoryFilterText)); }
+	[RelayCommand] private void NextMonth() { _range = null; Month = Month.AddMonths(1); OnPropertyChanged(nameof(CategoryFilterText)); }
 	[RelayCommand] private void SetType(string t) => TypeFilter = t;
 	[RelayCommand] private Task Add() => EntryPage.OpenAsync(new EntryEditorVM(null, Month.Month == DateTime.Today.Month && Month.Year == DateTime.Today.Year ? DateTime.Today : Month, Owner));
 	[RelayCommand] private Task Edit(EntryItem? i) => i == null ? Task.CompletedTask : EntryPage.OpenAsync(new EntryEditorVM(i.Entry, null, i.Entry.Owner));
@@ -113,7 +122,7 @@ public partial class HistoryVM : PageVM
 		TypeChips = new[] { "전체" }.Concat(EntryTypes.List).Select(t => new Chip(t, t == TypeFilter)).ToList();
 		var q = Search.Trim();
 		// 검색어가 있으면 전체 기간에서 찾음
-		var (from, to) = q == "" ? (Month, Month.AddMonths(1).AddDays(-1)) : (new DateTime(2000, 1, 1), new DateTime(2100, 1, 1));
+		var (from, to) = q == "" ? (_range ?? (Month, Month.AddMonths(1).AddDays(-1))) : (new DateTime(2000, 1, 1), new DateTime(2100, 1, 1));
 		var list = Store.Query(from, to, Owner)
 			.Where(e => TypeFilter == "전체" || e.Type == TypeFilter)
 			.Where(e => CategoryFilter == "" || e.Category == CategoryFilter)

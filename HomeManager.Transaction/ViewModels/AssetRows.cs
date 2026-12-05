@@ -36,6 +36,7 @@ namespace HomeManager.Transaction.ViewModels
             Flow = LedgerStore.IsLoan(a) ? "" : MonthInsights.AccountMonthFlow(store, a);
         }
         public string Title => string.IsNullOrWhiteSpace(Account.Name) ? Account.Bank : $"{Account.Bank} · {Account.Name}";
+        public BankIcons.Icon Icon => BankIcons.ForAccount(Account);
         public string NumberText => string.IsNullOrWhiteSpace(Account.Number) ? "" : Account.Number;
         public string BalanceText => $"{Balance:N0}원";
         /// <summary>이번 달 들어온·나간 돈 (폰·맥과 같음)</summary>
@@ -91,6 +92,7 @@ namespace HomeManager.Transaction.ViewModels
     public class CardRow
     {
         public CardInfo Card { get; }
+        public BankIcons.Icon Icon => BankIcons.ForCard(Card);
         public decimal ThisMonth { get; }
         public decimal LastMonth { get; }
         public string LinkedAccount { get; }

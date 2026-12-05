@@ -40,6 +40,7 @@ public partial class AccountsVM : ObservableObject
 			{
 				Title = a.Display, Sub = string.Join(" · ", new[] { a.Number, a.IsClosed ? "해지" : "", a.ExcludeFromTotal ? "합계 제외" : "" }.Where(s => s != "")),
 				Badge = a.Owner, BadgeColor = AppState.OwnerColor(a.Owner),
+				Icon = BankIcons.ForAccount(a).Text, IconBg = Color.FromArgb(BankIcons.ForAccount(a).Bg), IconFg = Color.FromArgb(BankIcons.ForAccount(a).Fg),
 				Right = $"{M.Store.AccountBalance(a) + M.Store.StockValueOf(a):N0}원", Done = a.IsClosed, Tag = a
 			})))).ToList();
 		Pick.Attach(Groups.SelectMany(g => g.Rows));
@@ -255,6 +256,7 @@ public partial class CardsVM : ObservableObject
 			.Select(g => new PickSection(g.Key, g.OrderBy(c => c.IsClosed).Select(c => new PickItem(new RowItem
 			{
 				Title = c.Display, Badge = c.Owner, BadgeColor = AppState.OwnerColor(c.Owner),
+				Icon = BankIcons.ForCard(c).Text, IconBg = Color.FromArgb(BankIcons.ForCard(c).Bg), IconFg = Color.FromArgb(BankIcons.ForCard(c).Fg),
 				Sub = string.Join(" · ", new[] { c.Kind == PayMethods.Credit ? $"{M.Store.CardFlowText(c)} · {LedgerStore.BillingPeriodText(c)}" : M.Store.CardFlowText(c), c.IsClosed ? "해지" : "" }.Where(s => s != "")),
 				Right = string.IsNullOrEmpty(c.Last4) ? "" : $"··{c.Last4}", Done = c.IsClosed, Tag = c
 			})))).ToList();

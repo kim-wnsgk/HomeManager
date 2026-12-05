@@ -40,11 +40,14 @@
                                         <DataTemplate>
                                             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Padding="0,7" pg:ReorderUI.DropCommand="{Binding Source={RelativeSource AncestorType={x:Type vm:AssetsVM}}, Path=MoveAccountCommand}">
                                                 <Grid.GestureRecognizers><TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:AssetsVM}}, Path=EditAccountCommand}" CommandParameter="{Binding .}" /></Grid.GestureRecognizers>
-                                                <Border Style="{StaticResource Badge}" BackgroundColor="{Binding OwnerColor}">
-                                                    <Label Text="{Binding Owner}" FontSize="11" TextColor="White" />
+                                                <Border WidthRequest="38" HeightRequest="38" StrokeShape="RoundRectangle 19" StrokeThickness="0" BackgroundColor="{Binding IconBg}" VerticalOptions="Center">
+                                                    <Label Text="{Binding IconText}" TextColor="{Binding IconFg}" FontSize="11" FontAttributes="Bold" HorizontalOptions="Center" VerticalOptions="Center" LineBreakMode="NoWrap" />
                                                 </Border>
-                                                <VerticalStackLayout Grid.Column="1">
-                                                    <Label Text="{Binding Title}" FontSize="14" TextColor="{StaticResource Text}" LineBreakMode="TailTruncation" />
+                                                <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
+                                                    <HorizontalStackLayout Spacing="6">
+                                                        <Border Style="{StaticResource Badge}" BackgroundColor="{Binding OwnerColor}" Padding="5,0" VerticalOptions="Center"><Label Text="{Binding Owner}" FontSize="10" TextColor="White" /></Border>
+                                                        <Label Text="{Binding Title}" FontSize="14" TextColor="{StaticResource Text}" LineBreakMode="TailTruncation" VerticalOptions="Center" />
+                                                    </HorizontalStackLayout>
                                                     <Label Text="{Binding Sub}" FontSize="11.5" TextColor="{StaticResource Sub}" IsVisible="{Binding Sub, Converter={StaticResource HasValue}}" />
                                                     <Label Text="{Binding Flow}" FontSize="11" TextColor="#4F6FA0" IsVisible="{Binding HasFlow}" />
                                                 </VerticalStackLayout>
@@ -68,11 +71,14 @@
                             <DataTemplate>
                                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Padding="0,7" pg:ReorderUI.DropCommand="{Binding Source={RelativeSource AncestorType={x:Type vm:AssetsVM}}, Path=MoveCardCommand}">
                                     <Grid.GestureRecognizers><TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:AssetsVM}}, Path=EditCardCommand}" CommandParameter="{Binding .}" /></Grid.GestureRecognizers>
-                                    <Border Style="{StaticResource Badge}" BackgroundColor="{Binding OwnerColor}">
-                                        <Label Text="{Binding Owner}" FontSize="11" TextColor="White" />
+                                    <Border WidthRequest="38" HeightRequest="38" StrokeShape="RoundRectangle 19" StrokeThickness="0" BackgroundColor="{Binding IconBg}" VerticalOptions="Center">
+                                        <Label Text="{Binding IconText}" TextColor="{Binding IconFg}" FontSize="11" FontAttributes="Bold" HorizontalOptions="Center" VerticalOptions="Center" LineBreakMode="NoWrap" />
                                     </Border>
-                                    <VerticalStackLayout Grid.Column="1">
-                                        <Label Text="{Binding Title}" FontSize="14" TextColor="{StaticResource Text}" />
+                                    <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
+                                        <HorizontalStackLayout Spacing="6">
+                                            <Border Style="{StaticResource Badge}" BackgroundColor="{Binding OwnerColor}" Padding="5,0" VerticalOptions="Center"><Label Text="{Binding Owner}" FontSize="10" TextColor="White" /></Border>
+                                            <Label Text="{Binding Title}" FontSize="14" TextColor="{StaticResource Text}" LineBreakMode="TailTruncation" VerticalOptions="Center" />
+                                        </HorizontalStackLayout>
                                         <Label Text="{Binding Sub}" FontSize="11.5" TextColor="{StaticResource Sub}" />
                                         <Label Text="{Binding BillText}" FontSize="12.5" FontAttributes="Bold" TextColor="#C27C00" IsVisible="{Binding BillText, Converter={StaticResource HasValue}}" />
                                         <Label Text="{Binding BillSub}" FontSize="11" TextColor="{StaticResource Sub}" IsVisible="{Binding BillSub, Converter={StaticResource HasValue}}" />

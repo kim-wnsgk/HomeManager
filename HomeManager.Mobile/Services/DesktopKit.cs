@@ -302,6 +302,17 @@ public static class DK
 	}
 
 	/// <summary>사람(남편/아내/공동) 작은 표시 — PC OwnerBrush 색</summary>
+	/// <summary>은행·카드사 동그란 아이콘 (PC BankIconT·폰과 같음)</summary>
+	public static View BankIcon(HomeManager.Transaction.Models.BankIcons.Icon i) => new Border
+	{
+		WidthRequest = 32, HeightRequest = 32, BackgroundColor = Color.FromArgb(i.Bg), StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = 16 },
+		VerticalOptions = LayoutOptions.Center,
+		Content = new Label { Text = i.Text, FontSize = 10, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb(i.Fg), HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center, LineBreakMode = LineBreakMode.NoWrap },
+	};
+	/// <summary>은행 아이콘 + 사람 뱃지</summary>
+	public static View BankAndOwner(HomeManager.Transaction.Models.BankIcons.Icon i, string owner) =>
+		new HorizontalStackLayout { Spacing = 8, VerticalOptions = LayoutOptions.Center, Children = { BankIcon(i), OwnerBadge(owner) } };
+
 	public static View OwnerBadge(string owner) => new Border
 	{
 		BackgroundColor = AppState.OwnerColor(owner), StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = 6 },
