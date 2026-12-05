@@ -242,6 +242,18 @@ public partial class DiaryVM : ObservableObject
 	[ObservableProperty] private string _savedText = "";
 	[ObservableProperty] private List<RowItem> _recent = new();
 	[ObservableProperty] private string _other = "";
+	[ObservableProperty] private string _streakText = "";
+	[ObservableProperty] private string _monthText = "";
+	[ObservableProperty] private List<RowItem> _memories = new();
+	[ObservableProperty] private string _search = "";
+	public bool HasMemories => Memories.Count > 0;
+	public string MemoriesTitle => $"{Date:M월 d일}의 지난 일기";
+	public bool IsSearching => !string.IsNullOrWhiteSpace(Search);
+	public string RecentTitle => IsSearching ? "검색 결과" : "지난 일기";
+	/// <summary>날짜마다 바뀌는 오늘의 질문 (빈 일기에 흐리게)</summary>
+	public string Prompt => DiaryInsights.Prompt(Date, Author);
+	partial void OnMemoriesChanged(List<RowItem> value) { OnPropertyChanged(nameof(HasMemories)); OnPropertyChanged(nameof(MemoriesTitle)); }
+	partial void OnSearchChanged(string value) { OnPropertyChanged(nameof(IsSearching)); OnPropertyChanged(nameof(RecentTitle)); LoadRecent(); }
 
 	public string DateLabel => Date.ToString("yyyy년 M월 d일 dddd") + (KoreanHolidays.Name(Date) is { } h ? $" · {h}" : "") + " ▾";
 	public List<Chip> AuthorChips => new[] { Owners.Husband, Owners.Wife }.Select(o => new Chip($"{o}의 일기", o == Author, AppState.OwnerColor(o), o)).ToList();
@@ -249,7 +261,7 @@ public partial class DiaryVM : ObservableObject
 	public List<Chip> WeatherChips => Moods.Weathers.Select(w => new Chip(w, w == Weather)).ToList();
 
 	partial void OnDateChanged(DateTime value) { SaveIfChanged(); OnPropertyChanged(nameof(DateLabel)); Load(); }
-	partial void OnAuthorChanged(string value) { OnPropertyChanged(nameof(AuthorChips)); Load(); }
+	partial void OnAuthorChanged(string value) { OnPropertyChanged(nameof(AuthorChips)); OnPropertyChanged(nameof(Prompt)); Load(); }
 	partial void OnMoodChanged(string value) => OnPropertyChanged(nameof(MoodChips));
 	partial void OnWeatherChanged(string value) => OnPropertyChanged(nameof(WeatherChips));
 
@@ -262,7 +274,8 @@ public partial class DiaryVM : ObservableObject
 	[RelayCommand] private void SetMood(string m) => Mood = m;
 	[RelayCommand] private void SetWeather(string w) => Weather = Weather == w ? "" : w;
 	[RelayCommand] private void Save() { SaveIfChanged(); Toast.Show("✔ 일기를 저장했어요"); }
-	[RelayCommand] private void Open(RowItem r) { if (r.Tag is DiaryItem d) { SaveIfChanged(); _author = d.Author; OnPropertyChanged(nameof(Author)); OnPropertyChanged(nameof(AuthorChips)); Date = d.Date.Date; } }
+	[RelayCommand] private void Open(RowItem r) { if (r.Tag is DiaryItem d) { SaveIfChanged(); _author = d.Author; OnPropertyChanged(nameof(Author)); OnPropertyChanged(nameof(AuthorChips)); if (Search != "") Search = ""; Date = d.Date.Date; } }
+	[RelayCommand] private void ClearSearch() => Search = "";
 
 	public void Refresh() { if (Store.ReloadIfChanged()) Load(); else { Load(); } }
 
@@ -275,17 +288,34 @@ public partial class DiaryVM : ObservableObject
 		SavedText = _item == null ? "아직 안 쓴 날이에요" : $"{_item.UpdatedAt:M.d HH:mm} 저장됨";
 		var other = Store.Data.Items.FirstOrDefault(d => d.Date.Date == Date.Date && d.Author != Author);
 		Other = other == null ? "" : $"{other.Author}의 일기도 있어요 · {other.Mood}" + (string.IsNullOrWhiteSpace(other.Title) ? "" : $" · {other.Title}");
-		var recent = Store.Data.Items.OrderByDescending(d => d.Date).Take(40).Select(d => new RowItem
-		{
-			Title = string.IsNullOrWhiteSpace(d.Title) ? (d.Body.Length > 24 ? d.Body[..24] + "…" : d.Body) : d.Title,
-			Sub = $"{d.Date:yyyy.M.d (ddd)} · {d.Mood}" + (d.Weather == "" ? "" : $" · {d.Weather}"),
-			Badge = d.Author, BadgeColor = AppState.OwnerColor(d.Author),
-			Icon = "●", Tag = d
-		}).ToList();
-		Selection.SetRows(recent);
-		Recent = recent;
+		var items = Store.Data.Items;
+		var month = Date;
+		var moods = string.Join(" · ", DiaryInsights.MoodCounts(items, month).Where(m => m.Count > 0).Select(m => $"{m.Name} {m.Count}"));
+		MonthText = $"{month:M월} " + DiaryInsights.MonthSummary(items, month).Replace("이번 달 ", "") + (moods == "" ? "" : $"  ({moods})");
+		StreakText = DiaryInsights.StreakText(items);
+		Memories = DiaryInsights.Memories(items, Date).Select(d => ToRow(d, DiaryInsights.YearsAgo(d) + $" · {d.Mood}", DiaryInsights.Snippet(d, "", 60))).ToList();
+		OnPropertyChanged(nameof(Prompt));
+		LoadRecent();
 		_loading = false;
 	}
+
+	/// <summary>지난 일기 40개, 검색 중이면 찾은 일기 (찾은 말 앞뒤 한 줄)</summary>
+	private void LoadRecent()
+	{
+		var q = Search.Trim();
+		var list = q == "" ? Store.Data.Items.OrderByDescending(d => d.Date).Take(40) : DiaryInsights.Search(Store.Data.Items, q);
+		var recent = list.Select(d => ToRow(d, $"{d.Date:yyyy.M.d (ddd)} · {d.Mood}" + (d.Weather == "" ? "" : $" · {d.Weather}"), q == "" ? "" : DiaryInsights.Snippet(d, q, 60))).ToList();
+		Selection.SetRows(recent);
+		Recent = recent;
+	}
+
+	private static RowItem ToRow(DiaryItem d, string sub, string snippet) => new()
+	{
+		Title = string.IsNullOrWhiteSpace(d.Title) ? (d.Body.Length > 24 ? d.Body[..24] + "…" : d.Body).Replace("\n", " ") : d.Title,
+		Sub = snippet == "" ? sub : sub + "\n" + snippet,
+		Badge = d.Author, BadgeColor = AppState.OwnerColor(d.Author),
+		Icon = "●", Tag = d
+	};
 
 	/// <summary>지난 일기 선택 모드 (체크해서 한꺼번에 삭제)</summary>
 	public LifeSelect Selection { get; }
@@ -340,8 +370,16 @@ public static class DiaryPageBuilder
 		var page = new DiaryHost(vm) { Title = "일기" };
 		var title = Entry(nameof(DiaryVM.Title), "오늘의 제목");
 		title.FontSize = 17; title.FontAttributes = FontAttributes.Bold;
+		var body = Editor(nameof(DiaryVM.Body), "", 220);
+		body.SetBinding(Microsoft.Maui.Controls.Editor.PlaceholderProperty, nameof(DiaryVM.Prompt));   // 날마다 바뀌는 오늘의 질문
+		var memTitle = CardTitle(""); memTitle.SetBinding(Label.TextProperty, nameof(DiaryVM.MemoriesTitle)); memTitle.TextColor = Color.FromArgb("#DB5C8A");
+		var memories = Card(memTitle, Rows(nameof(DiaryVM.Memories), vm.OpenCommand)).Visible(nameof(DiaryVM.HasMemories));
+		var recentTitle = CardTitle(""); recentTitle.SetBinding(Label.TextProperty, nameof(DiaryVM.RecentTitle));
+		var search = new Entry { Placeholder = "일기 검색 (제목·내용)", FontSize = 14.5, ClearButtonVisibility = ClearButtonVisibility.WhileEditing };
+		search.SetBinding(Microsoft.Maui.Controls.Entry.TextProperty, nameof(DiaryVM.Search));
 		page.Content = WithBottomBar(Stack(
 			Nav(nameof(DiaryVM.DateLabel), vm.PrevCommand, vm.NextCommand, vm.JumpCommand),
+			Pad(new VerticalStackLayout { Children = { Bound(nameof(DiaryVM.StreakText), 13, true, "Brand"), BoundHint(nameof(DiaryVM.MonthText)) } }, 16, 0, 8),
 			Pad(Chips(vm, nameof(DiaryVM.AuthorChips), nameof(DiaryVM.SetAuthorCommand)), 12, 0, 0),
 			Card(
 				new Label { Text = "기분", Style = Sty("Field") },
@@ -349,10 +387,11 @@ public static class DiaryPageBuilder
 				new Label { Text = "날씨", Style = Sty("Field") },
 				Chips(vm, nameof(DiaryVM.WeatherChips), nameof(DiaryVM.SetWeatherCommand)),
 				Box(title),
-				Box(Editor(nameof(DiaryVM.Body), "오늘 있었던 일을 적어보세요", 220)),
+				Box(body),
 				BoundHint(nameof(DiaryVM.SavedText)),
 				BoundHint(nameof(DiaryVM.Other))),
-			Card(CardTitle("지난 일기"), LifeSelectUI.Header(vm.Selection), LifeSelectUI.Rows(nameof(DiaryVM.Recent), vm.OpenCommand, vm.Selection)),
+			memories,
+			Card(recentTitle, Box(search), LifeSelectUI.Header(vm.Selection), LifeSelectUI.Rows(nameof(DiaryVM.Recent), vm.OpenCommand, vm.Selection)),
 			Pad(new Button { Text = "이 날 일기 지우기", Style = Sty("Small"), BackgroundColor = Color.FromArgb("#FDECEC"), TextColor = Color.FromArgb("#E5484D"), HorizontalOptions = LayoutOptions.Start, Command = vm.DeleteCommand })),
 			Button("저장", "Primary", vm.SaveCommand));
 		return page;

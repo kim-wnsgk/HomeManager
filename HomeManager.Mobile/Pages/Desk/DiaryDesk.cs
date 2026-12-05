@@ -223,7 +223,7 @@ public static class DiaryDesk
 
 			// 지난 해 같은 날 일기 (N년 전 오늘)
 			var sel = SelectedDate.Date;
-			var mem = items.Where(x => x.Date.Year < sel.Year && x.Date.Month == sel.Month && x.Date.Day == sel.Day).OrderByDescending(x => x.Date).ToList();
+			var mem = DiaryInsights.Memories(items, sel);
 			_memoriesCard.IsVisible = mem.Count > 0;
 			_memoriesTitle.Text = $"{sel:M월 d일}의 지난 일기";
 			_memories.Children.Clear();
@@ -232,7 +232,7 @@ public static class DiaryDesk
 				var dot = Dot(Color.FromArgb(Moods.ColorOf(d.Mood)), 9);
 				dot.VerticalOptions = LayoutOptions.Start; dot.Margin = new Thickness(0, 5, 8, 0);
 				var txt = DK.Stack(0,
-					new Label { Text = $"{Math.Max(1, DateTime.Today.Year - d.Date.Year)}년 전 · {d.Date:yyyy.M.d} · {d.Author}", FontSize = 11, TextColor = Color.FromArgb("#DB5C8A"), FontAttributes = FontAttributes.Bold },
+					new Label { Text = DiaryInsights.YearsAgo(d), FontSize = 11, TextColor = Color.FromArgb("#DB5C8A"), FontAttributes = FontAttributes.Bold },
 					new Label { Text = TitleOf(d), FontSize = 13, FontAttributes = FontAttributes.Bold, TextColor = DK.Text, LineBreakMode = LineBreakMode.TailTruncation },
 					new Label { Text = Snippet(d, ""), FontSize = 11.5, TextColor = Body2, LineBreakMode = LineBreakMode.TailTruncation });
 				var row = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star) } };
@@ -243,11 +243,7 @@ public static class DiaryDesk
 			}
 
 			// 연속 작성 (오늘 또는 어제까지 끊기지 않은 날 수)
-			var dates = items.Select(x => x.Date.Date).ToHashSet();
-			var d0 = dates.Contains(DateTime.Today) ? DateTime.Today : DateTime.Today.AddDays(-1);
-			int streak = 0;
-			while (dates.Contains(d0.AddDays(-streak))) streak++;
-			var streakText = streak >= 2 ? $"🔥 {streak}일 연속으로 쓰고 있어요" : dates.Contains(DateTime.Today) ? "오늘 일기 썼어요 ✔" : "오늘 일기를 아직 안 썼어요";
+			var streakText = DiaryInsights.StreakText(items);
 			_summary.FormattedText = new FormattedString
 			{
 				Spans =
@@ -270,9 +266,7 @@ public static class DiaryDesk
 			_dayView.IsVisible = !searching;
 			_searchCard.IsVisible = searching;
 			if (!searching) return;
-			var results = Store.Data.Items
-				.Where(d => d.Title.Contains(s, StringComparison.OrdinalIgnoreCase) || d.Body.Contains(s, StringComparison.OrdinalIgnoreCase))
-				.OrderByDescending(d => d.Date).Take(100).ToList();
+			var results = DiaryInsights.Search(Store.Data.Items, s);
 			_resultTitle.FormattedText = new FormattedString
 			{
 				Spans =
@@ -316,13 +310,7 @@ public static class DiaryDesk
 
 		private static string TitleOf(DiaryItem d) => string.IsNullOrWhiteSpace(d.Title) ? "(제목 없음)" : d.Title;
 
-		private static string Snippet(DiaryItem d, string q)
-		{
-			var i = q == "" ? -1 : d.Body.IndexOf(q, StringComparison.OrdinalIgnoreCase);
-			var s = i < 0 ? d.Body : d.Body.Substring(Math.Max(0, i - 20));
-			s = s.Replace("\n", " ");
-			return s.Length > 80 ? s[..80] + "…" : s;
-		}
+		private static string Snippet(DiaryItem d, string q) => DiaryInsights.Snippet(d, q);
 
 		private void OpenResult(DiaryItem d)
 		{
@@ -372,13 +360,6 @@ public static class DiaryDesk
 	/// <summary>선택한 날짜의 한 사람 일기 (자동 저장) — PC DiaryPage + PageTemplate</summary>
 	private sealed class Panel
 	{
-		private static readonly string[] Prompts =
-		{
-			"오늘 있었던 일을 적어보세요", "오늘 가장 고마웠던 일은?", "오늘 웃었던 순간은?", "오늘 먹은 것 중 제일 맛있었던 건?",
-			"요즘 가장 신경 쓰이는 일은?", "오늘 배우자에게 하고 싶은 말은?", "이번 주에 꼭 하고 싶은 것은?", "오늘 나를 칭찬한다면?",
-			"오늘 하루를 한 단어로 표현하면?", "내일의 나에게 한마디", "최근에 새로 알게 된 것은?", "오늘 힘들었던 일과, 그래도 버틴 나에게",
-		};
-
 		private readonly State _vm;
 		private readonly string _author;
 		private readonly Debounce _auto;
@@ -450,7 +431,7 @@ public static class DiaryDesk
 
 		private static Label Sub(string t) { var l = DK.SubText(t); l.VerticalOptions = LayoutOptions.Center; l.Margin = new Thickness(0, 0, 8, 0); return l; }
 
-		private string Prompt => Prompts[Math.Abs(_vm.SelectedDate.DayOfYear * 7 + _vm.SelectedDate.Year + (_author == "아내" ? 5 : 0)) % Prompts.Length];
+		private string Prompt => DiaryInsights.Prompt(_vm.SelectedDate, _author);
 
 		public void Load()
 		{

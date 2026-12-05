@@ -83,9 +83,7 @@ namespace HomeManager.Diary.ViewModels
         {
             var s = Search.Trim();
             var checkedIds = Results.Where(r => r.IsChecked).Select(r => r.Item.Id).ToHashSet();
-            Results = s == "" ? new() : _store.Data.Items
-                .Where(d => d.Title.Contains(s, StringComparison.OrdinalIgnoreCase) || d.Body.Contains(s, StringComparison.OrdinalIgnoreCase))
-                .OrderByDescending(d => d.Date).Take(100).Select(d => new DiaryResult(d, s)).ToList();
+            Results = DiaryInsights.Search(_store.Data.Items, s).Select(d => new DiaryResult(d, s)).ToList();
             // 체크 상태는 다시 찾아도 유지
             foreach (var r in Results) { r.IsChecked = checkedIds.Contains(r.Item.Id); r.CheckChanged = NotifyChecks; }
             NotifyChecks();
@@ -158,16 +156,9 @@ namespace HomeManager.Diary.ViewModels
             var max = Math.Max(1, Moods.List.Max(m => inMonth.Count(x => x.Mood == m.Name)));
             MoodBars = Moods.List.Select(m => new MoodBar(m.Name, m.Color, inMonth.Count(x => x.Mood == m.Name), max)).ToList();
 
-            // 지난 해 같은 날 일기 (N년 전 오늘)
-            var sel = SelectedDate.Date;
-            Memories = items.Where(x => x.Date.Year < sel.Year && x.Date.Month == sel.Month && x.Date.Day == sel.Day)
-                            .OrderByDescending(x => x.Date).Select(x => new DiaryResult(x, "")).ToList();
-            // 연속 작성 (오늘 또는 어제까지 끊기지 않은 날 수)
-            var dates = items.Select(x => x.Date.Date).ToHashSet();
-            var d0 = dates.Contains(DateTime.Today) ? DateTime.Today : DateTime.Today.AddDays(-1);
-            int streak = 0;
-            while (dates.Contains(d0.AddDays(-streak))) streak++;
-            StreakText = streak >= 2 ? $"🔥 {streak}일 연속으로 쓰고 있어요" : dates.Contains(DateTime.Today) ? "오늘 일기 썼어요 ✔" : "오늘 일기를 아직 안 썼어요";
+            // 지난 해 같은 날 일기 (N년 전 오늘), 연속 작성
+            Memories = DiaryInsights.Memories(items, SelectedDate.Date).Select(x => new DiaryResult(x, "")).ToList();
+            StreakText = DiaryInsights.StreakText(items);
 
             Husband.Load(); Wife.Load();
             OnPropertyChanged(nameof(SelectedLabel));
@@ -208,14 +199,8 @@ namespace HomeManager.Diary.ViewModels
         public string MoodColor => Moods.ColorOf(Mood);
         public string WriteText => $"{Author}의 일기 쓰기";
 
-        private static readonly string[] Prompts =
-        {
-            "오늘 있었던 일을 적어보세요", "오늘 가장 고마웠던 일은?", "오늘 웃었던 순간은?", "오늘 먹은 것 중 제일 맛있었던 건?",
-            "요즘 가장 신경 쓰이는 일은?", "오늘 배우자에게 하고 싶은 말은?", "이번 주에 꼭 하고 싶은 것은?", "오늘 나를 칭찬한다면?",
-            "오늘 하루를 한 단어로 표현하면?", "내일의 나에게 한마디", "최근에 새로 알게 된 것은?", "오늘 힘들었던 일과, 그래도 버틴 나에게",
-        };
         /// <summary>날짜마다 바뀌는 오늘의 질문 (빈 일기에 흐리게 보임)</summary>
-        public string Prompt => Prompts[Math.Abs(_vm.SelectedDate.DayOfYear * 7 + _vm.SelectedDate.Year + (Author == "아내" ? 5 : 0)) % Prompts.Length];
+        public string Prompt => DiaryInsights.Prompt(_vm.SelectedDate, Author);
         public string CountText => Body.Length == 0 ? "" : $"{Body.Replace("\r", "").Replace("\n", "").Length:N0}자";
 
         public DiaryPage(DiaryViewModel vm, string author)
@@ -311,13 +296,10 @@ namespace HomeManager.Diary.ViewModels
         public DiaryResult(DiaryItem d, string q)
         {
             Item = d;
-            var i = d.Body.IndexOf(q, StringComparison.OrdinalIgnoreCase);
-            var s = i < 0 ? d.Body : d.Body.Substring(Math.Max(0, i - 20));
-            s = s.Replace("\n", " ");
-            Snippet = s.Length > 80 ? s[..80] + "…" : s;
+            Snippet = DiaryInsights.Snippet(d, q);
         }
         public string DateText => Item.Date.ToString("yyyy.M.d (ddd)");
-        public string YearsAgoText => $"{Math.Max(1, DateTime.Today.Year - Item.Date.Year)}년 전 · {Item.Date:yyyy.M.d} · {Item.Author}";
+        public string YearsAgoText => DiaryInsights.YearsAgo(Item);
         public string Title => string.IsNullOrWhiteSpace(Item.Title) ? "(제목 없음)" : Item.Title;
         public string MoodColor => Moods.ColorOf(Item.Mood);
     }
