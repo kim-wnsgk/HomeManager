@@ -65,8 +65,46 @@
             <!-- 카드 -->
             <Border Style="{StaticResource Card}" IsVisible="{Binding HasCards}">
                 <VerticalStackLayout>
-                    <Label Text="카드 · 다음 결제" Style="{StaticResource CardTitle}" />
-                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding Cards}">
+                    <Label Text="카드 · 다음 결제" Style="{StaticResource CardTitle}" Margin="0" />
+                    <Label Text="{Binding CardSummary}" Style="{StaticResource SubText}" />
+                    <!-- 다가오는 결제일별 카드대금 (옆으로 넘김) -->
+                    <ScrollView Orientation="Horizontal" HorizontalScrollBarVisibility="Never" Margin="0,8,0,2" IsVisible="{Binding HasPayDays}">
+                        <HorizontalStackLayout Spacing="8" BindableLayout.ItemsSource="{Binding PayDays}">
+                            <BindableLayout.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BackgroundColor="#FFF8EC" Stroke="#F6E3BF" StrokeThickness="1" StrokeShape="RoundRectangle 10" Padding="11,8" MinimumWidthRequest="130">
+                                        <VerticalStackLayout Spacing="2">
+                                            <HorizontalStackLayout Spacing="6">
+                                                <Label Text="{Binding DateText}" FontSize="12" FontAttributes="Bold" TextColor="{StaticResource Text}" />
+                                                <Label Text="{Binding DDay}" FontSize="11" FontAttributes="Bold" TextColor="#C27C00" />
+                                            </HorizontalStackLayout>
+                                            <Label Text="{Binding TotalText}" FontSize="15" FontAttributes="Bold" TextColor="#7C5CD6" />
+                                            <HorizontalStackLayout Spacing="3" BindableLayout.ItemsSource="{Binding Icons}">
+                                                <BindableLayout.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border WidthRequest="17" HeightRequest="17" StrokeShape="RoundRectangle 8.5" StrokeThickness="0" BackgroundColor="{Binding Bg}">
+                                                            <Label Text="{Binding Text}" TextColor="{Binding Fg}" FontSize="6" FontAttributes="Bold" HorizontalOptions="Center" VerticalOptions="Center" LineBreakMode="NoWrap" />
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </BindableLayout.ItemTemplate>
+                                            </HorizontalStackLayout>
+                                            <Label Text="{Binding CardsText}" FontSize="11" TextColor="{StaticResource Sub}" LineBreakMode="TailTruncation" MaximumWidthRequest="160" />
+                                        </VerticalStackLayout>
+                                    </Border>
+                                </DataTemplate>
+                            </BindableLayout.ItemTemplate>
+                        </HorizontalStackLayout>
+                    </ScrollView>
+                    <!-- 사람별로 묶은 카드 -->
+                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding CardGroups}">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate>
+                    <VerticalStackLayout>
+                    <HorizontalStackLayout Spacing="8" Margin="0,10,0,2">
+                        <Border Style="{StaticResource Badge}" BackgroundColor="{Binding OwnerColor}" Padding="6,1" VerticalOptions="Center"><Label Text="{Binding Owner}" FontSize="11" FontAttributes="Bold" TextColor="White" /></Border>
+                        <Label Text="{Binding SumText}" FontSize="11.5" TextColor="{StaticResource Sub}" VerticalOptions="Center" />
+                    </HorizontalStackLayout>
+                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding Items}">
                         <BindableLayout.ItemTemplate>
                             <DataTemplate>
                                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Padding="0,7" pg:ReorderUI.DropCommand="{Binding Source={RelativeSource AncestorType={x:Type vm:AssetsVM}}, Path=MoveCardCommand}">
@@ -76,8 +114,7 @@
                                     </Border>
                                     <VerticalStackLayout Grid.Column="1" VerticalOptions="Center">
                                         <HorizontalStackLayout Spacing="6">
-                                            <Border Style="{StaticResource Badge}" BackgroundColor="{Binding OwnerColor}" Padding="5,0" VerticalOptions="Center"><Label Text="{Binding Owner}" FontSize="10" TextColor="White" /></Border>
-                                            <Label Text="{Binding Title}" FontSize="14" TextColor="{StaticResource Text}" LineBreakMode="TailTruncation" VerticalOptions="Center" />
+                                            <Label Text="{Binding Title}" FontSize="14.5" FontAttributes="Bold" TextColor="{StaticResource Text}" LineBreakMode="TailTruncation" VerticalOptions="Center" />
                                         </HorizontalStackLayout>
                                         <Label Text="{Binding Sub}" FontSize="11.5" TextColor="{StaticResource Sub}" />
                                         <Label Text="{Binding BillText}" FontSize="12.5" FontAttributes="Bold" TextColor="#C27C00" IsVisible="{Binding BillText, Converter={StaticResource HasValue}}" />
@@ -86,6 +123,10 @@
                                     <Button Grid.Column="2" Text="납부" Style="{StaticResource Small}" IsVisible="{Binding HasBill}" VerticalOptions="Center"
                                             Command="{Binding Source={RelativeSource AncestorType={x:Type vm:AssetsVM}}, Path=PayBillCommand}" CommandParameter="{Binding .}" />
                                 </Grid>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+                    </VerticalStackLayout>
                             </DataTemplate>
                         </BindableLayout.ItemTemplate>
                     </VerticalStackLayout>

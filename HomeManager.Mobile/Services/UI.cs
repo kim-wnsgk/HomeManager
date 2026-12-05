@@ -22,6 +22,13 @@ public class RowItem
 	public bool HasPlainIcon => IconBg == null && Icon != "";
 	public bool Done { get; init; }
 	public object? Tag { get; init; }
+	/// <summary>오른쪽 아래 작은 버튼 (예: 쇼핑 링크 "🔗 쿠팡") — 줄 누르기와 따로 동작</summary>
+	public string Pill { get; init; } = "";
+	public Action? PillTap { get; init; }
+	public bool HasPill => Pill != "";
+	public bool PillStrong { get; init; } = true;
+	public Color PillBg => PillStrong ? Color.FromArgb("#E3F6EC") : Color.FromArgb("#F1F3F6");
+	public Color PillFg => PillStrong ? Color.FromArgb("#12A26B") : Color.FromArgb("#6B7280");
 	public bool HasBadge => Badge != "";
 	public bool HasSub => Sub != "";
 	public bool HasIcon => Icon != "";
@@ -199,6 +206,18 @@ public static class UI
 		var rightSub = Bound(nameof(RowItem.RightSub), 11.5, color: "Sub");
 		rightSub.HorizontalOptions = LayoutOptions.End;
 		rightSub.SetBinding(VisualElement.IsVisibleProperty, nameof(RowItem.HasRightSub));
+		var pillText = Bound(nameof(RowItem.Pill), 11.5, true);
+		pillText.SetBinding(Label.TextColorProperty, nameof(RowItem.PillFg));
+		var pill = new Border
+		{
+			StrokeThickness = 0, StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 10 }, Padding = new Thickness(9, 3),
+			HorizontalOptions = LayoutOptions.End, Margin = new Thickness(0, 3, 0, 0), Content = pillText,
+		};
+		pill.SetBinding(VisualElement.BackgroundColorProperty, nameof(RowItem.PillBg));
+		pill.SetBinding(VisualElement.IsVisibleProperty, nameof(RowItem.HasPill));
+		var pillTap = new TapGestureRecognizer();
+		pillTap.Tapped += (_, _) => (pill.BindingContext as RowItem)?.PillTap?.Invoke();
+		pill.GestureRecognizers.Add(pillTap);
 
 		// 칸 사이 간격은 보이는 것에만 (아이콘·뱃지가 없는 줄이 왼쪽으로 밀려 들어가지 않게)
 		icon.Margin = new Thickness(0, 0, 10, 0);
@@ -210,7 +229,7 @@ public static class UI
 		};
 		g.Add(new Grid { Children = { icon, bank } }, 0); g.Add(badge, 1);
 		g.Add(new VerticalStackLayout { VerticalOptions = LayoutOptions.Center, Children = { title, sub } }, 2);
-		g.Add(new VerticalStackLayout { VerticalOptions = LayoutOptions.Center, Margin = new Thickness(10, 0, 0, 0), Children = { right, rightSub } }, 3);
+		g.Add(new VerticalStackLayout { VerticalOptions = LayoutOptions.Center, Margin = new Thickness(10, 0, 0, 0), Children = { right, rightSub, pill } }, 3);
 		g.SetBinding(VisualElement.OpacityProperty, nameof(RowItem.Opacity));
 		g.SetBinding(VisualElement.BackgroundColorProperty, nameof(RowItem.Bg));
 		if (tap != null)

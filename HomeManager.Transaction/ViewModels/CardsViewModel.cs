@@ -20,6 +20,24 @@ namespace HomeManager.Transaction.ViewModels
         [ObservableProperty] private decimal _checkThisMonth;
         private string? _selectedId;
 
+        // 한눈에 보기 (카드가 많을 때: 사람별 표 + 결제일별 대금). 켜둔 상태는 프로그램이 켜져 있는 동안 기억
+        private static bool _overviewMode;
+        [ObservableProperty] private bool _overview = _overviewMode;
+        [ObservableProperty] private List<CardOverview.OwnerGroup> _ownerGroups = new();
+        [ObservableProperty] private List<CardOverview.PayDay> _payDays = new();
+        [ObservableProperty] private string _countText = "";
+        public bool IsStatementMode => !Overview;
+        partial void OnOverviewChanged(bool value) { _overviewMode = value; OnPropertyChanged(nameof(IsStatementMode)); }
+        [RelayCommand] private void SetOverview(string? on) => Overview = on == "True";
+        [RelayCommand]
+        private void OpenCard(CardOverview.Line? l)
+        {
+            if (l == null) return;
+            _selectedId = l.Card.Id;
+            Overview = false;
+            Refresh();
+        }
+
         public bool HasCards => CreditCards.Count + CheckCards.Count > 0;
 
         partial void OnSelectedChanged(CardRow? value)
@@ -50,6 +68,11 @@ namespace HomeManager.Transaction.ViewModels
             CreditThisMonth = CreditCards.Sum(c => c.ThisMonth);
             CheckThisMonth = CheckCards.Sum(c => c.ThisMonth);
             OnPropertyChanged(nameof(HasCards));
+
+            var lines = CardOverview.Lines(Store, Owner);
+            OwnerGroups = CardOverview.ByOwner(lines);
+            PayDays = CardOverview.PayDays(lines);
+            CountText = rows.Count == 0 ? "" : $"신용카드 {CreditCards.Count}장 · 체크카드·간편결제 {CheckCards.Count}장";
 
             var keep = rows.FirstOrDefault(r => r.Card.Id == _selectedId) ?? rows.FirstOrDefault();
             if (keep == null) { Statement?.Detach(); Statement = null; _selected = null; OnPropertyChanged(nameof(Selected)); return; }

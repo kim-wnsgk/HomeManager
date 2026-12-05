@@ -27,7 +27,8 @@ public static class CardsDesk
 			host.Content = Build(selectedId, payMonth,
 				id => { if (id != selectedId) { selectedId = id; payMonth = null; } refresh(); },
 				m => { payMonth = m; refresh(); },
-				(id, m) => { selectedId = id; payMonth ??= m; });
+				(id, m) => { selectedId = id; payMonth ??= m; },
+				refresh);
 		}
 		page = new DK.DPage("카드", refresh) { Content = host };
 		return page;
@@ -68,7 +69,10 @@ public static class CardsDesk
 			: $"{NextBill.PayDate:M.d} 결제분 없음";
 	}
 
-	private static View Build(string? selectedId, DateTime? payMonth, Action<string> select, Action<DateTime> setMonth, Action<string?, DateTime?> remember)
+	/// <summary>한눈에 보기 (카드가 많을 때: 사람별 표 + 결제일별 대금). 앱이 켜져 있는 동안 기억</summary>
+	private static bool _overview;
+
+	private static View Build(string? selectedId, DateTime? payMonth, Action<string> select, Action<DateTime> setMonth, Action<string?, DateTime?> remember, Action redraw)
 	{
 		var owner = AppState.Owner;
 		var m = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
@@ -143,10 +147,110 @@ public static class CardsDesk
 		seg.Margin = new Thickness(0, 0, 0, 8);
 		seg.IsVisible = false; // PC처럼 머리글(Desktop.Header)로 옮김
 
-		var root = new Grid { RowDefinitions = { new(GridLength.Auto), new(GridLength.Star) } };
+		// 보기 방식 (PC와 같음): 카드별 청구서 / 한눈에 보기
+		const string ByCard = "카드별 청구서", All = "한눈에 보기";
+		var (mode, _) = DK.Seg(new[] { ByCard, All }, _overview ? All : ByCard, v => { _overview = v == All; redraw(); });
+		var modeBar = new HorizontalStackLayout { Spacing = 6, Margin = new Thickness(0, 0, 0, 6), IsVisible = rows.Count > 0 };
+		modeBar.Add(mode);
+		modeBar.Add(new Label { Text = $"신용카드 {credit.Count}장 · 체크카드·간편결제 {check.Count}장", FontSize = 12, TextColor = DK.Sub, VerticalOptions = LayoutOptions.Center, Margin = new Thickness(6, 0, 0, 6) });
+
+		var root = new Grid { RowDefinitions = { new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star) } };
 		root.Add(seg, 0, 0);
-		root.Add(main, 0, 1);
+		root.Add(modeBar, 0, 1);
+		root.Add(_overview && rows.Count > 0 ? Overview(owner, id => { _overview = false; select(id); }) : main, 0, 2);
 		return root;
+	}
+
+	// ── 한눈에 보기 (PC CardsView 한눈에 보기) ──
+
+	private static View Overview(string owner, Action<string> open)
+	{
+		var lines = CardOverview.Lines(Store, owner);
+		var credit = lines.Where(l => l.IsCredit).ToList();
+		var stack = new VerticalStackLayout { Spacing = 12, Margin = new Thickness(0, 0, 4, 0) };
+
+		var tiles = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Star), new(GridLength.Star) }, ColumnSpacing = 10 };
+		tiles.Add(Tile("다음 카드대금", DK.Won(credit.Sum(l => l.BillAmount)), DK.CardPay, null), 0);
+		tiles.Add(Tile("이번 달 신용카드", DK.Won(credit.Sum(l => l.ThisMonth)), DK.Expense, null), 1);
+		tiles.Add(Tile("이번 달 체크카드·간편결제", DK.Won(lines.Where(l => !l.IsCredit).Sum(l => l.ThisMonth)), DK.Text, null), 2);
+		stack.Add(tiles);
+
+		// 결제일별 카드대금
+		var days = CardOverview.PayDays(lines);
+		if (days.Count > 0)
+		{
+			var wrap = new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap };
+			foreach (var d in days)
+			{
+				var icons = new HorizontalStackLayout { Spacing = 3 };
+				foreach (var l in d.Lines) icons.Add(DK.BankIcon(l.Icon, 16));
+				var head = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) } };
+				head.Add(new Label { Text = d.DateText, FontSize = 12.5, FontAttributes = FontAttributes.Bold, TextColor = DK.Text }, 0);
+				head.Add(new Label { Text = d.DDay, FontSize = 11, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#C27C00"), Margin = new Thickness(8, 0, 0, 0) }, 1);
+				wrap.Add(new Border
+				{
+					BackgroundColor = Color.FromArgb("#FFF8EC"), Stroke = Color.FromArgb("#F6E3BF"), StrokeThickness = 1, StrokeShape = new RoundRectangle { CornerRadius = 10 },
+					Padding = new Thickness(12, 9), Margin = new Thickness(0, 0, 10, 8), MinimumWidthRequest = 170,
+					Content = DK.Stack(0, head,
+						new Label { Text = d.TotalText, FontSize = 16, FontAttributes = FontAttributes.Bold, TextColor = DK.CardPay, Margin = new Thickness(0, 3, 0, 4) },
+						icons,
+						new Label { Text = d.CardsText, FontSize = 11, TextColor = DK.Sub, Margin = new Thickness(0, 3, 0, 0), LineBreakMode = LineBreakMode.TailTruncation, MaximumWidthRequest = 200 }),
+				});
+			}
+			var payCard = DK.Card(DK.Stack(0, new Label { Text = "다가오는 결제일", FontSize = 14, FontAttributes = FontAttributes.Bold, TextColor = DK.Text, Margin = new Thickness(0, 0, 0, 10) }, wrap), 0);
+			payCard.Padding = new Thickness(18, 14);
+			stack.Add(payCard);
+		}
+
+		// 사람별 카드 표
+		static Grid Cols() => new()
+		{
+			ColumnDefinitions = { new(new GridLength(40)), new(GridLength.Star), new(new GridLength(80)), new(new GridLength(150)), new(new GridLength(120)), new(new GridLength(140)), new(new GridLength(190)) },
+		};
+		foreach (var g in CardOverview.ByOwner(lines))
+		{
+			var box = new VerticalStackLayout();
+			var gh = new HorizontalStackLayout { Spacing = 10, Margin = new Thickness(6, 0, 6, 8) };
+			gh.Add(DK.OwnerBadge(g.Owner));
+			gh.Add(new Label { Text = g.SumText, FontSize = 12.5, TextColor = DK.Sub, VerticalOptions = LayoutOptions.Center });
+			box.Add(gh);
+			var hdr = Cols(); hdr.Margin = new Thickness(8, 0, 8, 4);
+			string[] heads = { "", "카드", "결제일", "다음 결제", "이번 달 사용", "실적", "출금 통장" };
+			for (int i = 1; i < heads.Length; i++) hdr.Add(new Label { Text = heads[i], FontSize = 11, TextColor = DK.Sub }, i);
+			box.Add(hdr);
+			box.Add(new BoxView { HeightRequest = 1, Color = Color.FromArgb("#EEF1F5"), Margin = new Thickness(8, 0, 8, 2) });
+			foreach (var l in g.Lines)
+			{
+				var r = Cols(); r.Padding = new Thickness(8, 7);
+				var icon = DK.BankIcon(l.Icon, 32); icon.HorizontalOptions = LayoutOptions.Start;
+				r.Add(icon, 0);
+				var name = DK.Stack(0, new Label { Text = l.Title, FontSize = 13.5, FontAttributes = FontAttributes.Bold, TextColor = DK.Text, LineBreakMode = LineBreakMode.TailTruncation },
+					new Label { Text = l.Kind, FontSize = 11, TextColor = DK.Sub });
+				name.VerticalOptions = LayoutOptions.Center;
+				r.Add(name, 1);
+				r.Add(new Label { Text = l.PayDayText, FontSize = 12.5, TextColor = DK.Text, VerticalOptions = LayoutOptions.Center }, 2);
+				var bill = DK.Stack(0, new Label { Text = l.BillText, FontSize = 13, FontAttributes = FontAttributes.Bold, TextColor = DK.CardPay },
+					new Label { Text = l.BillDate, FontSize = 11, TextColor = DK.Sub });
+				bill.VerticalOptions = LayoutOptions.Center;
+				r.Add(bill, 3);
+				var use = DK.Stack(0, new Label { Text = l.ThisMonthText, FontSize = 13, FontAttributes = FontAttributes.Bold, TextColor = DK.Expense },
+					new Label { Text = $"지난달 {l.LastMonthText}", FontSize = 11, TextColor = DK.Sub });
+				use.VerticalOptions = LayoutOptions.Center;
+				r.Add(use, 4);
+				var target = DK.Stack(0, new Label { Text = l.HasTarget ? l.TargetText : "-", FontSize = 11.5, TextColor = DK.Sub });
+				if (l.HasTarget) target.Add(new ProgressBar { Progress = l.TargetRatio, ProgressColor = DK.Primary, HeightRequest = 5, Margin = new Thickness(0, 3, 14, 0) });
+				target.VerticalOptions = LayoutOptions.Center;
+				r.Add(target, 5);
+				r.Add(new Label { Text = l.Linked, FontSize = 11.5, TextColor = DK.Sub, LineBreakMode = LineBreakMode.TailTruncation, VerticalOptions = LayoutOptions.Center }, 6);
+				var row = new Border { StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = 8 }, BackgroundColor = Colors.Transparent, Content = r };
+				var id = l.Card.Id;
+				Desktop.Tap(row, () => open(id), DK.Hover);
+				box.Add(row);
+			}
+			var card = DK.Card(box, 0); card.Padding = new Thickness(14, 12);
+			stack.Add(card);
+		}
+		return new ScrollView { Content = stack };
 	}
 
 	private static DateTime StartMonth(CardInfo c)

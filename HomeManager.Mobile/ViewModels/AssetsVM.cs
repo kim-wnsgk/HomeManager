@@ -14,6 +14,12 @@ public partial class AssetsVM : PageVM
 	[ObservableProperty] private string _cashChange = "";
 	[ObservableProperty] private List<AccountGroupLine> _groups = new();
 	[ObservableProperty] private List<CardLine> _cards = new();
+	/// <summary>카드가 많을 때 한눈에: 사람별 묶음 + 다가오는 결제일별 대금 (PC·맥 카드 탭 '한눈에 보기'와 같은 계산)</summary>
+	[ObservableProperty] private List<CardGroupLine> _cardGroups = new();
+	[ObservableProperty] private List<PayDayLine> _payDays = new();
+	[ObservableProperty] private string _cardSummary = "";
+	public bool HasPayDays => PayDays.Count > 0;
+	partial void OnPayDaysChanged(List<PayDayLine> value) => OnPropertyChanged(nameof(HasPayDays));
 	[ObservableProperty] private List<StockGroupLine> _stockGroups = new();
 	[ObservableProperty] private string _stockSummary = "";
 	[ObservableProperty] private string _quoteText = "";
@@ -82,6 +88,12 @@ public partial class AssetsVM : PageVM
 			.OrderBy(c => c.Kind == PayMethods.Credit ? 0 : 1)
 			.Select(c => new CardLine(c, Store.CardUsage(c.Id, m, m.AddMonths(1).AddDays(-1)))).ToList();
 		OnPropertyChanged(nameof(HasCards));
+		var cardLines = CardOverview.Lines(Store, Owner);
+		CardGroups = CardOverview.ByOwner(cardLines)
+			.Select(g => new CardGroupLine(g, g.Lines.Select(l => Cards.First(c => c.Card.Id == l.Card.Id)).ToList())).ToList();
+		PayDays = CardOverview.PayDays(cardLines).Select(d => new PayDayLine(d)).ToList();
+		var bill = cardLines.Sum(l => l.BillAmount);
+		CardSummary = Cards.Count == 0 ? "" : $"신용카드 {cardLines.Count(l => l.IsCredit)}장 · 체크·간편 {cardLines.Count(l => !l.IsCredit)}장" + (bill > 0 ? $" · 다음 결제 {bill:N0}원" : "");
 
 		StockGroups = stocks.GroupBy(s => Store.IsUnlinkedStock(s.H) ? "" : s.H.AccountId!)
 			.Select(g => new StockGroupLine(g.Key == "" ? null : Store.FindAccount(g.Key), g.ToList()))
@@ -171,6 +183,39 @@ public class CardLine
 	public string BillSub => Bill == null ? "" : $"{Bill.From:M.d}~{Bill.To:M.d} 이용분";
 	public string Owner => Card.Owner;
 	public Color OwnerColor => AppState.OwnerColor(Card.Owner);
+}
+
+/// <summary>사람 하나의 카드 묶음 (폰 자산 화면)</summary>
+public class CardGroupLine
+{
+	public CardGroupLine(CardOverview.OwnerGroup g, List<CardLine> items) { Owner = g.Owner; SumText = g.SumText; Items = items; }
+	public string Owner { get; }
+	public Color OwnerColor => AppState.OwnerColor(Owner);
+	public string SumText { get; }
+	public List<CardLine> Items { get; }
+}
+
+/// <summary>같은 날 빠져나가는 카드대금 (가로로 넘겨 봄)</summary>
+public class PayDayLine
+{
+	public PayDayLine(CardOverview.PayDay d)
+	{
+		DateText = d.DateText; DDay = d.DDay; TotalText = d.TotalText; CardsText = d.CardsText;
+		Icons = d.Lines.Select(l => new IconLine(l.Icon)).ToList();
+	}
+	public string DateText { get; }
+	public string DDay { get; }
+	public string TotalText { get; }
+	public string CardsText { get; }
+	public List<IconLine> Icons { get; }
+}
+
+public class IconLine
+{
+	public IconLine(BankIcons.Icon i) { Text = i.Text; Bg = Color.FromArgb(i.Bg); Fg = Color.FromArgb(i.Fg); }
+	public string Text { get; }
+	public Color Bg { get; }
+	public Color Fg { get; }
 }
 
 public class StockLine

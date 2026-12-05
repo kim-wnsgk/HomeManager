@@ -33,6 +33,22 @@ namespace HomeManager.Shopping.ViewModels
         [ObservableProperty] private string _inMemo = "";
         [ObservableProperty] private string _inBy = "남편";
         [ObservableProperty] private bool _inUrgent;
+        [ObservableProperty] private string _inLink = "";
+        /// <summary>링크 칸 옆에 보이는 쇼핑몰 이름</summary>
+        public string InShopName => ShopLinks.ShopName(InLink) is { Length: > 0 } s ? $"🔗 {s}" : "";
+        partial void OnInLinkChanged(string? oldValue, string newValue)
+        {
+            var value = newValue;
+            // 링크 칸에 공유 글 통째로 붙여넣으면 주소만 남기고, 이름이 비었으면 글로 채움
+            if (ShopLinks.Pasted(oldValue, value) && !value.TrimStart().StartsWith("http", StringComparison.OrdinalIgnoreCase))
+            {
+                var (text, url) = ShopLinks.Split(value);
+                if (string.IsNullOrWhiteSpace(InName) && text != "") InName = text;
+                InLink = url;
+                return;
+            }
+            OnPropertyChanged(nameof(InShopName));
+        }
         [ObservableProperty] private ShopItem? _editing;
 
         public bool IsEditing => Editing != null;
@@ -135,8 +151,15 @@ namespace HomeManager.Shopping.ViewModels
                 .Select(g => new ShopGroup(g.Key, g.Select(i => new ShopRow(i)).ToList()))   // 분류 안은 저장된 순서 (끌어서 바꿈)
                 .ToList();
 
-        partial void OnInNameChanged(string value)
+        partial void OnInNameChanged(string? oldValue, string newValue)
         {
+            var value = newValue;
+            // 이름 칸에 링크(쇼핑앱 공유 글)를 붙여넣으면 링크는 링크 칸으로
+            if (ShopLinks.Pasted(oldValue, value))
+            {
+                var (text, url) = ShopLinks.Split(value);
+                if (url != "") { InLink = url; InName = text; return; }
+            }
             if (IsEditing) return;
             // 예전에 산 적 있으면 분류·가격 채우기
             var h = _store.Data.History.FirstOrDefault(x => x.Name == value.Trim());
@@ -171,7 +194,7 @@ namespace HomeManager.Shopping.ViewModels
                     Remember(item);
                 }
                 _store.Save($"쇼핑 추가 {names.Count}개: {string.Join(", ", names)}");
-                InName = ""; InQty = ""; InPrice = ""; InMemo = ""; InUrgent = false;
+                InName = ""; InQty = ""; InPrice = ""; InMemo = ""; InUrgent = false; InLink = "";
                 Refresh();
                 ShowToast($"{names.Count}개를 한 번에 추가했어요");
                 FocusName?.Invoke();
@@ -179,13 +202,13 @@ namespace HomeManager.Shopping.ViewModels
             }
             var it = Editing ?? new ShopItem { Id = Guid.NewGuid().ToString("N"), AddedDate = DateTime.Now };
             it.Name = name; it.Qty = InQty.Trim(); it.Category = InCategory; it.Price = ParsePrice(InPrice); it.Memo = InMemo.Trim();
-            it.AddedBy = InBy; it.Urgent = InUrgent;
+            it.AddedBy = InBy; it.Urgent = InUrgent; it.Link = ShopLinks.Normalize(InLink);
             bool isNew = Editing == null;
             if (isNew) _store.Data.Items.Add(it);
             Remember(it);
             _store.Save($"쇼핑 {(isNew ? "추가" : "수정")}: {name}");
             Editing = null;
-            InName = ""; InQty = ""; InPrice = ""; InMemo = ""; InUrgent = false;
+            InName = ""; InQty = ""; InPrice = ""; InMemo = ""; InUrgent = false; InLink = "";
             Refresh();
             FocusName?.Invoke();
         }
@@ -197,7 +220,18 @@ namespace HomeManager.Shopping.ViewModels
             h.Category = it.Category; if (it.Price > 0) h.Price = it.Price; h.Count++; h.Last = DateTime.Now;
         }
 
-        [RelayCommand] private void CancelEdit() { Editing = null; InName = ""; InQty = ""; InPrice = ""; InMemo = ""; InUrgent = false; }
+        [RelayCommand] private void CancelEdit() { Editing = null; InName = ""; InQty = ""; InPrice = ""; InMemo = ""; InUrgent = false; InLink = ""; }
+
+        /// <summary>링크 열기 (없으면 네이버 쇼핑에서 이름으로 찾기)</summary>
+        [RelayCommand]
+        private void OpenLink(ShopRow? r)
+        {
+            if (r == null) return;
+            var url = r.HasLink ? ShopLinks.Normalize(r.Item.Link) : ShopLinks.SearchUrl(r.Item.Name);
+            if (url == "") { ShowToast("링크 주소가 올바르지 않아요"); return; }
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); }
+            catch { ShowToast("링크를 열지 못했어요"); }
+        }
 
         [RelayCommand]
         private void Edit(ShopRow? r)
@@ -205,7 +239,7 @@ namespace HomeManager.Shopping.ViewModels
             if (r == null) return;
             Editing = r.Item;
             InName = r.Item.Name; InQty = r.Item.Qty; InCategory = r.Item.Category; InPrice = r.Item.Price > 0 ? r.Item.Price.ToString("N0") : "";
-            InMemo = r.Item.Memo; InBy = r.Item.AddedBy; InUrgent = r.Item.Urgent;
+            InMemo = r.Item.Memo; InBy = r.Item.AddedBy; InUrgent = r.Item.Urgent; InLink = r.Item.Link ?? "";
             FocusName?.Invoke();
         }
 
@@ -265,7 +299,10 @@ namespace HomeManager.Shopping.ViewModels
                 sb.AppendLine();
                 sb.AppendLine($"[{g.Category}]");
                 foreach (var r in g.Items)
+                {
                     sb.AppendLine($"☐ {r.Name}" + (r.Item.Urgent ? " ‼급함" : "") + (r.HasMemo ? $" ({r.Item.Memo})" : "") + (r.Item.Price > 0 ? $" · {r.Item.Price:N0}원" : ""));
+                    if (r.HasLink) sb.AppendLine($"   {r.Item.Link}");
+                }
             }
             if (TodoTotal > 0) { sb.AppendLine(); sb.AppendLine($"예상 {TodoTotal:N0}원"); }
             try { System.Windows.Clipboard.SetText(sb.ToString().TrimEnd()); ShowToast("목록을 복사했어요. 카톡에 붙여넣기(Ctrl+V) 하세요"); }
@@ -324,6 +361,10 @@ namespace HomeManager.Shopping.ViewModels
         public string PriceText => Item.Price > 0 ? $"{Item.Price:N0}원" : "";
         public bool HasMemo => !string.IsNullOrWhiteSpace(Item.Memo);
         public bool Recorded => !string.IsNullOrEmpty(Item.LedgerEntryId);
+        public bool HasLink => !string.IsNullOrWhiteSpace(Item.Link);
+        /// <summary>링크 버튼 글자: "쿠팡" (링크 없으면 "찾기")</summary>
+        public string LinkText => HasLink ? ShopLinks.ShopName(Item.Link) : "찾기";
+        public string LinkTip => HasLink ? $"{Item.Link}\n눌러서 열기" : "네이버 쇼핑에서 찾아보기";
         public string DoneText => Item.DoneAt is { } d ? (d.Date == DateTime.Today ? d.ToString("오늘 HH:mm") : d.ToString("M월 d일")) : "";
     }
 }

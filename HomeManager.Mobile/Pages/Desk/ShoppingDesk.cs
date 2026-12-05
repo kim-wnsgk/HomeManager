@@ -38,7 +38,8 @@ public static class ShoppingDesk
 
 		// 화면
 		private readonly Label _summary = new() { FontSize = 12, TextColor = DK.Sub, VerticalOptions = LayoutOptions.Center };
-		private Entry _name = null!, _qty = null!, _price = null!, _memo = null!;
+		private Entry _name = null!, _qty = null!, _price = null!, _memo = null!, _link = null!;
+		private readonly Label _shopName = new() { FontSize = 12, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb("#12A26B"), VerticalOptions = LayoutOptions.Center, Margin = new Thickness(10, 0, 0, 0) };
 		private Picker _category = null!;
 		private CheckBox _urgent = null!;
 		private Action<string> _bySel = _ => { };
@@ -78,8 +79,12 @@ public static class ShoppingDesk
 			(var priceBox, _price) = TextBox("", "", Keyboard.Numeric, TextAlignment.End);
 			(var memoBox, _memo) = TextBox();
 			(var catBox, _category) = ComboBox(Categories, _inCategory, c => { if (!_setting) _inCategory = c; });
-			foreach (var e in new[] { _name, _qty, _price, _memo }) e.Completed += (_, _) => Add();
-			_name.TextChanged += (_, e) => OnNameChanged(e.NewTextValue ?? "");
+			(var linkBox, _link) = TextBox();
+			_link.Keyboard = Keyboard.Url;
+			ToolTipProperties.SetText(linkBox, "쇼핑몰 상품 주소 (쇼핑앱의 '공유' 글을 통째로 붙여넣어도 주소만 골라 넣어요)");
+			_link.TextChanged += (_, e) => OnLinkChanged(e.OldTextValue, e.NewTextValue ?? "");
+			foreach (var e in new[] { _name, _qty, _price, _memo, _link }) e.Completed += (_, _) => Add();
+			_name.TextChanged += (_, e) => OnNameChanged(e.OldTextValue, e.NewTextValue ?? "");
 			_cancel = DK.SecondaryButton("취소", CancelEdit);
 			_cancel.Margin = new Thickness(0, 0, 6, 0);
 			_cancel.IsVisible = false;
@@ -93,10 +98,13 @@ public static class ShoppingDesk
 			_bySel = bySel;
 			(var urgentRow, _urgent) = CheckRow("급해요", false, v => _inUrgent = v);
 			urgentRow.Margin = new Thickness(12, 0, 0, 0);
-			var hint = DK.SubText("Enter로 바로 추가 · 쉼표로 여러 개 한 번에 (우유, 계란, 두부) · 예전에 산 물건은 분류·가격 자동");
+			var hint = DK.SubText("Enter로 바로 추가 · 쉼표로 여러 개 한 번에 (우유, 계란, 두부) · 예전에 산 물건은 분류·가격 자동 · 링크를 붙여넣으면 이름도 채워요");
 			hint.VerticalOptions = LayoutOptions.Center; hint.Margin = new Thickness(16, 0, 0, 0);
 			var row2 = new HorizontalStackLayout { Margin = new Thickness(0, 10, 0, 0), Children = { by, urgentRow, hint } };
-			var input = DK.Card(DK.Stack(0, fields, row2));
+			var linkRow = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) }, Margin = new Thickness(0, 8, 0, 0) };
+			var linkLabel = DK.FieldLabel("링크"); linkLabel.VerticalOptions = LayoutOptions.Center; linkLabel.Margin = new Thickness(0, 0, 10, 0);
+			linkRow.Add(linkLabel, 0); linkRow.Add(linkBox, 1); linkRow.Add(_shopName, 2);
+			var input = DK.Card(DK.Stack(0, fields, linkRow, row2));
 			input.Padding = new Thickness(16, 12);
 			input.Margin = new Thickness(0, 0, 0, 14);
 
@@ -245,6 +253,7 @@ public static class ShoppingDesk
 			ToolTipProperties.SetText(edit, "눌러서 수정");
 
 			var price = new HorizontalStackLayout { VerticalOptions = LayoutOptions.Center };
+			price.Add(LinkPill(it));
 			if (it.Price > 0) price.Add(new Label { Text = PriceText(it), FontSize = 13, FontAttributes = FontAttributes.Bold, TextColor = DK.Text, Margin = new Thickness(0, 0, 10, 0), VerticalOptions = LayoutOptions.Center });
 			price.Add(DK.OwnerBadge(it.AddedBy));
 
@@ -261,6 +270,30 @@ public static class ShoppingDesk
 			};
 			Reorder.Enable(row, it, (a, b) => MoveItem((ShopItem)a, (ShopItem)b));   // 끌어서 순서 바꾸기
 			return row;
+		}
+
+		/// <summary>링크 버튼: 링크 있으면 "🔗 쿠팡"(열기), 없으면 흐린 "찾기"(네이버 쇼핑 검색) — PC와 같음</summary>
+		private static View LinkPill(ShopItem it)
+		{
+			var has = !string.IsNullOrWhiteSpace(it.Link);
+			var bg = has ? Color.FromArgb("#E3F6EC") : Colors.Transparent;
+			var pill = new Border
+			{
+				BackgroundColor = bg, StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = 10 }, Padding = new Thickness(8, 2),
+				Margin = new Thickness(0, 0, 10, 0), VerticalOptions = LayoutOptions.Center,
+				Content = new Label { Text = has ? $"🔗 {ShopLinks.ShopName(it.Link)}" : "🔍 찾기", FontSize = 11.5, FontAttributes = has ? FontAttributes.Bold : FontAttributes.None, TextColor = has ? Green : Color.FromArgb("#9CA3AF") },
+			};
+			ToolTipProperties.SetText(pill, has ? $"{it.Link}\n눌러서 열기" : "네이버 쇼핑에서 찾아보기");
+			Desktop.Tap(pill, () => _ = OpenUrl(has ? it.Link : ShopLinks.SearchUrl(it.Name)), Color.FromArgb("#CFF0DF"));
+			return pill;
+		}
+
+		private static async Task OpenUrl(string url)
+		{
+			var u = ShopLinks.Normalize(url);
+			if (u == "") { Toast.Show("링크 주소가 올바르지 않아요"); return; }
+			try { await Launcher.Default.OpenAsync(new Uri(u)); }
+			catch { Toast.Show("링크를 열지 못했어요"); }
 		}
 
 		/// <summary>끌어다 놓기: 저장된 목록에서 자리 옮기기. 다른 분류 위에 놓으면 그 분류로 바뀜</summary>
@@ -316,8 +349,27 @@ public static class ShoppingDesk
 		}
 
 		// ── 입력 ──
-		private void OnNameChanged(string value)
+		/// <summary>링크 칸에 공유 글 통째로 붙여넣으면 주소만 남기고, 이름이 비었으면 글로 채움 (PC와 같음)</summary>
+		private void OnLinkChanged(string? before, string value)
 		{
+			if (!_setting && ShopLinks.Pasted(before, value) && !value.TrimStart().StartsWith("http", StringComparison.OrdinalIgnoreCase))
+			{
+				var (text, url) = ShopLinks.Split(value);
+				if (string.IsNullOrWhiteSpace(_name.Text) && text != "") _name.Text = text;
+				_link.Text = url;
+				return;
+			}
+			_shopName.Text = ShopLinks.ShopName(value) is { Length: > 0 } s ? $"🔗 {s}" : "";
+		}
+
+		private void OnNameChanged(string? before, string value)
+		{
+			// 이름 칸에 링크(공유 글)를 붙여넣으면 링크는 링크 칸으로
+			if (!_setting && ShopLinks.Pasted(before, value))
+			{
+				var (text, url) = ShopLinks.Split(value);
+				if (url != "") { _link.Text = url; _name.Text = text; return; }
+			}
 			if (_setting || _editing != null) return;
 			// 예전에 산 적 있으면 분류·가격 채우기
 			var h = _store.Data.History.FirstOrDefault(x => x.Name == value.Trim());
@@ -347,7 +399,7 @@ public static class ShoppingDesk
 		private void ClearInputs()
 		{
 			_setting = true;
-			_name.Text = ""; _qty.Text = ""; _price.Text = ""; _memo.Text = "";
+			_name.Text = ""; _qty.Text = ""; _price.Text = ""; _memo.Text = ""; _link.Text = "";
 			_setting = false;
 			_inUrgent = false; _urgent.IsChecked = false;
 		}
@@ -384,7 +436,7 @@ public static class ShoppingDesk
 			}
 			var it = _editing ?? new ShopItem { Id = Guid.NewGuid().ToString("N"), AddedDate = DateTime.Now };
 			it.Name = name; it.Qty = (_qty.Text ?? "").Trim(); it.Category = _inCategory; it.Price = ParsePrice(_price.Text); it.Memo = (_memo.Text ?? "").Trim();
-			it.AddedBy = _inBy; it.Urgent = _inUrgent;
+			it.AddedBy = _inBy; it.Urgent = _inUrgent; it.Link = ShopLinks.Normalize(_link.Text);
 			bool isNew = _editing == null;
 			if (isNew) _store.Data.Items.Add(it);
 			Remember(it);
@@ -415,8 +467,9 @@ public static class ShoppingDesk
 			_editing = it;
 			UpdateAddButton();
 			_setting = true;
-			_name.Text = it.Name; _qty.Text = it.Qty; _price.Text = it.Price > 0 ? it.Price.ToString("N0") : ""; _memo.Text = it.Memo;
+			_name.Text = it.Name; _qty.Text = it.Qty; _price.Text = it.Price > 0 ? it.Price.ToString("N0") : ""; _memo.Text = it.Memo; _link.Text = it.Link ?? "";
 			_setting = false;
+			_shopName.Text = ShopLinks.ShopName(it.Link) is { Length: > 0 } sn ? $"🔗 {sn}" : "";
 			SetCategory(it.Category);
 			_inBy = it.AddedBy; _bySel(it.AddedBy);
 			_inUrgent = it.Urgent; _urgent.IsChecked = it.Urgent;
@@ -494,7 +547,10 @@ public static class ShoppingDesk
 				sb.AppendLine();
 				sb.AppendLine($"[{cat}]");
 				foreach (var i in items)
+				{
 					sb.AppendLine($"☐ {NameOf(i)}" + (i.Urgent ? " ‼급함" : "") + (string.IsNullOrWhiteSpace(i.Memo) ? "" : $" ({i.Memo})") + (i.Price > 0 ? $" · {i.Price:N0}원" : ""));
+					if (!string.IsNullOrWhiteSpace(i.Link)) sb.AppendLine($"   {i.Link}");
+				}
 			}
 			var total = todo.Sum(i => i.Price);
 			if (total > 0) { sb.AppendLine(); sb.AppendLine($"예상 {total:N0}원"); }

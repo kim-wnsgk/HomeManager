@@ -417,6 +417,7 @@ public partial class ShoppingVM : ObservableObject
 	[ObservableProperty] private string _inPrice = "";
 	[ObservableProperty] private string _inCategory = "식품";
 	[ObservableProperty] private bool _inUrgent;
+	[ObservableProperty] private string _inLink = "";
 	[ObservableProperty] private bool _showMore;
 	[ObservableProperty] private List<Section> _groups = new();
 	[ObservableProperty] private List<RowItem> _done = new();
@@ -425,8 +426,30 @@ public partial class ShoppingVM : ObservableObject
 	[ObservableProperty] private string _unrecordedText = "";
 	public List<Chip> CategoryChips => Categories.Select(c => new Chip(c, c == InCategory)).ToList();
 	partial void OnInCategoryChanged(string value) => OnPropertyChanged(nameof(CategoryChips));
-	partial void OnInNameChanged(string value)
+	/// <summary>링크 칸 아래 쇼핑몰 이름</summary>
+	public string InShopName => ShopLinks.ShopName(InLink) is { Length: > 0 } s ? $"🔗 {s} 링크" : "";
+	partial void OnInLinkChanged(string? oldValue, string newValue)
 	{
+		var value = newValue;
+		// 쇼핑앱 '공유' 글을 통째로 붙여넣으면 주소만 남기고, 이름이 비었으면 글로 채움 (PC와 같음)
+		if (ShopLinks.Pasted(oldValue, value) && !value.TrimStart().StartsWith("http", StringComparison.OrdinalIgnoreCase))
+		{
+			var (text, url) = ShopLinks.Split(value);
+			if (string.IsNullOrWhiteSpace(InName) && text != "") InName = text;
+			InLink = url;
+			return;
+		}
+		OnPropertyChanged(nameof(InShopName));
+	}
+	partial void OnInNameChanged(string? oldValue, string newValue)
+	{
+		var value = newValue;
+		// 이름 칸에 링크(공유 글)를 붙여넣으면 링크는 링크 칸으로
+		if (ShopLinks.Pasted(oldValue, value))
+		{
+			var (text, url) = ShopLinks.Split(value);
+			if (url != "") { InLink = url; InName = text; ShowMore = true; return; }
+		}
 		// 예전에 산 적 있으면 분류·가격 채우기 (PC와 같음)
 		var h = _store.Data.History.FirstOrDefault(x => x.Name == value.Trim());
 		if (h != null) { InCategory = h.Category; if (string.IsNullOrEmpty(InPrice) && h.Price > 0) InPrice = h.Price.ToString("N0"); }
@@ -455,8 +478,16 @@ public partial class ShoppingVM : ObservableObject
 			.Select(h => new Chip("+ " + h.Name, false, null, h.Name)).ToList();
 	}
 
-	private static RowItem Row(ShopItem i) => new()
+	private RowItem Row(ShopItem i) => new()
 	{
+		// 링크 있으면 "🔗 쿠팡"(누르면 열기), 없으면 "⋯"(더 보기: 링크 넣기·찾기·가격·급함·지우기)
+		Pill = i.IsDone ? "" : !string.IsNullOrWhiteSpace(i.Link) ? $"🔗 {ShopLinks.ShopName(i.Link)}" : "⋯",
+		PillStrong = !string.IsNullOrWhiteSpace(i.Link),
+		PillTap = () => MainThread.BeginInvokeOnMainThread(async () =>
+		{
+			if (!string.IsNullOrWhiteSpace(i.Link)) await OpenUrl(i.Link);
+			else await More(i);
+		}),
 		Icon = i.IsDone ? "☑" : "☐",
 		Title = i.Name + (string.IsNullOrWhiteSpace(i.Qty) ? "" : $"  ×{i.Qty}") + (i.Urgent && !i.IsDone ? "  🔥" : ""),
 		Sub = string.Join(" · ", new[] { i.Memo, i.IsDone && i.DoneAt is { } d ? (d.Date == DateTime.Today ? d.ToString("오늘 HH:mm") : d.ToString("M월 d일")) : "",
@@ -497,11 +528,11 @@ public partial class ShoppingVM : ObservableObject
 		var it = new ShopItem
 		{
 			Id = Guid.NewGuid().ToString("N"), AddedDate = DateTime.Now, Name = name, Qty = InQty.Trim(), Category = InCategory,
-			Price = MoneyText.Parse(InPrice) ?? 0, AddedBy = AppState.Me, Urgent = InUrgent
+			Price = MoneyText.Parse(InPrice) ?? 0, AddedBy = AppState.Me, Urgent = InUrgent, Link = ShopLinks.Normalize(InLink)
 		};
 		_store.Data.Items.Add(it); Remember(it);
 		_store.Save($"쇼핑 추가: {name}");
-		InName = ""; InQty = ""; InPrice = ""; InUrgent = false;
+		InName = ""; InQty = ""; InPrice = ""; InUrgent = false; InLink = "";
 		Refresh();
 	}
 
@@ -533,12 +564,39 @@ public partial class ShoppingVM : ObservableObject
 		else if (a == "지우기") Delete(it);
 	}
 
-	[RelayCommand]
-	private async Task More(RowItem r)
+	private static async Task OpenUrl(string url)
 	{
-		if (r.Tag is not ShopItem it) return;
-		var a = await Shell.Current.DisplayActionSheet(it.Name, "닫기", "지우기", it.Urgent ? "급함 해제" : "급함 표시 🔥", "가격 입력");
-		if (a == "지우기") Delete(it);
+		var u = ShopLinks.Normalize(url);
+		if (u == "") { Toast.Show("링크 주소가 올바르지 않아요"); return; }
+		try { await Launcher.Default.OpenAsync(new Uri(u)); }
+		catch { Toast.Show("링크를 열지 못했어요"); }
+	}
+
+	[RelayCommand]
+	private async Task More(RowItem r) { if (r.Tag is ShopItem it) await More(it); }
+
+	/// <summary>살 것 하나 더 보기: 링크 열기·넣기, 쇼핑에서 찾기, 급함, 가격, 지우기</summary>
+	private async Task More(ShopItem it)
+	{
+		var hasLink = !string.IsNullOrWhiteSpace(it.Link);
+		var acts = new List<string>();
+		if (hasLink) acts.Add("링크 열기");
+		acts.Add(hasLink ? "링크 바꾸기" : "링크 넣기 🔗");
+		if (!hasLink) acts.Add("쇼핑에서 찾아보기 🔍");
+		acts.Add(it.Urgent ? "급함 해제" : "급함 표시 🔥");
+		acts.Add("가격 입력");
+		var a = await Shell.Current.DisplayActionSheet(it.Name, "닫기", "지우기", acts.ToArray());
+		if (a == "링크 열기") await OpenUrl(it.Link);
+		else if (a == "쇼핑에서 찾아보기 🔍") await OpenUrl(ShopLinks.SearchUrl(it.Name));
+		else if (a?.StartsWith("링크") == true)
+		{
+			var s = await Shell.Current.DisplayPromptAsync(it.Name, "상품 주소 (공유 글을 붙여넣어도 돼요, 비우면 링크 지움)", "저장", "취소", initialValue: it.Link ?? "", keyboard: Keyboard.Url);
+			if (s == null) return;
+			var url = ShopLinks.HasUrl(s) ? ShopLinks.Split(s).Url : "";
+			if (s.Trim() != "" && url == "") { Toast.Show("링크 주소를 찾지 못했어요"); return; }
+			it.Link = url; _store.Save($"쇼핑 링크: {it.Name}"); Refresh();
+		}
+		else if (a == "지우기") Delete(it);
 		else if (a?.StartsWith("급함") == true) { it.Urgent = !it.Urgent; _store.Save($"쇼핑 수정: {it.Name}"); Refresh(); }
 		else if (a == "가격 입력")
 		{
@@ -628,10 +686,13 @@ public static class ShoppingPage
 				Chips(vm, nameof(ShoppingVM.CategoryChips), nameof(ShoppingVM.SetCategoryCommand)),
 				Field("수량", Entry(nameof(ShoppingVM.InQty), "예: 2, 1팩")),
 				Field("예상 가격", Money(nameof(ShoppingVM.InPrice))),
+				Field("링크 (상품 주소)", LinkEntry()),
+				BoundHint(nameof(ShoppingVM.InShopName)),
 				SwitchRow("급해요 🔥", nameof(ShoppingVM.InUrgent))
 			}
 		}.Visible(nameof(ShoppingVM.ShowMore));
-		var moreBtn = new Button { Text = "분류·수량·가격 ▾", Style = Sty("Small"), BackgroundColor = Colors.Transparent, HorizontalOptions = LayoutOptions.Start, Command = vm.ToggleMoreCommand };
+		Entry LinkEntry() { var e = Entry(nameof(ShoppingVM.InLink), "쇼핑앱 '공유' 글이나 주소 붙여넣기"); e.Keyboard = Keyboard.Url; return e; }
+		var moreBtn = new Button { Text = "분류·수량·가격·링크 ▾", Style = Sty("Small"), BackgroundColor = Colors.Transparent, HorizontalOptions = LayoutOptions.Start, Command = vm.ToggleMoreCommand };
 
 		var groups = LifeSelectUI.Sections(nameof(ShoppingVM.Groups), vm.TapCommand, vm.Selection, vm.Move);
 		var done = Rows(nameof(ShoppingVM.Done), vm.TapCommand);
@@ -640,7 +701,7 @@ public static class ShoppingPage
 			Content = Stack(
 				Card(addRow, moreBtn, more, BoundHint(nameof(ShoppingVM.Summary))),
 				Card(CardTitle("자주 사는 것 (누르면 바로 추가)"), Chips(vm, nameof(ShoppingVM.Frequent), nameof(ShoppingVM.QuickAddCommand))).Visible($"{nameof(ShoppingVM.Frequent)}.Count"),
-				Pad(Hint("물건을 누르면 '샀음'으로 체크돼요. 길게 눌러 끌면 순서·분류를 바꿀 수 있어요."), 16),
+				Pad(Hint("물건을 누르면 '샀음'으로 체크돼요. 🔗는 링크 열기, ⋯는 링크·가격·급함. 길게 눌러 끌면 순서·분류를 바꿀 수 있어요."), 16),
 				Pad(LifeSelectUI.Header(vm.Selection), 12, 2, 0),
 				groups,
 				Card(
