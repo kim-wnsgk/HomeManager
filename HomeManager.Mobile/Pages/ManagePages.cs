@@ -688,7 +688,7 @@ public static class RecurringEditPage
 				Field("시작일 (첫 회차 날짜)", Date(nameof(RecurringEditVM.StartDate))),
 				SwitchRow("끝나는 날 있음", nameof(RecurringEditVM.HasEnd)),
 				Field("끝나는 날", Date(nameof(RecurringEditVM.EndDate))).Visible(nameof(RecurringEditVM.HasEnd)),
-				SwitchRow("날짜가 되면 자동 기록", nameof(RecurringEditVM.AutoRecord), "끄면 '다가오는 예정'에서 직접 [기록]을 눌러요"),
+				SwitchRow("날짜가 되면 빠져나갔는지 물어보기", nameof(RecurringEditVM.AutoRecord), "[추가]·[아직]·[취소] 중 고름. 끄면 '다가오는 예정'에서 직접 [기록]을 눌러요"),
 				SwitchRow("사용 중", nameof(RecurringEditVM.IsActive)),
 				SwitchRow("지난 회차도 기록", nameof(RecurringEditVM.Backfill), "시작일이 과거일 때 그동안의 회차도 내역에 넣어요").Visible(nameof(RecurringEditVM.IsNew)),
 				Field("메모 (선택)", Entry(nameof(RecurringEditVM.Memo))),

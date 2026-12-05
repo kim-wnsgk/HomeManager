@@ -114,12 +114,18 @@ namespace HomeManager.Transaction.Services
                 r.SkippedDates ??= new();
                 // 예전 버전: 미래 회차를 기록하면 그 앞 회차까지 같이 처리돼 버리던 문제 복구
                 var before = r.LastRecorded;
-                if (before.HasValue && before.Value.Date >= DateTime.Today)
+                if (before.HasValue && before.Value.Date > DateTime.Today)   // 오늘 회차(추가·취소한 것)는 그대로
                 {
                     UnprocessFuture(r);
                     if (r.LastRecorded != before) { fixedUp = true; AppLog.Info($"고정 항목 처리 상태 복구: {r.Name} ({before:yyyy.M.d} → {r.LastRecorded:yyyy.M.d})"); }
                 }
             }
+
+            // 두 기기가 같은 고정 회차를 따로 기록해 동기화로 두 줄이 된 것 정리 (같은 고정 항목·같은 날·같은 금액·같은 내용)
+            var dupes = Data.Entries.Where(e => !string.IsNullOrEmpty(e.RecurringId))
+                .GroupBy(e => (e.RecurringId, e.Date.Date, e.Amount, e.Description))
+                .SelectMany(g => g.OrderBy(e => e.Id, StringComparer.Ordinal).Skip(1)).ToList();   // 어느 기기에서든 같은 걸 남김
+            foreach (var d in dupes) { Data.Entries.Remove(d); fixedUp = true; AppLog.Info($"고정 항목 중복 내역 정리: {d.Description} {d.Date:yyyy.M.d} {d.Amount:N0}원"); }
 
             MigrateOldTransactions();
             if (fixedUp) Save("데이터 형식 정리", undoable: false);
@@ -286,25 +292,77 @@ namespace HomeManager.Transaction.Services
             Save("예전 가계부 가져오기", undoable: false);
         }
 
-        // ── 고정지출 자동 기록 ───────────────────────────────────────
+        // ── 고정지출: 날짜가 되면 자동으로 넣지 않고 "빠져나갔나요?" 물어봄 (PC·폰·맥 공통) ──
+        /// <summary>날짜가 된(또는 지난) 고정 회차 — 확인 창에 보일 것</summary>
+        /// <param name="Date">고정 항목의 원래 날짜(회차)</param>
+        /// <param name="PayDate">실제로 빠져나가는 날 (계좌 출금이 주말·공휴일이면 다음 평일)</param>
+        public record DueRecurring(RecurringItem Recurring, DateTime Date, DateTime PayDate)
+        {
+            public DueRecurring(RecurringItem r, DateTime date) : this(r, date, PayDateOf(r, date)) { }
+            public string Key => $"{Recurring.Id}|{Date:yyyyMMdd}";
+            public bool Shifted => PayDate.Date != Date.Date;
+            private static string Day(DateTime d) => d.Date == DateTime.Today ? "오늘" : d.Date == DateTime.Today.AddDays(-1) ? "어제" : d.ToString("M월 d일 (ddd)");
+            public string DateText => Shifted ? $"{Date:M.d (ddd)} → {Day(PayDate)} 출금 (휴일이라 다음 평일)" : Day(Date);
+        }
+
+        /// <summary>계좌에서 나가는 자동이체·계좌이체·이체는 주말·공휴일이면 다음 평일에 빠져나감. 카드·수입 등은 그 날 그대로</summary>
+        public static DateTime PayDateOf(RecurringItem r, DateTime date)
+        {
+            var bank = r.Type == EntryTypes.Transfer || (r.Type == EntryTypes.Expense && (r.Method == PayMethods.Auto || r.Method == PayMethods.Bank));
+            var d = date.Date;
+            if (!bank) return d;
+            for (int i = 0; i < 10 && !KoreanHolidays.IsWorkday(d); i++) d = d.AddDays(1);
+            return d;
+        }
+
+        /// <summary>"아직"을 누른 회차 — 이번에 켜 있는 동안은 다시 안 물음 (다음에 켜면 다시 물음)</summary>
+        // (Instance보다 늦게 초기화되는 static 필드라 처음 쓸 때 만듦 — 생성자에서 불려도 안전)
+        private static HashSet<string>? _snoozedSet;
+        private static HashSet<string> _snoozed => _snoozedSet ??= new();
+        public static void SnoozeDue(DueRecurring d) => _snoozed.Add(d.Key);
+
+        /// <summary>날짜가 됐는데 아직 기록·건너뛰기 안 한 회차 ("날짜가 되면 물어보기"가 켜진 항목만, "아직" 누른 건 빼고)</summary>
+        public List<DueRecurring> DueRecurrings()
+        {
+            var today = DateTime.Today;
+            return Data.Recurrings.Where(r => r.IsActive && r.AutoRecord)
+                .SelectMany(r => PendingOccurrences(r, today).Select(d => new DueRecurring(r, d)))
+                .Where(d => d.PayDate <= today && !_snoozed.Contains(d.Key))   // 실제 출금일이 돼야 물음
+                .OrderBy(d => d.Date).ThenBy(d => d.Recurring.Name).ToList();
+        }
+
+        /// <summary>확인 창 "추가": 그 날짜로 내역 기록 (다른 기기가 먼저 기록했으면 다시 안 넣음)</summary>
+        public bool ConfirmDue(DueRecurring d)
+        {
+            ReloadIfChanged();
+            var r = Data.Recurrings.FirstOrDefault(x => x.Id == d.Recurring.Id);
+            if (r == null || IsDone(r, d.Date)) return false;
+            if (!d.Shifted) { RecordOccurrence(r, d.Date); return true; }
+            // 휴일이라 미뤄져 빠져나간 건 실제 출금일로 기록하고, 원래 회차는 처리됨으로
+            Data.Entries.Add(EntryFromRecurring(r, d.PayDate));
+            if (!r.SkippedDates.Contains(d.Date.Date)) r.SkippedDates.Add(d.Date.Date);
+            Compact(r);
+            Save($"기록: {r.Name} {r.Amount:N0}원 → 내역 {d.PayDate:yyyy.M.d} (원래 {d.Date:M.d})");
+            return true;
+        }
+
+        /// <summary>확인 창 "취소": 이번 회차는 안 빠져나감 (건너뛰기, 나중에 '예정'에서 되돌릴 수 있음)</summary>
+        public void CancelDue(DueRecurring d)
+        {
+            ReloadIfChanged();
+            var r = Data.Recurrings.FirstOrDefault(x => x.Id == d.Recurring.Id);
+            if (r == null || IsDone(r, d.Date)) return;
+            SkipOccurrence(r, d.Date);
+        }
+
+        /// <summary>예전 이름 호환: 이제 자동으로 넣지 않음 (확인 창에서 고름). 물어볼 게 생겼으면 RecurringsDue 알림</summary>
         public int ProcessRecurrings()
         {
-            int created = 0;
-            var names = new List<string>();
-            var today = DateTime.Today;
-            foreach (var r in Data.Recurrings.Where(r => r.IsActive && r.AutoRecord))
-            {
-                foreach (var d in PendingOccurrences(r, today).ToList())
-                {
-                    Data.Entries.Add(EntryFromRecurring(r, d));
-                    created++;
-                    names.Add($"{r.Name} {d:M.d}");
-                }
-                Compact(r);
-            }
-            if (created > 0) Save($"고정 항목 자동 기록 ({string.Join(", ", names)})");
-            return created;
+            if (DueRecurrings().Count > 0) RecurringsDue?.Invoke(this, EventArgs.Empty);
+            return 0;
         }
+        /// <summary>물어볼 고정 회차가 있음 → 화면이 확인 창을 띄움</summary>
+        public event EventHandler? RecurringsDue;
 
         // ── 고정 항목 회차 상태: 회차마다 '기록됨(내역 있음) / 건너뜀 / 예정'을 따로 판단 ──
         public bool IsDone(RecurringItem r, DateTime d) =>
@@ -316,12 +374,12 @@ namespace HomeManager.Transaction.Services
         public IEnumerable<DateTime> PendingOccurrences(RecurringItem r, DateTime until) =>
             r.Occurrences(r.LastRecorded?.AddDays(1) ?? r.StartDate.Date, until).Where(d => !IsDone(r, d));
 
-        /// <summary>미래 회차의 '처리됨' 표시를 풀어줌 (내역이 있는 회차는 그대로 완료). 지난 회차는 건드리지 않음</summary>
+        /// <summary>미래(내일부터) 회차의 '처리됨' 표시를 풀어줌 (내역이 있는 회차는 그대로 완료). 오늘·지난 회차는 건드리지 않음 — 오늘 [취소]한 것이 다시 물어지지 않게</summary>
         public void UnprocessFuture(RecurringItem r)
         {
-            var yesterday = DateTime.Today.AddDays(-1);
-            if (r.LastRecorded.HasValue && r.LastRecorded.Value.Date > yesterday) r.LastRecorded = yesterday;
-            r.SkippedDates.RemoveAll(x => x.Date >= DateTime.Today);
+            var today = DateTime.Today;
+            if (r.LastRecorded.HasValue && r.LastRecorded.Value.Date > today) r.LastRecorded = today;
+            r.SkippedDates.RemoveAll(x => x.Date > today);
             Compact(r);
         }
 
@@ -511,7 +569,7 @@ namespace HomeManager.Transaction.Services
                     list.Add(new UpcomingItem
                     {
                         Date = d, Name = r.Name, Amount = r.Amount, Type = r.Type, Owner = r.Owner,
-                        Source = r.CycleText + (r.AutoRecord ? " · 자동기록" : ""),
+                        Source = r.CycleText + (r.AutoRecord ? " · 날짜 되면 확인" : ""),
                         Method = r.Type == EntryTypes.Transfer ? $"{AccountName(r.AccountId)} → {AccountName(r.ToAccountId)}"
                                : MethodLabel(r.Method, r.CardId, r.AccountId),
                         Recurring = r, IsOverdue = d < today

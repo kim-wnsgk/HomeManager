@@ -15,8 +15,9 @@ public partial class App : Application
 	{
 		var w = new Window(new AppShell());
 		// 켜질 때·다시 열 때 받아오기, 화면을 벗어날 때 올리기 (PC의 켤 때/끌 때 자동 동기화와 같음)
-		w.Created += async (_, _) => { await AppState.AutoSyncAsync(); await MobileUpdater.CheckOnStartAsync(); };
-		w.Resumed += async (_, _) => await AppState.AutoSyncAsync();
+		// 받아온 다음에 "빠져나갔나요?" 물어봄 (다른 기기에서 이미 추가한 건 안 물음)
+		w.Created += async (_, _) => { await AppState.AutoSyncAsync(); await Pages.DueRecurringPage.ShowIfAnyAsync(); await MobileUpdater.CheckOnStartAsync(); };
+		w.Resumed += async (_, _) => { await AppState.AutoSyncAsync(); await Pages.DueRecurringPage.ShowIfAnyAsync(); };
 		w.Stopped += async (_, _) => await UploadIfChangedAsync();
 		if (Desktop.IsDesktop)
 		{

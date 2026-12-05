@@ -95,7 +95,7 @@
         <TextBox Style="{StaticResource InputBox}" Text="{Binding Memo}"/>
 
         <StackPanel Margin="0,12,0,0">
-            <CheckBox IsChecked="{Binding AutoRecord}"><TextBlock TextWrapping="Wrap" Text="날짜가 되면 가계부에 자동으로 기록 (끄면 예정에만 보이고 직접 [기록] 버튼을 누름)"/></CheckBox>
+            <CheckBox IsChecked="{Binding AutoRecord}"><TextBlock TextWrapping="Wrap" Text="날짜가 되면 &quot;빠져나갔나요?&quot; 물어보기 ([추가]·[아직]·[취소]. 끄면 예정에만 보이고 직접 [기록] 버튼을 누름)"/></CheckBox>
             <CheckBox Content="첫 날짜부터 오늘까지 지난 회차도 모두 기록하기" IsChecked="{Binding Backfill}" Margin="0,6,0,0"
                       Visibility="{Binding ShowBackfill, Converter={StaticResource BoolVis}}"/>
             <CheckBox Content="사용 중 (끄면 일시 중지)" IsChecked="{Binding IsActive}" Margin="0,6,0,0"/>

@@ -244,7 +244,7 @@ namespace HomeManager.Transaction.Models
         public int      Interval    { get; set; } = 1;
         public DateTime StartDate   { get; set; } = DateTime.Today;
         public DateTime? EndDate    { get; set; }
-        public bool     AutoRecord  { get; set; } = true;   // 날짜가 되면 자동 기록
+        public bool     AutoRecord  { get; set; } = true;   // 날짜가 되면 "빠져나갔나요?" 물어봄 (예전: 자동 기록)
         public bool     IsActive    { get; set; } = true;
         public DateTime? LastRecorded { get; set; }        // 이 날짜까지의 회차는 처리 완료
         public List<DateTime> SkippedDates { get; set; } = new();   // 건너뛴(또는 날짜를 바꿔 기록한) 회차

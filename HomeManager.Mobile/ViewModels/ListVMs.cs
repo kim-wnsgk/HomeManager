@@ -286,7 +286,7 @@ public class RecurringLine
 	public RecurringItem R { get; }
 	public RecurringLine(RecurringItem r) => R = r;
 	public string Name => R.Name;
-	public string Sub => string.Join(" · ", new[] { R.CycleText, R.Category, AppState.Store.MethodLabel(R.Method, R.CardId, R.AccountId), R.AutoRecord ? "자동 기록" : "" }.Where(s => !string.IsNullOrWhiteSpace(s)));
+	public string Sub => string.Join(" · ", new[] { R.CycleText, R.Category, AppState.Store.MethodLabel(R.Method, R.CardId, R.AccountId), R.AutoRecord ? "날짜 되면 확인" : "" }.Where(s => !string.IsNullOrWhiteSpace(s)));
 	public string AmountText => $"{R.Amount:N0}원";
 	public Color OwnerColor => AppState.OwnerColor(R.Owner);
 	public string Owner => R.Owner;

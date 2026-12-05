@@ -152,6 +152,13 @@ namespace HomeManager.Transaction.Services
         {
             store.Data.Entries.Remove(e);
             if (store.ImmediatePaymentOf(e.Id) is { } lp) store.Data.Entries.Remove(lp);
+            // 고정 항목으로 기록된 걸 지우면 그 회차는 다시 '예정'(날짜가 지났으면 "빠져나갔나요?" 다시 물음)
+            if (!string.IsNullOrEmpty(e.RecurringId) && store.Data.Recurrings.FirstOrDefault(r => r.Id == e.RecurringId) is { } rec
+                && rec.LastRecorded.HasValue && rec.LastRecorded.Value.Date >= e.Date.Date)
+            {
+                rec.LastRecorded = e.Date.Date.AddDays(-1);
+                store.Compact(rec);
+            }
         }
 
         public static string Label(LedgerEntry e) => $"{(e.Description == "" ? e.Category : e.Description)} {e.Amount:N0}원";

@@ -54,6 +54,9 @@ namespace HomeManager.Transaction.ViewModels
 
             Store.Changed += (_, _) => Application.Current?.Dispatcher.BeginInvoke(() => { CurrentPage?.Render(); CheckAlarms(); });
             Store.HistoryChanged += (_, _) => Application.Current?.Dispatcher.BeginInvoke(() => OnHistoryChanged());
+            // 날짜가 된 고정 항목: 자동으로 넣지 않고 "빠져나갔나요?" 물어봄 (켤 때, 동기화로 바뀔 때, 켜둔 채 날짜가 바뀔 때)
+            Store.RecurringsDue += (_, _) => Application.Current?.Dispatcher.BeginInvoke(DueRecurringDialog.ShowIfAny, DispatcherPriority.ApplicationIdle);
+            Application.Current?.Dispatcher.BeginInvoke(DueRecurringDialog.ShowIfAny, DispatcherPriority.ApplicationIdle);
             _toastTimer.Tick += (_, _) => { _toastTimer.Stop(); Toast = ""; };
             HomeManager.Core.Helpers.AppToast.Requested += t => Application.Current?.Dispatcher.BeginInvoke(() => ShowToast(t, canUndo: false));
 
@@ -64,7 +67,7 @@ namespace HomeManager.Transaction.ViewModels
                 Store.ReloadIfChanged();
                 if (DateTime.Today != lastDay)
                 {
-                    // 켜둔 채 날짜가 바뀌면 고정지출 자동 기록 + 화면 갱신
+                    // 켜둔 채 날짜가 바뀌면 고정 항목 확인 창 + 화면 갱신
                     lastDay = DateTime.Today;
                     if (Store.ProcessRecurrings() + Store.ProcessCommutes() == 0) CurrentPage?.Render();
                 }

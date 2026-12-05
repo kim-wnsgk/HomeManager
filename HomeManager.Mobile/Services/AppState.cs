@@ -48,6 +48,8 @@ public static class AppState
 	static AppState()
 	{
 		Store.Changed += (_, _) => RaiseChanged();
+		// 동기화로 받아오거나 날짜가 바뀌어 물어볼 고정 항목이 생기면 확인 창
+		Store.RecurringsDue += (_, _) => _ = HomeManager.Mobile.Pages.DueRecurringPage.ShowIfAnyAsync();
 	}
 
 	/// <summary>가계부 저장 + "되돌리기" 알림</summary>

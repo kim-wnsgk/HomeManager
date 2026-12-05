@@ -132,7 +132,7 @@ public static class HistoryDesk
 			if (list.Count == 0) return;
 			if (!await Shell.Current.DisplayAlert("삭제 확인", $"{list.Count}개를 삭제할까요?", "삭제", "취소")) return;
 			// 한 개 삭제와 같은 방법으로 지우고 한 번만 저장 (되돌리기 한 번에)
-			foreach (var e in list) Store.Data.Entries.Remove(e);
+			foreach (var e in list) EntryWriter.Delete(Store, e);
 			checkedSet.Clear();
 			AppState.Save($"삭제: {list.Count}개");
 		}
@@ -342,7 +342,7 @@ public static class HistoryDesk
 	private static void Delete(LedgerEntry e)
 	{
 		// PC와 같이 바로 삭제 (되돌리기 가능)
-		Store.Data.Entries.Remove(e);
+		EntryWriter.Delete(Store, e);
 		AppState.Save($"삭제: {Desc(e)} {AmountText(e)}");
 	}
 
