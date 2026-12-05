@@ -204,7 +204,7 @@ public static class HistoryDesk
 				var t = Store.EntryMethodLabel((LedgerEntry)o);
 				var l = Cell(t);
 				if (t != "") ToolTipProperties.SetText(l, t);
-				return l;
+				return DK.WithPayIcon(l, Store.EntryMethodIcon((LedgerEntry)o), 22);   // 은행·카드사 아이콘 (PC와 같음)
 			}),
 			new("금액", "120", o =>
 			{

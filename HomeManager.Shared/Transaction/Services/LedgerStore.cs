@@ -897,6 +897,19 @@ namespace HomeManager.Transaction.Services
                  + (e.Method == PayMethods.Credit && ImmediatePaymentOf(e.Id) != null ? " · 즉시결제" : "")
         };
 
+        /// <summary>내역 목록 왼쪽 작은 은행 아이콘: 카드로 쓴 건 카드사, 계좌는 은행, 현금은 ₩ (모르면 null)</summary>
+        public BankIcons.Icon? EntryMethodIcon(LedgerEntry e)
+        {
+            if (e.Type == EntryTypes.CardPayment) return FindCard(e.ToCardId) is { } pc ? BankIcons.ForCard(pc) : null;
+            if (e.Type == EntryTypes.Expense)
+            {
+                if (FindCard(e.CardId) is { } c) return BankIcons.ForCard(c);
+                if (e.Method == PayMethods.Cash) return BankIcons.For("현금");
+                if (PayMethods.IsCard(e.Method)) return null;   // 카드를 안 고른 카드 결제는 아이콘 없음
+            }
+            return FindAccount(e.AccountId) is { } a ? BankIcons.ForAccount(a) : null;
+        }
+
         public IEnumerable<LedgerEntry> Query(DateTime from, DateTime to, string owner) =>
             Data.Entries.Where(e => e.Date.Date >= from.Date && e.Date.Date <= to.Date && OwnerMatch(e.Owner, owner));
     }

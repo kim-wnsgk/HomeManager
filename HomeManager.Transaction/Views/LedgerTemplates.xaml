@@ -20,9 +20,28 @@
         </Setter>
     </Style>
 
-    <!-- 콤보박스 항목: 사용자 색 뱃지 + 이름 + 부가정보 -->
+    <!-- 콤보박스·목록 안 작은 은행 아이콘 (글자는 동그라미에 맞게 줄어듦) -->
+    <DataTemplate x:Key="BankIconSmallT">
+        <Border Width="22" Height="22" CornerRadius="11" Background="{Binding Bg}" VerticalAlignment="Center">
+            <Viewbox Margin="3.5,0" StretchDirection="DownOnly" VerticalAlignment="Center">
+                <TextBlock Text="{Binding Text}" Foreground="{Binding Fg}" FontSize="9" FontWeight="Bold"/>
+            </Viewbox>
+        </Border>
+    </DataTemplate>
+
+    <!-- 내역 줄 결제수단 앞 아주 작은 은행 아이콘 -->
+    <DataTemplate x:Key="BankIconTinyT">
+        <Border Width="16" Height="16" CornerRadius="8" Background="{Binding Bg}" VerticalAlignment="Center">
+            <Viewbox Margin="2.5,0" StretchDirection="DownOnly" VerticalAlignment="Center">
+                <TextBlock Text="{Binding Text}" Foreground="{Binding Fg}" FontSize="8" FontWeight="Bold"/>
+            </Viewbox>
+        </Border>
+    </DataTemplate>
+
+    <!-- 콤보박스 항목: 은행 아이콘 + 사용자 색 뱃지 + 이름 + 부가정보 -->
     <DataTemplate x:Key="OptionTemplate">
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <Border Margin="0,0,7,0" VerticalAlignment="Center" Visibility="{Binding HasIcon, Converter={StaticResource BoolVis}}"><ContentPresenter Content="{Binding Icon}" ContentTemplate="{StaticResource BankIconSmallT}"/></Border>
             <Border CornerRadius="9" Padding="7,1" Margin="0,0,8,0" VerticalAlignment="Center"
                     Background="{Binding Owner, Converter={StaticResource OwnerBrush}}"
                     Visibility="{Binding HasOwner, Converter={StaticResource BoolVis}}">
@@ -79,7 +98,9 @@
     <!-- 은행·카드사 동그란 아이콘 (Content = BankIcons.Icon, 폰·맥과 같음) -->
     <DataTemplate x:Key="BankIconT">
         <Border Width="32" Height="32" CornerRadius="16" Background="{Binding Bg}" VerticalAlignment="Center">
-            <TextBlock Text="{Binding Text}" Foreground="{Binding Fg}" FontSize="10" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            <Viewbox Margin="4,0" StretchDirection="DownOnly" VerticalAlignment="Center">
+                <TextBlock Text="{Binding Text}" Foreground="{Binding Fg}" FontSize="10" FontWeight="Bold"/>
+            </Viewbox>
         </Border>
     </DataTemplate>
 
@@ -122,9 +143,11 @@
                         <Run Text="{Binding Description, Mode=OneWay}" FontWeight="SemiBold"/>
                         <Run Text="{Binding Category, Mode=OneWay}" Foreground="{StaticResource SubTextBrush}" FontSize="11"/>
                     </TextBlock>
-                    <TextBlock FontSize="11" Foreground="{StaticResource SubTextBrush}" TextTrimming="CharacterEllipsis">
-                        <Run Text="{Binding ShortDate, Mode=OneWay}"/><Run Text="  "/><Run Text="{Binding MethodText, Mode=OneWay}"/>
-                    </TextBlock>
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Left" Text="{Binding ShortDate, Mode=OneWay}" FontSize="11" Foreground="{StaticResource SubTextBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <Border DockPanel.Dock="Left" Margin="0,1,4,1" VerticalAlignment="Center" Visibility="{Binding HasPayIcon, Converter={StaticResource BoolVis}}"><ContentPresenter Content="{Binding PayIcon}" ContentTemplate="{StaticResource BankIconTinyT}"/></Border>
+                        <TextBlock Text="{Binding MethodText, Mode=OneWay}" FontSize="11" Foreground="{StaticResource SubTextBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                    </DockPanel>
                     <!-- 메모가 있으면 회색 한 줄 (전체는 툴팁) -->
                     <TextBlock Style="{StaticResource EntryMemo}"/>
                 </StackPanel>

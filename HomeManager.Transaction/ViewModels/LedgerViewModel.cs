@@ -323,7 +323,11 @@ namespace HomeManager.Transaction.ViewModels
         {
             Entry = e;
             MethodText = store.EntryMethodLabel(e);
+            PayIcon = store.EntryMethodIcon(e);
         }
+        /// <summary>결제수단 옆 작은 은행·카드사 아이콘</summary>
+        public BankIcons.Icon? PayIcon { get; }
+        public bool HasPayIcon => PayIcon != null;
         /// <summary>여러 개 골라 지우기용 체크 (저장 안 됨)</summary>
         [ObservableProperty] private bool _isChecked;
         public DateTime Date        => Entry.Date;

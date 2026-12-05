@@ -51,7 +51,20 @@ public class EntryItem
 	{
 		Entry = e;
 		MethodText = AppState.Store.EntryMethodLabel(e);
+		var ic = AppState.Store.EntryMethodIcon(e);
+		HasPayIcon = ic != null;
+		if (ic != null)
+		{
+			PayIconText = ic.Text; PayIconBg = Color.FromArgb(ic.Bg); PayIconFg = Color.FromArgb(ic.Fg);
+			PayIconFont = ic.Text.Length <= 2 ? (ic.Text.Any(c => c > 0x3000) ? 5.8 : 6.8) : 5.2;
+		}
 	}
+	/// <summary>결제수단 앞 작은 은행·카드사 아이콘</summary>
+	public bool HasPayIcon { get; }
+	public string PayIconText { get; } = "";
+	public Color PayIconBg { get; } = Colors.Transparent;
+	public Color PayIconFg { get; } = Colors.White;
+	public double PayIconFont { get; } = 6;
 	public string Title => string.IsNullOrWhiteSpace(Entry.Description) ? Entry.Category : Entry.Description;
 	public string MethodText { get; }
 	public string Sub => string.Join(" · ", new[] { Entry.Category, MethodText, Entry.Installment > 1 ? $"{Entry.Installment}개월" : "", string.IsNullOrEmpty(Entry.RecurringId) ? "" : "고정" }
@@ -111,13 +124,15 @@ public record Bar(string Name, decimal Amount, double Ratio, string Sub, Color C
 public record Opt(string Id, string Text, string Owner = "", string Sub = "", string Group = "")
 {
 	public string Display => string.Join(" · ", new[] { Owner, Text, Sub }.Where(s => !string.IsNullOrEmpty(s)));
+	/// <summary>은행·카드사 동그란 아이콘 (계좌·카드만)</summary>
+	public BankIcons.Icon? Icon { get; init; }
 	/// <summary>선택 목록에서 묶는 이름 (계좌 종류 / 신용카드·체크카드) — GroupPicker가 이걸로 묶어 보여줌</summary>
 	public static Opt Of(AccountInfo a) =>
-		new(a.Id, a.Display, a.Owner, $"{AppState.Store.AccountBalance(a) + AppState.Store.StockValueOf(a):N0}원", a.Kind);
+		new(a.Id, a.Display, a.Owner, $"{AppState.Store.AccountBalance(a) + AppState.Store.StockValueOf(a):N0}원", a.Kind) { Icon = BankIcons.ForAccount(a) };
 	public static Opt Of(CardInfo c) =>
 		new(c.Id, c.Display, c.Owner,
 			c.Kind == PayMethods.Credit ? $"신용 {c.PaymentDay}일" : c.Kind == PayMethods.EasyPay ? EasySub(c) : "체크 · 바로 출금",
-			c.Kind == PayMethods.Credit ? "신용카드" : c.Kind == PayMethods.EasyPay ? "간편결제" : "체크카드");
+			c.Kind == PayMethods.Credit ? "신용카드" : c.Kind == PayMethods.EasyPay ? "간편결제" : "체크카드") { Icon = BankIcons.ForCard(c) };
 	private static string EasySub(CardInfo c) =>
 		AppState.Store.CardName(c.LinkedCardId) is { Length: > 0 } card ? $"→ {card}" : AppState.Store.AccountName(c.LinkedAccountId) is { Length: > 0 } acc ? $"→ {acc}" : "간편결제";
 	public static readonly Opt None = new("", "(선택 안 함)");

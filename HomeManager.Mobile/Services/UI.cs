@@ -69,6 +69,18 @@ public static class UI
 		foreach (var c in children) v.Children.Add(c);
 		return new Border { Style = Sty("Card"), Content = v };
 	}
+	/// <summary>은행·카드사 동그란 아이콘 (크기에 맞춰 글자 줄임) — 폰·맥 고르기 칸·목록 공용</summary>
+	public static Border BankIconView(HomeManager.Transaction.Models.BankIcons.Icon i, double size = 32) => new()
+	{
+		WidthRequest = size, HeightRequest = size, BackgroundColor = Color.FromArgb(i.Bg), StrokeThickness = 0,
+		StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = size / 2 }, VerticalOptions = LayoutOptions.Center,
+		Content = new Label
+		{
+			Text = i.Text, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb(i.Fg), LineBreakMode = LineBreakMode.NoWrap,
+			FontSize = size * (i.Text.Length <= 2 ? (i.Text.Any(c => c > 0x3000) ? 0.31 : 0.36) : i.Text.Length == 3 ? (i.Text.Any(c => c > 0x3000) ? 0.24 : 0.29) : 0.25),
+			HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center,
+		},
+	};
 	public static Label CardTitle(string text) => new() { Text = text, Style = Sty("CardTitle") };
 
 	public static Border Box(View v) => new()

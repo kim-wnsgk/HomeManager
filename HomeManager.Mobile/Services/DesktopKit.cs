@@ -303,12 +303,15 @@ public static class DK
 
 	/// <summary>사람(남편/아내/공동) 작은 표시 — PC OwnerBrush 색</summary>
 	/// <summary>은행·카드사 동그란 아이콘 (PC BankIconT·폰과 같음)</summary>
-	public static View BankIcon(HomeManager.Transaction.Models.BankIcons.Icon i) => new Border
+	public static View BankIcon(HomeManager.Transaction.Models.BankIcons.Icon i, double size = 32) => UI.BankIconView(i, size);
+	/// <summary>글자 앞에 작은 은행·카드사 아이콘 (내역 줄 결제수단, PC와 같음). 아이콘이 없으면 글자만</summary>
+	public static View WithPayIcon(View text, HomeManager.Transaction.Models.BankIcons.Icon? i, double size = 16)
 	{
-		WidthRequest = 32, HeightRequest = 32, BackgroundColor = Color.FromArgb(i.Bg), StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = 16 },
-		VerticalOptions = LayoutOptions.Center,
-		Content = new Label { Text = i.Text, FontSize = 10, FontAttributes = FontAttributes.Bold, TextColor = Color.FromArgb(i.Fg), HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center, LineBreakMode = LineBreakMode.NoWrap },
-	};
+		if (i == null) return text;
+		var g = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star) }, ColumnSpacing = size > 18 ? 7 : 4, VerticalOptions = LayoutOptions.Center };
+		g.Add(UI.BankIconView(i, size), 0); g.Add(text, 1);
+		return g;
+	}
 	/// <summary>은행 아이콘 + 사람 뱃지</summary>
 	public static View BankAndOwner(HomeManager.Transaction.Models.BankIcons.Icon i, string owner) =>
 		new HorizontalStackLayout { Spacing = 8, VerticalOptions = LayoutOptions.Center, Children = { BankIcon(i), OwnerBadge(owner) } };

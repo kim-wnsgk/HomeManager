@@ -198,8 +198,12 @@ internal static class DeskLedgerParts
 				}
 			}
 		};
-		var line2 = new Label { Text = $"{e.Date:MM.dd (ddd)}  {store.EntryMethodLabel(e)}", FontSize = 11, TextColor = DK.Sub, LineBreakMode = LineBreakMode.TailTruncation };
-		var texts = new VerticalStackLayout { Children = { line1, line2 } };
+		// 날짜 · 은행 아이콘 · 결제수단 (PC 내역 줄과 같음)
+		var line2 = new HorizontalStackLayout { Spacing = 6, Children = { new Label { Text = $"{e.Date:MM.dd (ddd)}", FontSize = 11, TextColor = DK.Sub, VerticalOptions = LayoutOptions.Center } } };
+		var method = new Label { Text = store.EntryMethodLabel(e), FontSize = 11, TextColor = DK.Sub, LineBreakMode = LineBreakMode.TailTruncation, VerticalOptions = LayoutOptions.Center };
+		var line2g = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star) }, ColumnSpacing = 6 };
+		line2g.Add(line2, 0); line2g.Add(DK.WithPayIcon(method, store.EntryMethodIcon(e)), 1);
+		var texts = new VerticalStackLayout { Children = { line1, line2g } };
 		if (DeskListKit.MemoLine(e.Memo) is { } memo) texts.Add(memo);   // 메모 둘째 줄
 		g.Add(texts, 1);
 		var amount = e.Type switch

@@ -26,15 +26,18 @@ namespace HomeManager.Transaction.ViewModels
     {
         public bool HasOwner => Owner != "";
         public bool HasSub => Sub != "";
+        /// <summary>은행·카드사 동그란 아이콘 (계좌·카드만)</summary>
+        public BankIcons.Icon? Icon { get; init; }
+        public bool HasIcon => Icon != null;
         public static Option Of(AccountInfo a) =>
-            new(a.Id, a.Display, a.Owner, $"{a.Kind} · {LedgerStore.Instance.AccountBalance(a) + LedgerStore.Instance.StockValueOf(a):N0}원",
-                a.Kind, Array.IndexOf(AccountKinds.List, a.Kind) is var i and >= 0 ? i : 90);
+            new Option(a.Id, a.Display, a.Owner, $"{a.Kind} · {LedgerStore.Instance.AccountBalance(a) + LedgerStore.Instance.StockValueOf(a):N0}원",
+                a.Kind, Array.IndexOf(AccountKinds.List, a.Kind) is var i and >= 0 ? i : 90) { Icon = BankIcons.ForAccount(a) };
         public static Option Of(CardInfo c) =>
-            new(c.Id, c.Display, c.Owner, c.Kind == PayMethods.Credit ? $"신용 · {c.PaymentDay}일 결제"
+            new Option(c.Id, c.Display, c.Owner, c.Kind == PayMethods.Credit ? $"신용 · {c.PaymentDay}일 결제"
                 : c.Kind == PayMethods.EasyPay ? (LedgerStore.Instance.CardName(c.LinkedCardId) is { Length: > 0 } via ? $"간편결제 → {via}" : "간편결제 · 바로 출금")
                 : "체크 · 바로 출금",
                 c.Kind == PayMethods.Credit ? "신용카드" : c.Kind == PayMethods.Check ? "체크카드" : c.Kind,
-                c.Kind == PayMethods.Credit ? 100 : c.Kind == PayMethods.Check ? 101 : 102);
+                c.Kind == PayMethods.Credit ? 100 : c.Kind == PayMethods.Check ? 101 : 102) { Icon = BankIcons.ForCard(c) };
         public static Option Of(VehicleInfo v) => new(v.Id, v.Name, v.Owner, v.Plate);
     }
 

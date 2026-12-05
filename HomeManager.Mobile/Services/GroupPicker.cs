@@ -26,13 +26,15 @@ public class GroupPicker : ContentView
 	public double FontSize { get => (double)GetValue(FontSizeProperty); set => SetValue(FontSizeProperty, value); }
 
 	private readonly Label _text = new() { FontSize = 15, VerticalOptions = LayoutOptions.Center, LineBreakMode = LineBreakMode.TailTruncation };
+	private readonly ContentView _icon = new() { VerticalOptions = LayoutOptions.Center, Margin = new Thickness(0, 0, 8, 0), IsVisible = false };
 	private bool _opening;
 
 	public GroupPicker()
 	{
-		var g = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, MinimumHeightRequest = 34, Padding = new Thickness(0, 8) };
-		g.Add(_text, 0);
-		g.Add(new Label { Text = "▾", FontSize = 13, TextColor = Color.FromArgb("#8A94A6"), VerticalOptions = LayoutOptions.Center, Margin = new Thickness(6, 0, 0, 0) }, 1);
+		var g = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) }, MinimumHeightRequest = 34, Padding = new Thickness(0, 8) };
+		g.Add(_icon, 0);
+		g.Add(_text, 1);
+		g.Add(new Label { Text = "▾", FontSize = 13, TextColor = Color.FromArgb("#8A94A6"), VerticalOptions = LayoutOptions.Center, Margin = new Thickness(6, 0, 0, 0) }, 2);
 		Content = g;
 		var tap = new TapGestureRecognizer();
 		tap.Tapped += async (_, _) => await OpenAsync();
@@ -46,6 +48,10 @@ public class GroupPicker : ContentView
 		var empty = sel == null || (sel is Opt o && o.Id == "" && o.Text.StartsWith("("));
 		_text.Text = sel == null ? Title : sel is Opt op ? op.Display : sel.ToString();
 		_text.TextColor = empty && sel == null ? Color.FromArgb("#9AA3B2") : Color.FromArgb("#1F2937");
+		// 고른 계좌·카드 앞에 은행 아이콘
+		var icon = (sel as Opt)?.Icon;
+		_icon.Content = icon == null ? null : UI.BankIconView(icon, 24);
+		_icon.IsVisible = icon != null;
 	}
 
 	private async Task OpenAsync()
@@ -114,13 +120,17 @@ internal class GroupPickPage : ContentPage
 				};
 				if (it is Opt o)
 				{
+					// 은행 아이콘 + 사람 뱃지
+					var lead = new HorizontalStackLayout { Spacing = 8, VerticalOptions = LayoutOptions.Center };
+					if (o.Icon != null) lead.Add(UI.BankIconView(o.Icon, desk ? 26 : 30));
 					if (o.Owner != "")
-						row.Add(new Border
+						lead.Add(new Border
 						{
 							BackgroundColor = AppState.OwnerColor(o.Owner), StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = 6 },
 							Padding = new Thickness(7, 2), VerticalOptions = LayoutOptions.Center,
 							Content = new Label { Text = o.Owner, FontSize = 11, TextColor = Colors.White },
-						}, 0);
+						});
+					if (lead.Count > 0) row.Add(lead, 0);
 					row.Add(new Label { Text = o.Text, FontSize = desk ? 13.5 : 15, TextColor = Text, VerticalOptions = LayoutOptions.Center, LineBreakMode = LineBreakMode.TailTruncation }, 1);
 					row.Add(new Label { Text = o.Sub, FontSize = 12, TextColor = Sub, VerticalOptions = LayoutOptions.Center }, 2);
 				}

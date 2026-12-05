@@ -101,15 +101,16 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="결제수단 / 계좌" Binding="{Binding MethodText}" Width="250">
-                            <DataGridTextColumn.ElementStyle>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="VerticalAlignment" Value="Center"/>
-                                    <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-                                    <Setter Property="ToolTip" Value="{Binding MethodText}"/>
-                                </Style>
-                            </DataGridTextColumn.ElementStyle>
-                        </DataGridTextColumn>
+                        <DataGridTemplateColumn Header="결제수단 / 계좌" Width="250" SortMemberPath="MethodText">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <DockPanel VerticalAlignment="Center" ToolTip="{Binding MethodText}">
+                                        <Border DockPanel.Dock="Left" Margin="0,0,7,0" VerticalAlignment="Center" Visibility="{Binding HasPayIcon, Converter={StaticResource BoolVis}}"><ContentPresenter Content="{Binding PayIcon}" ContentTemplate="{StaticResource BankIconSmallT}"/></Border>
+                                        <TextBlock Text="{Binding MethodText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
                         <DataGridTemplateColumn Header="금액" Width="120" SortMemberPath="Amount">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
