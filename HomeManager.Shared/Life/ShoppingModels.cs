@@ -5,6 +5,7 @@ namespace HomeManager.Shopping.ViewModels
     {
         public List<ShopItem> Items { get; set; } = new();
         public List<ShopHistory> History { get; set; } = new();   // 자주 사는 물건
+        public List<string> Categories { get; set; } = new();     // 분류 목록 (비었으면 기본 목록)
     }
 
     public class ShopItem
@@ -32,6 +33,100 @@ namespace HomeManager.Shopping.ViewModels
         public int     Count    { get; set; }
         public DateTime Last    { get; set; }
     }
+    /// <summary>
+    /// 쇼핑 분류 목록 — 추가·이름 바꾸기·지우기·순서 (PC·폰·맥 공통).
+    /// 한 번도 안 바꿨으면 기본 목록을 씀 (저장 안 함)
+    /// </summary>
+    public static class ShopCategories
+    {
+        public static readonly string[] Defaults = { "식품", "간식/음료", "생활용품", "주방", "욕실/세제", "의류", "아이/육아", "반려동물", "약/건강", "기타" };
+        public const string Etc = "기타";
+
+        /// <summary>쓸 분류 목록 (저장된 순서) + 물건에 쓰였는데 목록에 없는 분류(다른 기기에서 온 것 등)</summary>
+        public static List<string> Of(ShoppingData d)
+        {
+            var list = (d.Categories is { Count: > 0 } c ? c : Defaults.ToList()).ToList();
+            foreach (var x in d.Items.Select(i => i.Category).Where(x => !string.IsNullOrWhiteSpace(x) && !list.Contains(x)).Distinct()) list.Add(x);
+            return list;
+        }
+
+        /// <summary>목록 정렬 순서 (없으면 맨 뒤)</summary>
+        public static int Order(ShoppingData d, string c) => Of(d).IndexOf(c) is var i && i < 0 ? 99 : i;
+
+        /// <summary>새 기본 분류 (입력칸 처음 값)</summary>
+        public static string First(ShoppingData d) => Of(d).FirstOrDefault() ?? Etc;
+
+        /// <summary>그 분류의 살 것 개수 (산 것 포함)</summary>
+        public static int CountOf(ShoppingData d, string c) => d.Items.Count(i => i.Category == c);
+
+        private static List<string> Editable(ShoppingData d)
+        {
+            d.Categories = Of(d);   // 처음 고칠 때 기본 목록을 저장 목록으로
+            return d.Categories;
+        }
+
+        private static string Clean(string? s) => (s ?? "").Trim();
+
+        /// <summary>추가 (문제 있으면 이유를 돌려줌)</summary>
+        public static string? Add(ShoppingData d, string? name)
+        {
+            var n = Clean(name);
+            if (n == "") return "분류 이름을 적어주세요";
+            if (n.Length > 12) return "분류 이름은 12자까지예요";
+            var list = Editable(d);
+            if (list.Contains(n)) return $"'{n}'은 이미 있어요";
+            var etc = list.IndexOf(Etc);
+            if (etc >= 0) list.Insert(etc, n); else list.Add(n);   // '기타'는 맨 뒤에 두기
+            return null;
+        }
+
+        /// <summary>이름 바꾸기 — 그 분류의 물건·자주 사는 물건도 같이. 이미 있는 이름이면 합침</summary>
+        public static string? Rename(ShoppingData d, string old, string? name)
+        {
+            var n = Clean(name);
+            if (n == "") return "분류 이름을 적어주세요";
+            if (n.Length > 12) return "분류 이름은 12자까지예요";
+            if (n == old) return null;
+            var list = Editable(d);
+            var i = list.IndexOf(old);
+            if (list.Contains(n)) list.Remove(old);   // 합치기
+            else if (i >= 0) list[i] = n; else list.Add(n);
+            foreach (var it in d.Items.Where(x => x.Category == old)) it.Category = n;
+            foreach (var h in d.History.Where(x => x.Category == old)) h.Category = n;
+            return null;
+        }
+
+        /// <summary>지우기 — 그 분류의 물건은 '기타'로 (기타를 지우면 첫 분류로). 마지막 하나는 못 지움</summary>
+        public static string? Delete(ShoppingData d, string name)
+        {
+            var list = Editable(d);
+            if (list.Count <= 1) return "분류가 하나는 있어야 해요";
+            list.Remove(name);
+            var to = list.Contains(Etc) ? Etc : list[0];
+            foreach (var it in d.Items.Where(x => x.Category == name)) it.Category = to;
+            foreach (var h in d.History.Where(x => x.Category == name)) h.Category = to;
+            return null;
+        }
+
+        /// <summary>물건이 옮겨갈 분류 (지울 때 안내용)</summary>
+        public static string MoveTarget(ShoppingData d, string deleting) =>
+            Of(d).Where(c => c != deleting).Contains(Etc) ? Etc : Of(d).FirstOrDefault(c => c != deleting) ?? Etc;
+
+        /// <summary>순서 옮기기 (delta -1 위로, +1 아래로)</summary>
+        public static bool Move(ShoppingData d, string name, int delta)
+        {
+            var list = Editable(d);
+            var i = list.IndexOf(name);
+            var j = i + delta;
+            if (i < 0 || j < 0 || j >= list.Count) return false;
+            (list[i], list[j]) = (list[j], list[i]);
+            return true;
+        }
+
+        /// <summary>기본 목록으로 되돌리기 (쓰던 분류는 뒤에 남음)</summary>
+        public static void Reset(ShoppingData d) => d.Categories = new();
+    }
+
     /// <summary>
     /// 살 물건 링크 — 붙여넣은 공유 글에서 주소 꺼내기, 쇼핑몰 이름, 검색 주소 (PC·폰·맥 공통)
     /// </summary>

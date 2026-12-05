@@ -19,7 +19,6 @@ namespace HomeManager.Mobile.Pages.Desk;
 /// </summary>
 public static class ShoppingDesk
 {
-	public static readonly string[] Categories = { "식품", "간식/음료", "생활용품", "주방", "욕실/세제", "의류", "아이/육아", "반려동물", "약/건강", "기타" };
 	private static readonly Color Green = Color.FromArgb("#12A26B");
 
 	public static Page Create()
@@ -78,7 +77,8 @@ public static class ShoppingDesk
 			(var qtyBox, _qty) = TextBox();
 			(var priceBox, _price) = TextBox("", "", Keyboard.Numeric, TextAlignment.End);
 			(var memoBox, _memo) = TextBox();
-			(var catBox, _category) = ComboBox(Categories, _inCategory, c => { if (!_setting) _inCategory = c; });
+			(var catBox, _category) = ComboBox(ShopCategories.Of(_store.Data), _inCategory, c => { if (!_setting) _inCategory = c; });
+			if (!ShopCategories.Of(_store.Data).Contains(_inCategory)) SetCategory(ShopCategories.First(_store.Data));
 			(var linkBox, _link) = TextBox();
 			_link.Keyboard = Keyboard.Url;
 			ToolTipProperties.SetText(linkBox, "쇼핑몰 상품 주소 (쇼핑앱의 '공유' 글을 통째로 붙여넣어도 주소만 골라 넣어요)");
@@ -93,6 +93,11 @@ public static class ShoppingDesk
 			var fields = DK.Cols("2.2*,8,0.8*,8,1.2*,8,*,8,1.6*,10,Auto", 0,
 				Field("살 것", nameBox), new ContentView(), Field("수량", qtyBox), new ContentView(), Field("분류", catBox), new ContentView(),
 				Field("예상 금액", priceBox), new ContentView(), Field("메모 (브랜드·가게 등)", memoBox), new ContentView(), buttons);
+			// 분류 칸 이름 옆 "편집" (PC와 같음)
+			var catEdit = new Label { Text = "편집", FontSize = 11.5, TextColor = DK.Primary, HorizontalOptions = LayoutOptions.End, VerticalOptions = LayoutOptions.Start };
+			ToolTipProperties.SetText(catEdit, "분류 추가·이름 바꾸기·순서·지우기");
+			Desktop.Tap(catEdit, () => _ = EditCategories(), null);
+			fields.Add(catEdit, 4, 0);
 
 			var (by, bySel) = OwnerRadio(Owners.List, _inBy, o => _inBy = o);
 			_bySel = bySel;
@@ -160,8 +165,8 @@ public static class ShoppingDesk
 			if (_store.LastError != null) Toast.Show(_store.LastError);
 		}
 
-		private static List<(string Category, List<ShopItem> Items)> MakeGroups(IEnumerable<ShopItem> items) => items.GroupBy(i => i.Category)
-			.OrderBy(g => Array.IndexOf(Categories, g.Key) is var x && x < 0 ? 99 : x)
+		private List<(string Category, List<ShopItem> Items)> MakeGroups(IEnumerable<ShopItem> items) => items.GroupBy(i => i.Category)
+			.OrderBy(g => ShopCategories.Order(_store.Data, g.Key))
 			.Select(g => (g.Key, g.ToList()))   // 분류 안에서는 저장된 순서 (끌어서 바꿈)
 			.ToList();
 
@@ -380,11 +385,23 @@ public static class ShoppingDesk
 			}
 		}
 
+		/// <summary>분류 편집 창 (폰과 같은 ShopCategoryPage) → 닫으면 분류 칸·목록 새로</summary>
+		private async Task EditCategories()
+		{
+			await ShopCategoryPage.ShowAsync(_store, Redraw);
+			var cats = ShopCategories.Of(_store.Data);
+			_setting = true;
+			_category.ItemsSource = cats;
+			_setting = false;
+			SetCategory(cats.Contains(_inCategory) ? _inCategory : ShopCategories.First(_store.Data));
+			Redraw();
+		}
+
 		private void SetCategory(string c)
 		{
 			_inCategory = c;
 			_setting = true;
-			_category.SelectedItem = Categories.Contains(c) ? c : null;
+			_category.SelectedItem = ShopCategories.Of(_store.Data).Contains(c) ? c : null;
 			_setting = false;
 		}
 

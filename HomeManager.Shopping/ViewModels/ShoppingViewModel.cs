@@ -12,8 +12,8 @@ namespace HomeManager.Shopping.ViewModels
 
     public partial class ShoppingViewModel : ModuleViewModelBase
     {
-        public static readonly string[] Categories = { "식품", "간식/음료", "생활용품", "주방", "욕실/세제", "의류", "아이/육아", "반려동물", "약/건강", "기타" };
-        public string[] CategoryList => Categories;
+        /// <summary>분류 목록 (사용자가 고칠 수 있음, 공통 ShopCategories)</summary>
+        public List<string> CategoryList => ShopCategories.Of(_store.Data);
 
         private readonly LifeStore<ShoppingData> _store = new("shopping.json");
         private readonly AppLogger _logger;
@@ -92,6 +92,8 @@ namespace HomeManager.Shopping.ViewModels
             Summary = todo.Count == 0 ? "살 것이 없어요" : $"살 것 {todo.Count}개" + (todo.Count(i => i.Urgent) is var u && u > 0 ? $" (급한 것 {u}개)" : "") + (TodoTotal > 0 ? $" · 예상 {TodoTotal:N0}원" : "");
             var inList = _store.Data.Items.Where(i => !i.IsDone).Select(i => i.Name).ToHashSet();
             Frequent = _store.Data.History.Where(h => !inList.Contains(h.Name)).OrderByDescending(h => h.Count).ThenByDescending(h => h.Last).Take(14).ToList();
+            OnPropertyChanged(nameof(CategoryList));
+            if (!CategoryList.Contains(InCategory)) InCategory = ShopCategories.First(_store.Data);
             OnPropertyChanged(nameof(Suggestions)); OnPropertyChanged(nameof(HasDone)); OnPropertyChanged(nameof(HasUnrecorded));
         }
 
@@ -146,8 +148,8 @@ namespace HomeManager.Shopping.ViewModels
             Refresh();
         }
 
-        private static List<ShopGroup> MakeGroups(IEnumerable<ShopItem> items) => items.GroupBy(i => i.Category)
-                .OrderBy(g => Array.IndexOf(Categories, g.Key) is var x && x < 0 ? 99 : x)
+        private List<ShopGroup> MakeGroups(IEnumerable<ShopItem> items) => items.GroupBy(i => i.Category)
+                .OrderBy(g => ShopCategories.Order(_store.Data, g.Key))
                 .Select(g => new ShopGroup(g.Key, g.Select(i => new ShopRow(i)).ToList()))   // 분류 안은 저장된 순서 (끌어서 바꿈)
                 .ToList();
 
@@ -307,6 +309,16 @@ namespace HomeManager.Shopping.ViewModels
             if (TodoTotal > 0) { sb.AppendLine(); sb.AppendLine($"예상 {TodoTotal:N0}원"); }
             try { System.Windows.Clipboard.SetText(sb.ToString().TrimEnd()); ShowToast("목록을 복사했어요. 카톡에 붙여넣기(Ctrl+V) 하세요"); }
             catch { ShowToast("복사하지 못했어요. 잠시 뒤 다시 눌러주세요"); }
+        }
+
+        /// <summary>분류 편집 창 (추가·이름 바꾸기·순서·지우기)</summary>
+        [RelayCommand]
+        private void EditCategories()
+        {
+            var keep = InCategory;
+            HomeManager.Shopping.Views.ShopCategoryDialog.Show(_store);
+            Refresh();
+            if (CategoryList.Contains(keep)) InCategory = keep;
         }
 
         /// <summary>급한 것만 / 전체 보기</summary>

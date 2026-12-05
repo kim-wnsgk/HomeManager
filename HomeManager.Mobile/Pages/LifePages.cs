@@ -410,8 +410,8 @@ public class DiaryHost : ContentPage
 // ═══════════════════════════════ 쇼핑 ═══════════════════════════════
 public partial class ShoppingVM : ObservableObject
 {
-	public static readonly string[] Categories = { "식품", "간식/음료", "생활용품", "주방", "욕실/세제", "의류", "아이/육아", "반려동물", "약/건강", "기타" };
 	private readonly LifeStore<ShoppingData> _store = new("shopping.json");
+	private const string EditChip = "\u0001edit";
 	[ObservableProperty] private string _inName = "";
 	[ObservableProperty] private string _inQty = "";
 	[ObservableProperty] private string _inPrice = "";
@@ -424,7 +424,9 @@ public partial class ShoppingVM : ObservableObject
 	[ObservableProperty] private List<Chip> _frequent = new();
 	[ObservableProperty] private string _summary = "";
 	[ObservableProperty] private string _unrecordedText = "";
-	public List<Chip> CategoryChips => Categories.Select(c => new Chip(c, c == InCategory)).ToList();
+	/// <summary>분류 칩 (사용자가 고친 목록) + 맨 끝 "✎ 분류 편집"</summary>
+	public List<Chip> CategoryChips => ShopCategories.Of(_store.Data).Select(c => new Chip(c, c == InCategory))
+		.Append(new Chip("✎ 분류 편집", false, null, EditChip)).ToList();
 	partial void OnInCategoryChanged(string value) => OnPropertyChanged(nameof(CategoryChips));
 	/// <summary>링크 칸 아래 쇼핑몰 이름</summary>
 	public string InShopName => ShopLinks.ShopName(InLink) is { Length: > 0 } s ? $"🔗 {s} 링크" : "";
@@ -465,8 +467,10 @@ public partial class ShoppingVM : ObservableObject
 		_store.Data.History ??= new();
 		var todo = _store.Data.Items.Where(i => !i.IsDone).ToList();
 		var groups = todo.GroupBy(i => i.Category)
-			.OrderBy(g => Array.IndexOf(Categories, g.Key) is var x && x < 0 ? 99 : x)
+			.OrderBy(g => ShopCategories.Order(_store.Data, g.Key))
 			.Select(g => new Section(g.Key, g.Select(Row), $"{g.Count()}개")).ToList();
+		if (!ShopCategories.Of(_store.Data).Contains(InCategory)) InCategory = ShopCategories.First(_store.Data);
+		OnPropertyChanged(nameof(CategoryChips));
 		Selection.SetRows(groups.SelectMany(s => s.Rows));
 		Groups = groups;
 		Done = _store.Data.Items.Where(i => i.IsDone).OrderByDescending(i => i.DoneAt).Select(Row).ToList();
@@ -504,7 +508,20 @@ public partial class ShoppingVM : ObservableObject
 		h.Category = it.Category; if (it.Price > 0) h.Price = it.Price; h.Count++; h.Last = DateTime.Now;
 	}
 
-	[RelayCommand] private void SetCategory(string c) => InCategory = c;
+	[RelayCommand]
+	private async Task SetCategory(string c)
+	{
+		if (c == EditChip) { await EditCategories(); return; }
+		InCategory = c;
+	}
+
+	/// <summary>분류 편집 창 (추가·이름 바꾸기·순서·지우기, PC·맥과 같음)</summary>
+	[RelayCommand]
+	private async Task EditCategories()
+	{
+		await ShopCategoryPage.ShowAsync(_store, () => MainThread.BeginInvokeOnMainThread(Refresh));
+		Refresh();
+	}
 
 	/// <summary>살 것 길게 눌러 끌어서 순서 바꾸기. 다른 분류의 물건 위에 놓으면 그 분류로 옮김</summary>
 	public void Move(RowItem a, RowItem b)
@@ -585,7 +602,10 @@ public partial class ShoppingVM : ObservableObject
 		if (!hasLink) acts.Add("쇼핑에서 찾아보기 🔍");
 		acts.Add(it.Urgent ? "급함 해제" : "급함 표시 🔥");
 		acts.Add("가격 입력");
+		acts.Add($"분류 바꾸기 ({it.Category})");
 		var a = await Shell.Current.DisplayActionSheet(it.Name, "닫기", "지우기", acts.ToArray());
+		// 안드로이드: 앞 창이 닫히는 중엔 다음 창(분류 고르기·입력)이 안 떠서 잠깐 기다림
+		if (a != null && a != "닫기") await Task.Delay(300);
 		if (a == "링크 열기") await OpenUrl(it.Link);
 		else if (a == "쇼핑에서 찾아보기 🔍") await OpenUrl(ShopLinks.SearchUrl(it.Name));
 		else if (a?.StartsWith("링크") == true)
@@ -595,6 +615,14 @@ public partial class ShoppingVM : ObservableObject
 			var url = ShopLinks.HasUrl(s) ? ShopLinks.Split(s).Url : "";
 			if (s.Trim() != "" && url == "") { Toast.Show("링크 주소를 찾지 못했어요"); return; }
 			it.Link = url; _store.Save($"쇼핑 링크: {it.Name}"); Refresh();
+		}
+		else if (a?.StartsWith("분류 바꾸기") == true)
+		{
+			var cats = ShopCategories.Of(_store.Data);
+			var c = await Shell.Current.DisplayActionSheet($"{it.Name} — 어느 분류로?", "취소", null, cats.Append("✎ 분류 편집").ToArray());
+			if (c == "✎ 분류 편집") { await EditCategories(); return; }
+			if (c == null || c == "취소" || c == it.Category || !cats.Contains(c)) return;
+			it.Category = c; _store.Save($"쇼핑 분류 바꿈: {it.Name} → {c}"); Refresh();
 		}
 		else if (a == "지우기") Delete(it);
 		else if (a?.StartsWith("급함") == true) { it.Urgent = !it.Urgent; _store.Save($"쇼핑 수정: {it.Name}"); Refresh(); }
@@ -701,7 +729,7 @@ public static class ShoppingPage
 			Content = Stack(
 				Card(addRow, moreBtn, more, BoundHint(nameof(ShoppingVM.Summary))),
 				Card(CardTitle("자주 사는 것 (누르면 바로 추가)"), Chips(vm, nameof(ShoppingVM.Frequent), nameof(ShoppingVM.QuickAddCommand))).Visible($"{nameof(ShoppingVM.Frequent)}.Count"),
-				Pad(Hint("물건을 누르면 '샀음'으로 체크돼요. 🔗는 링크 열기, ⋯는 링크·가격·급함. 길게 눌러 끌면 순서·분류를 바꿀 수 있어요."), 16),
+				Pad(Hint("물건을 누르면 '샀음'으로 체크돼요. 🔗는 링크 열기, ⋯는 링크·가격·급함·분류. 길게 눌러 끌면 순서·분류를 바꿀 수 있어요."), 16),
 				Pad(LifeSelectUI.Header(vm.Selection), 12, 2, 0),
 				groups,
 				Card(
