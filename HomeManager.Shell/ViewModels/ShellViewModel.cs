@@ -53,6 +53,8 @@ namespace HomeManager.Shell.ViewModels
         public Style ScheduleNavStyle    => NavStyle("Schedule");
         public Style AppSettingsNavStyle => NavStyle("AppSettings");
         public Style ChangeLogNavStyle   => NavStyle("ChangeLog");
+        public Style OurHomeNavStyle     => NavStyle("OurHome");
+        private OurHomeViewModel? _ourHome;
         public Style WeddingNavStyle     => NavStyle("Wedding:결혼");
         public Style DowryNavStyle       => NavStyle("Wedding:혼수");
         public Style HoneymoonNavStyle   => NavStyle("Wedding:신행");
@@ -109,6 +111,8 @@ namespace HomeManager.Shell.ViewModels
         {
             var s = HomeManager.Core.Sync.SyncSettings.Load();
             if (s.IsConfigured && s.AutoOnStart) await HomeManager.Core.Sync.SyncCenter.RunAsync();
+            // 우리집 게임: 이 PC가 서버면 미리 켜 둠 (다른 PC가 바로 들어올 수 있게)
+            _ = OurHomeViewModel.AutoStartAsync();
             await CheckUpdateAsync();
             var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromHours(3) };
             t.Tick += async (_, _) => await CheckUpdateAsync();
@@ -187,6 +191,7 @@ namespace HomeManager.Shell.ViewModels
         [RelayCommand] private void NavigateSchedule()    => Navigate("Schedule",    AppState.Schedule);
         [RelayCommand] private void NavigateAppSettings() => Navigate("AppSettings", AppState.Transaction);
         [RelayCommand] private void NavigateChangeLog()   => Navigate("ChangeLog",   AppState.Idle);
+        [RelayCommand] private void NavigateOurHome()     => Navigate("OurHome",     AppState.Idle);
 
         [RelayCommand]
         private void ClearAllAlarms() { AlarmMgr.ClearAll(); RefreshAlarm(); }
@@ -207,6 +212,7 @@ namespace HomeManager.Shell.ViewModels
                 "Shopping"    => Shown(_shopping ??= new ShoppingViewModel(Logger)),
                 "Schedule"    => Shown(_schedule ??= new ScheduleViewModel(Logger)),
                 "ChangeLog"   => ShowChangeLog(),
+                "OurHome"     => ShowOurHome(),
                 _ when menu.StartsWith("Wedding:") => Shown(_wedding.TryGetValue(menu[8..], out var w) ? w : _wedding[menu[8..]] = new WeddingViewModel(menu[8..])),
                 _             => CurrentView
             };
@@ -214,7 +220,8 @@ namespace HomeManager.Shell.ViewModels
             // 네비 버튼 스타일 갱신
             OnPropertyChanged(nameof(TransactionNavStyle));
             OnPropertyChanged(nameof(CarNavStyle));
-            StatusText = menu switch { "Car" => "차계부", "Transaction" => "가계부", "AppSettings" => "설정", "ChangeLog" => "변경 기록", _ => StatusText };
+            StatusText = menu switch { "Car" => "차계부", "Transaction" => "가계부", "AppSettings" => "설정", "ChangeLog" => "변경 기록", "OurHome" => "우리집 게임", _ => StatusText };
+            OnPropertyChanged(nameof(OurHomeNavStyle));
             OnPropertyChanged(nameof(ChangeLogNavStyle));
             OnPropertyChanged(nameof(WeddingNavStyle)); OnPropertyChanged(nameof(DowryNavStyle)); OnPropertyChanged(nameof(HoneymoonNavStyle));
             if (menu.StartsWith("Wedding:")) StatusText = HomeManager.Wedding.WeddingBooks.Title(menu[8..]);
@@ -225,6 +232,13 @@ namespace HomeManager.Shell.ViewModels
             OnPropertyChanged(nameof(MemoShopNavStyle)); OnPropertyChanged(nameof(IsMemoShop)); OnPropertyChanged(nameof(MemoShopTab));
             OnPropertyChanged(nameof(ScheduleNavStyle));
             OnPropertyChanged(nameof(AppSettingsNavStyle));
+        }
+
+        private OurHomeViewModel ShowOurHome()
+        {
+            _ourHome ??= new OurHomeViewModel();
+            _ourHome.OnShown();
+            return _ourHome;
         }
 
         private ChangeLogViewModel ShowChangeLog()

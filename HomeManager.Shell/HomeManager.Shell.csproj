@@ -18,7 +18,12 @@
     <Resource Include="Resources\app.ico" />
     <Resource Include="Resources\app.png" />
   </ItemGroup>
+  <!-- 우리집 게임 파일: exe 안에 넣고, 켤 때 데이터 폴더에 풀어서 Node.js로 실행 -->
   <ItemGroup>
+    <EmbeddedResource Include="Game\**\*" LogicalName="OurHomeGame/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.2.2" />
     <ProjectReference Include="..\HomeManager.Core\HomeManager.Core.csproj" />
     <ProjectReference Include="..\HomeManager.Transaction\HomeManager.Transaction.csproj" />

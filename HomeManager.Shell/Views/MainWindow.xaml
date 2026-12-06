@@ -46,6 +46,9 @@
         <DataTemplate DataType="{x:Type vm:ChangeLogViewModel}">
             <local:ChangeLogView/>
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:OurHomeViewModel}">
+            <local:OurHomeView/>
+        </DataTemplate>
     </Window.Resources>
 
     <Grid>
@@ -192,6 +195,11 @@
                     <Button Tag="&#xEB51;" Content="결혼가계부" Command="{Binding NavigateWeddingCommand}" CommandParameter="결혼" Style="{Binding WeddingNavStyle}"/>
                     <Button Tag="&#xE80F;" Content="혼수준비부" Command="{Binding NavigateWeddingCommand}" CommandParameter="혼수" Style="{Binding DowryNavStyle}"/>
                     <Button Tag="&#xE709;" Content="신행부"     Command="{Binding NavigateWeddingCommand}" CommandParameter="신행" Style="{Binding HoneymoonNavStyle}"/>
+
+                    <!-- 놀이: 우리집 게임 (같은 공유기 안 두 PC가 함께, PC 전용) -->
+                    <TextBlock Text="놀이" Foreground="#6E7F99" FontSize="11" FontWeight="SemiBold" Margin="22,18,0,6"/>
+                    <Button Tag="&#xE7FC;" Content="우리집 게임" Command="{Binding NavigateOurHomeCommand}" Style="{Binding OurHomeNavStyle}"
+                            ToolTip="둘이 함께 집을 꾸미고 정원을 키우는 게임 (같은 공유기에 연결된 PC끼리)"/>
 
                     <!-- 앱 전체: 변경 기록 + 설정(가계부 설정 탭에서 뺀 동기화·이 PC 사용자·업데이트·데이터·로그) — 맥과 같은 순서 -->
                     <TextBlock Text="앱" Foreground="#6E7F99" FontSize="11" FontWeight="SemiBold" Margin="22,18,0,6"/>

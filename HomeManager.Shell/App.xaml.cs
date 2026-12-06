@@ -31,6 +31,8 @@ namespace HomeManager.Shell
         protected override void OnExit(ExitEventArgs e)
         {
             AppLog.Info("===== 앱 종료 =====");
+            // 우리집 게임 서버를 이 앱이 켰으면 저장하고 끔
+            HomeManager.Shell.Services.OurHomeHost.Stop();
             // 받아둔 업데이트는 끌 때 바꿔 끼움 → 다음에 켜면 새 버전
             AppUpdater.TryApplyPending(restart: AppUpdater.RestartRequested);
             base.OnExit(e);

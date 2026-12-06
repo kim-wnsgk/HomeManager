@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>우리집</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏡</text></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top">
+  <div class="brand">🏡 우리집</div>
+  <div class="pill" title="둘이 함께 쓰는 지갑">🪙 <b id="coins">0</b></div>
+  <div class="pill love" id="lovePill" title="애정 레벨">💗 <b id="loveLv">Lv1</b> <span id="loveName"></span>
+    <span class="lovebar"><i id="loveBar"></i></span></div>
+  <div class="pill" title="둘이 같은 날 동시에 접속한 날 수">💕 함께한 날 <b id="days">0</b>일</div>
+  <div class="pill" id="ddayPill" title="기념일 ('우리' 탭에서 정해요)"></div>
+  <div class="pill" id="weatherPill"></div>
+  <div id="online"></div>
+  <div class="spacer"></div>
+  <div id="conn" class="pill">연결 중…</div>
+  <div id="clock" class="pill"></div>
+  <button id="musicBtn" class="icon-btn" title="배경음악 켜기/끄기">🎵</button>
+  <button id="soundBtn" class="icon-btn" title="효과음 켜기/끄기">🔊</button>
+  <button id="meBtn" class="icon-btn" title="내 캐릭터 바꾸기">👤</button>
+</header>
+
+<main>
+  <div id="stage">
+    <div id="canvasWrap">
+      <canvas id="game"></canvas>
+      <div id="flash"></div>
+    </div>
+    <div id="hint"></div>
+    <div id="chatbar">
+      <input id="chatIn" maxlength="80" placeholder="Enter를 눌러 말하기…" autocomplete="off">
+      <div id="emotes"></div>
+      <button id="photoBtn" class="icon-btn big" title="기념사진 찍기 (P)">📸</button>
+    </div>
+  </div>
+
+  <aside>
+    <nav id="tabs">
+      <button data-tab="garden" class="on">🌱 정원</button>
+      <button data-tab="storage">🧺 창고·요리</button>
+      <button data-tab="shop">🛒 상점</button>
+      <button data-tab="deco">🛋️ 꾸미기</button>
+      <button data-tab="us">💗 우리 <span id="usBadge" class="badge"></span></button>
+      <button data-tab="letters">💌 편지 <span id="letterBadge" class="badge"></span></button>
+      <button data-tab="album">📸 앨범</button>
+      <button data-tab="talk">💬 대화</button>
+    </nav>
+
+    <section id="tab-garden" class="tab on">
+      <h3>심을 씨앗</h3>
+      <div id="seeds" class="cards"></div>
+      <p class="tip">밭 가까이 가서 <kbd>Space</kbd>를 누르거나 밭을 클릭하세요.<br>
+        물을 주면 3시간 동안 촉촉하고, 촉촉할 때만 자라요. 비 오는 날은 저절로 촉촉해요.<br>
+        <b>둘 다 물을 주면 💕 1.5배</b>로 자라요. 🧪 비료가 있으면 <kbd>F</kbd>로 쑥 키울 수 있어요.<br>
+        수확한 작물은 🧺 창고로 가요.</p>
+      <h3>밭 상태</h3>
+      <div id="plotList"></div>
+      <h3>우리가 수확한 것</h3>
+      <div id="harvested" class="muted"></div>
+    </section>
+
+    <section id="tab-storage" class="tab">
+      <p class="tip">작물·물고기로 요리를 만들어요. 요리는 팔거나, <b>둘이 가까이 서서 함께 먹으면 💗 애정</b>이 올라요.<br>
+        🎣 낚시: 연못 옆에서 <kbd>Space</kbd> → 찌가 흔들리면(❗) <kbd>Space</kbd> → 초록 칸에서 <kbd>Space</kbd></p>
+      <h3>창고</h3>
+      <div id="goods" class="cards"></div>
+      <h3>요리하기</h3>
+      <div id="recipes"></div>
+      <h3>만든 요리</h3>
+      <div id="dishes" class="cards"></div>
+      <h3>물고기 도감</h3>
+      <div id="dex" class="cards"></div>
+    </section>
+
+    <section id="tab-shop" class="tab">
+      <div id="shop"></div>
+    </section>
+
+    <section id="tab-deco" class="tab">
+      <p class="tip">물건을 고르고 지도의 칸을 클릭하면 놓여요.<br>
+        아무것도 고르지 않고 놓인 물건을 클릭하면 가방으로 돌아와요.<br>
+        <kbd>Esc</kbd> 또는 우클릭: 선택 취소</p>
+      <h3>가방</h3>
+      <div id="inventory" class="cards"></div>
+      <h3>벽지</h3>
+      <div id="wallColors" class="swatches"></div>
+      <h3>바닥</h3>
+      <div id="floorColors" class="swatches"></div>
+    </section>
+
+    <section id="tab-us" class="tab">
+      <div id="loveCard" class="lovecard"></div>
+      <p class="tip">💗 애정은 함께 물 주기, 편지, 함께 먹기, 가까이 붙어 있기(1분마다), 동물 돌보기, 미션으로 올라요. 레벨이 오르면 상점에 특별한 물건이 열려요.</p>
+      <h3>📋 오늘의 미션 <span class="muted small">(둘이 함께 채워요)</span></h3>
+      <div id="quests"></div>
+      <h3>📅 기념일</h3>
+      <div class="anniv">
+        <label>처음 만난 날 <input type="date" id="metIn"></label>
+        <label>결혼(예정)일 <input type="date" id="wedIn"></label>
+        <button id="annivSave" class="primary small-btn">저장</button>
+      </div>
+      <div id="annivInfo" class="muted small"></div>
+      <h3>✅ 우리 버킷리스트</h3>
+      <div class="row">
+        <input id="bucketIn" maxlength="60" placeholder="함께 하고 싶은 일 (예: 제주도 한 달 살기)">
+        <button id="bucketAdd" class="primary small-btn">추가</button>
+      </div>
+      <div id="bucket"></div>
+      <h3>🏆 업적</h3>
+      <div id="achv" class="achv"></div>
+    </section>
+
+    <section id="tab-letters" class="tab">
+      <textarea id="letterIn" maxlength="500" rows="4" placeholder="오늘 하고 싶은 말을 적어 보세요 💌"></textarea>
+      <button id="letterSend" class="primary">편지 보내기</button>
+      <div id="letterList"></div>
+    </section>
+
+    <section id="tab-album" class="tab">
+      <p class="tip">📸 버튼(또는 <kbd>P</kbd>)을 누르면 지금 화면이 기념사진으로 저장돼요. 둘이 나란히 서서 찍어 보세요!</p>
+      <div id="album" class="album"></div>
+    </section>
+
+    <section id="tab-talk" class="tab">
+      <div id="chatLog"></div>
+    </section>
+  </aside>
+</main>
+
+<div id="toasts"></div>
+
+<div id="viewer" class="overlay hide">
+  <div class="card wide">
+    <img id="viewerImg" alt="기념사진">
+    <div id="viewerInfo" class="muted small"></div>
+    <div class="row">
+      <button id="viewerDel" class="danger">사진 지우기</button>
+      <button id="viewerClose" class="primary">닫기</button>
+    </div>
+  </div>
+</div>
+
+<div id="login" class="overlay">
+  <div class="card">
+    <div class="big">🏡</div>
+    <h2>우리집에 오신 걸 환영해요</h2>
+    <label>이름 <input id="nameIn" maxlength="12" placeholder="예: 여보"></label>
+    <div class="label">색</div>
+    <div id="colorPick" class="swatches"></div>
+    <div class="label">머리 장식</div>
+    <div id="accPick" class="acc"></div>
+    <canvas id="preview" width="120" height="110"></canvas>
+    <button id="enterBtn" class="primary">들어가기</button>
+    <p class="muted small">방향키/WASD 이동 · Space 행동 · F 비료·먹이 · Enter 말하기 · 1~7 감정표현 · P 사진</p>
+  </div>
+</div>
+
+<script src="catalog.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
