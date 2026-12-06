@@ -269,11 +269,8 @@
 
                         <!-- 결제 방식 + 어떤 카드·계좌로 (누구 것) -->
                         <TextBlock Text="결제 방식" Style="{StaticResource FieldLabel}" Margin="0,10,0,3"/>
-                        <ComboBox ItemsSource="{Binding PayMethodList}" SelectedItem="{Binding EPayMethodText}"/>
-                        <StackPanel Visibility="{Binding ENeedsSource, Converter={StaticResource Vis}}">
-                            <TextBlock Text="{Binding ESourceLabel}" Style="{StaticResource FieldLabel}" Margin="0,10,0,3"/>
-                            <ComboBox ItemsSource="{Binding ESources}" ItemTemplate="{StaticResource OptionTemplate}" SelectedValuePath="Id" SelectedValue="{Binding EPayWithId}"/>
-                        </StackPanel>
+                        <ComboBox ItemsSource="{Binding PayChoices}" ItemTemplate="{StaticResource OptionTemplate}" SelectedValuePath="Id" SelectedValue="{Binding EPayKey}"
+                                  ToolTip="가계부에 등록된 우리 카드·계좌 (여기 적은 건 가계부 내역에 안 들어가요)"/>
 
                         <Grid Margin="0,10,0,0">
                             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/></Grid.ColumnDefinitions>

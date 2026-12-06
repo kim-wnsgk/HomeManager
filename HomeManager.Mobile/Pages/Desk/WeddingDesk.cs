@@ -61,20 +61,15 @@ public static class WeddingDesk
 
 		// 편집
 		private readonly Label _editorTitle = new() { FontSize = 15, FontAttributes = FontAttributes.Bold, TextColor = DK.Text };
-		private Picker _eCat = null!, _eStatus = null!, _ePaidBy = null!, _eMethod = null!;
+		private Picker _eCat = null!, _eStatus = null!, _ePaidBy = null!;
 		// 결제 방식 + 어떤 카드·계좌로 (누구 것) — PC·폰과 같음
-		private GroupPicker _eSource = null!;
-		private View _eSourceField = null!;
-		private Label _eSourceLabel = null!;
-		private static string MethodOf(object? text) => WeddingPay.Methods.FirstOrDefault(m => WeddingPay.MethodText(m) == text as string) ?? "";
-		private void UpdateSources(string? keepId)
+		// 결제: 우리 카드·계좌 한 목록 (PC·폰과 같음, 가계부 내역엔 안 들어감)
+		private GroupPicker _ePay = null!;
+		private List<Opt> _payChoices = new();
+		private void SetPay(WeddingItem? i)
 		{
-			var m = MethodOf(_eMethod.SelectedItem);
-			var list = WeddingPay.Choices(AppState.Store, m).Select(c => new Opt(c.Id, c.Text, c.Owner) { Icon = c.Icon }).ToList();
-			_eSource.ItemsSource = list;
-			_eSource.SelectedItem = list.FirstOrDefault(o => o.Id == keepId) ?? list.FirstOrDefault();
-			_eSourceLabel.Text = WeddingPay.SourceLabel(m);
-			_eSourceField.IsVisible = WeddingPay.NeedsSource(m);
+			var key = WeddingPay.ChoiceOf(WeddingPay.AllChoices(AppState.Store), i).Key;
+			_ePay.SelectedItem = _payChoices.FirstOrDefault(o => o.Id == key) ?? _payChoices.FirstOrDefault();
 		}
 		private Entry _eName = null!, _eVendor = null!, _eRemain = null!, _ePaid = null!;
 		private Label _eRemainLabel = null!, _eMoneyHint = null!;
@@ -151,11 +146,9 @@ public static class WeddingDesk
 			(var eCatBox, _eCat) = ComboBox(Cats, Cats[0], c => UpdateIncome());
 			(var eStatusBox, _eStatus) = ComboBox(Statuses, Statuses[0], _ => { });
 			(var ePaidByBox, _ePaidBy) = ComboBox(WeddingBooks.Payers, "공동", _ => { });
-			var methodTexts = WeddingPay.Methods.Select(WeddingPay.MethodText).ToList();
-			_eSource = new GroupPicker { Title = "카드·계좌 선택", FontSize = 13 };
-			_eSourceLabel = DK.FieldLabel("어떤 카드? (누구 것)");
-			_eSourceField = DK.Stack(0, _eSourceLabel, DK.Input(_eSource));
-			(var eMethodBox, _eMethod) = ComboBox(methodTexts, methodTexts[0], _ => UpdateSources((_eSource.SelectedItem as Opt)?.Id));
+			_payChoices = WeddingPay.AllChoices(AppState.Store).Select(c => new Opt(c.Key, c.Text, c.Owner, "", c.Group) { Icon = c.Icon }).ToList();
+			_ePay = new GroupPicker { Title = "카드·계좌 선택", FontSize = 13, ItemsSource = _payChoices };
+			ToolTipProperties.SetText(_ePay, "가계부에 등록된 우리 카드·계좌 (여기 적은 건 가계부 내역에 안 들어가요)");
 			(var eHasDateRow, _eHasDate) = CheckRow("정함", false, v => _eDate.IsEnabled = v);
 			(var eHasContractRow, _eHasContract) = CheckRow("정함", false, v => _eContract.IsEnabled = v);
 			_eMemo = new Editor { FontSize = 13, TextColor = DK.Text, HeightRequest = 70 };
@@ -179,8 +172,7 @@ public static class WeddingDesk
 				DK.Cols("*,10,*", 0, _ePaidField, new ContentView(), DK.Stack(0, _eRemainLabel, eRemainBox)),
 				_eMoneyHint,
 				Fld("누가", ePaidByBox),
-				Fld("결제 방식", eMethodBox),
-				_eSourceField,
+				Fld("결제 (우리 카드·계좌)", DK.Input(_ePay)),
 				dateRows,
 				Fld("메모", DK.Input(_eMemo)));
 			// 칸이 많아 창이 작으면 입력칸만 스크롤, 제목·저장 버튼은 항상 보이게 (PC와 같음)
@@ -315,7 +307,7 @@ public static class WeddingDesk
 			_eName.Text = _eVendor.Text = _eRemain.Text = _ePaid.Text = _eMemo.Text = "";
 			_eName.Placeholder = "예: " + WeddingLogic.Example(_book);
 			_ePaidBy.SelectedItem = "공동"; _eStatus.SelectedItem = Statuses[0];
-			_eMethod.SelectedItem = WeddingPay.MethodText(""); UpdateSources(null);
+			SetPay(null);
 			_eHasDate.IsChecked = false; _eDate.IsEnabled = false; _eDate.Date = DateTime.Today;
 			_eHasContract.IsChecked = false; _eContract.IsEnabled = false; _eContract.Date = DateTime.Today;
 			_error.IsVisible = false;
@@ -333,7 +325,7 @@ public static class WeddingDesk
 			_eName.Text = i.Name; _eVendor.Text = i.Vendor;
 			(_ePaid.Text, _eRemain.Text) = WeddingLogic.MoneyInputs(i);
 			_ePaidBy.SelectedItem = i.PaidBy; _eStatus.SelectedItem = i.Status;
-			_eMethod.SelectedItem = WeddingPay.MethodText(i.PayMethod); UpdateSources(i.PayWithId);
+			SetPay(i);
 			_eHasDate.IsChecked = i.Date != null; _eDate.IsEnabled = i.Date != null; _eDate.Date = i.Date ?? DateTime.Today;
 			_eHasContract.IsChecked = i.ContractDate != null; _eContract.IsEnabled = i.ContractDate != null; _eContract.Date = i.ContractDate ?? DateTime.Today;
 			_eMemo.Text = i.Memo;
@@ -374,7 +366,7 @@ public static class WeddingDesk
 			i.Category = _eCat.SelectedItem as string ?? "기타";
 			i.Name = _eName.Text ?? ""; i.Vendor = _eVendor.Text ?? ""; WeddingLogic.ApplyMoney(i, IsIncomeNow, pd.Value, r.Value);
 			i.PaidBy = _ePaidBy.SelectedItem as string ?? "공동"; i.Status = _eStatus.SelectedItem as string ?? "";
-			i.PayMethod = MethodOf(_eMethod.SelectedItem); i.PayWithId = (_eSource.SelectedItem as Opt)?.Id ?? "";
+			WeddingPay.Apply(i, (_ePay.SelectedItem as Opt)?.Id);
 			i.Date = _eHasDate.IsChecked ? _eDate.Date.Date : null;
 			i.ContractDate = _eHasContract.IsChecked ? _eContract.Date.Date : null; i.Memo = (_eMemo.Text ?? "").Trim();
 			WeddingLogic.FixUp(i);

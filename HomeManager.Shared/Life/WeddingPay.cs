@@ -38,6 +38,60 @@ namespace HomeManager.Wedding
             return list;
         }
 
+        // ── 결제 칸 하나로: 우리 카드·계좌를 바로 고름 (방식은 고른 것에서 정해짐) ──
+        // 가계부의 카드·계좌 목록을 읽기만 함 — 결혼 준비 항목은 가계부 내역에 들어가지 않음
+
+        /// <summary>결제 칸 한 줄 (Key = "방식|카드·계좌Id")</summary>
+        public record PayChoice(string Key, string Text, string Owner, string Group, int Order, BankIcons.Icon? Icon)
+        {
+            public override string ToString() => Owner == "" ? Text : $"{Owner} · {Text}";
+        }
+
+        public static string KeyOf(string method, string id) => $"{method}|{id}";
+        public static string KeyOf(WeddingItem i) => KeyOf(i.PayMethod ?? "", i.PayWithId ?? "");
+        public static (string Method, string Id) Parse(string? key)
+        {
+            var k = key ?? "";
+            var bar = k.IndexOf('|');
+            return bar < 0 ? (k, "") : (k[..bar], k[(bar + 1)..]);
+        }
+
+        /// <summary>우리 카드(신용·체크·간편결제)·계좌 전부 + 현금·기타 + "어떤 건지 모름"</summary>
+        public static List<PayChoice> AllChoices(LedgerStore store)
+        {
+            int O(string owner) => Array.IndexOf(Owners.List, owner) is var x && x < 0 ? 9 : x;
+            var list = new List<PayChoice>
+            {
+                new(KeyOf("", ""), "(안 정함)", "", "", 0, null),
+                new(KeyOf(PayMethods.Cash, ""), "현금", "", "", 0, BankIcons.For("현금")),
+            };
+            var kinds = new[] { (PayMethods.Credit, 1), (PayMethods.Check, 2), (PayMethods.EasyPay, 3) };
+            foreach (var (kind, order) in kinds)
+                list.AddRange(store.Data.Cards.Where(c => !c.IsClosed && c.Kind == kind).OrderBy(c => O(c.Owner))
+                    .Select(c => new PayChoice(KeyOf(kind, c.Id), BankIcons.ShortName(c), c.Owner, kind, order, BankIcons.ForCard(c))));
+            list.AddRange(store.Data.Accounts.Where(a => !a.IsClosed && !AccountKinds.IsLoan(a.Kind)).OrderBy(a => O(a.Owner))
+                .Select(a => new PayChoice(KeyOf(PayMethods.Bank, a.Id), BankIcons.ShortName(a), a.Owner, "계좌이체", 4, BankIcons.ForAccount(a))));
+            foreach (var m in new[] { PayMethods.Credit, PayMethods.Check, PayMethods.Bank, PayMethods.EasyPay })
+                list.Add(new(KeyOf(m, ""), $"{m} (어떤 건지 안 정함)", "", "기타", 5, null));
+            list.Add(new(KeyOf(PayMethods.Etc, ""), PayMethods.Etc, "", "기타", 5, null));
+            return list;
+        }
+
+        /// <summary>목록에서 항목에 맞는 줄 (없어진 카드면 그 방식의 "안 정함")</summary>
+        public static PayChoice ChoiceOf(List<PayChoice> list, WeddingItem? i)
+        {
+            if (i == null) return list[0];
+            return list.FirstOrDefault(c => c.Key == KeyOf(i))
+                ?? list.FirstOrDefault(c => c.Key == KeyOf(i.PayMethod ?? "", "")) ?? list[0];
+        }
+
+        /// <summary>고른 줄을 항목에 넣기</summary>
+        public static void Apply(WeddingItem i, string? key)
+        {
+            var (m, id) = Parse(key);
+            i.PayMethod = m; i.PayWithId = id;
+        }
+
         /// <summary>항목에 고른 카드·계좌 (없으면 null)</summary>
         public static Choice? SourceOf(LedgerStore store, WeddingItem i)
         {

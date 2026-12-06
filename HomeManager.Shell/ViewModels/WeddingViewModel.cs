@@ -120,26 +120,11 @@ namespace HomeManager.Shell.ViewModels
         partial void OnERemainChanged(string value) { OnPropertyChanged(nameof(EMoneyHint)); OnPropertyChanged(nameof(HasMoneyHint)); }
         [ObservableProperty] private string _ePaidBy = "공동";
         // 결제 방식 + 어떤 카드·계좌로 (누구 것) — 폰·맥과 같음
-        [ObservableProperty] private string _ePayMethod = "";
-        [ObservableProperty] private List<HomeManager.Transaction.ViewModels.Option> _eSources = new();
-        [ObservableProperty] private string _ePayWithId = "";
-        public List<string> PayMethodList => WeddingPay.Methods.Select(WeddingPay.MethodText).ToList();
-        /// <summary>콤보박스는 "(안 정함)" 글자, 저장은 ""</summary>
-        public string EPayMethodText
-        {
-            get => WeddingPay.MethodText(EPayMethod);
-            set => EPayMethod = WeddingPay.Methods.FirstOrDefault(m => WeddingPay.MethodText(m) == value) ?? "";
-        }
-        public bool ENeedsSource => WeddingPay.NeedsSource(EPayMethod);
-        public string ESourceLabel => WeddingPay.SourceLabel(EPayMethod);
-        partial void OnEPayMethodChanged(string value)
-        {
-            var keep = EPayWithId;
-            ESources = WeddingPay.Choices(HomeManager.Transaction.Services.LedgerStore.Instance, value)
-                .Select(c => new HomeManager.Transaction.ViewModels.Option(c.Id, c.Text, c.Owner) { Icon = c.Icon }).ToList();
-            EPayWithId = ESources.Any(o => o.Id == keep) ? keep : "";
-            OnPropertyChanged(nameof(EPayMethodText)); OnPropertyChanged(nameof(ENeedsSource)); OnPropertyChanged(nameof(ESourceLabel));
-        }
+        /// <summary>결제 칸: 우리 카드·계좌 한 목록 (Id = "방식|카드·계좌Id"), 가계부 내역엔 안 들어감</summary>
+        public List<HomeManager.Transaction.ViewModels.Option> PayChoices { get; } =
+            WeddingPay.AllChoices(HomeManager.Transaction.Services.LedgerStore.Instance)
+                .Select(c => new HomeManager.Transaction.ViewModels.Option(c.Key, c.Text, c.Owner, "", c.Group, c.Order) { Icon = c.Icon }).ToList();
+        [ObservableProperty] private string _ePayKey = WeddingPay.KeyOf("", "");
         [ObservableProperty] private string _eStatus = "";
         [ObservableProperty] private DateTime? _eDate;
         [ObservableProperty] private DateTime? _eContractDate;
@@ -244,7 +229,7 @@ namespace HomeManager.Shell.ViewModels
         {
             Editing = null; Error = "";
             ECategory = CategoryFilter != "전체" ? CategoryFilter : CategoryList[0];
-            EName = ""; EVendor = ""; EPaid = ""; ERemain = ""; EPaidBy = "공동"; EPayWithId = ""; EPayMethod = "";
+            EName = ""; EVendor = ""; EPaid = ""; ERemain = ""; EPaidBy = "공동"; EPayKey = WeddingPay.KeyOf("", "");
             EStatus = WeddingBooks.FirstStatus(Book); EDate = null; EContractDate = null; EMemo = "";
         }
 
@@ -257,7 +242,7 @@ namespace HomeManager.Shell.ViewModels
             ECategory = i.Category; EName = i.Name; EVendor = i.Vendor;
             (EPaid, ERemain) = WeddingLogic.MoneyInputs(i);
             EPaidBy = i.PaidBy; EStatus = i.Status; EDate = i.Date; EContractDate = i.ContractDate; EMemo = i.Memo;
-            EPayWithId = i.PayWithId ?? ""; EPayMethod = i.PayMethod ?? ""; OnEPayMethodChanged(EPayMethod); EPayWithId = i.PayWithId ?? "";
+            EPayKey = PayChoices.FirstOrDefault(o => o.Id == WeddingPay.KeyOf(i))?.Id ?? WeddingPay.KeyOf(i.PayMethod ?? "", "");
         }
 
         [RelayCommand]
@@ -272,7 +257,7 @@ namespace HomeManager.Shell.ViewModels
             i.Category = string.IsNullOrWhiteSpace(ECategory) ? "기타" : ECategory.Trim();
             i.Name = EName; i.Vendor = EVendor ?? ""; WeddingLogic.ApplyMoney(i, EIsIncome, paid.Value, remain.Value);
             i.PaidBy = EPaidBy ?? "공동"; i.Status = EStatus ?? ""; i.Date = EDate; i.ContractDate = EContractDate; i.Memo = (EMemo ?? "").Trim();
-            i.PayMethod = EPayMethod ?? ""; i.PayWithId = EPayWithId ?? "";
+            WeddingPay.Apply(i, EPayKey);
             WeddingLogic.FixUp(i);
             if (isNew) Data.Items.Add(i);
             Store.Save($"{Title} {(isNew ? "추가" : "수정")}: {i.Name}");
