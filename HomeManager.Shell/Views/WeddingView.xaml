@@ -43,7 +43,7 @@
                     <StackPanel>
                         <TextBlock Text="예상 총액" Style="{StaticResource FieldLabel}"/>
                         <TextBlock Text="{Binding ExpectedText}" FontSize="20" FontWeight="Bold" Margin="0,4,0,0" Foreground="{StaticResource TextBrush}"/>
-                        <TextBlock Text="금액을 모르면 예산으로 계산해요" FontSize="11.5" Foreground="{StaticResource SubTextBrush}" Margin="0,6,0,0"/>
+                        <TextBlock Text="낸 돈 + 앞으로 낼 돈" FontSize="11.5" Foreground="{StaticResource SubTextBrush}" Margin="0,6,0,0"/>
                     </StackPanel>
                 </Border>
                 <Border Style="{StaticResource Card}" Padding="16,12" Margin="0,0,10,0">
@@ -252,27 +252,20 @@
 
                         <Grid Margin="0,10,0,0">
                             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/></Grid.ColumnDefinitions>
-                            <StackPanel>
-                                <TextBlock Text="예산" Style="{StaticResource FieldLabel}" Margin="0,0,0,3"/>
-                                <TextBox Style="{StaticResource InputBox}" Text="{Binding EBudget, UpdateSourceTrigger=PropertyChanged}" Height="32" Padding="8,0" ToolTip="예: 150만"/>
-                            </StackPanel>
-                            <StackPanel Grid.Column="2">
-                                <TextBlock Text="{Binding PriceLabel}" Style="{StaticResource FieldLabel}" Margin="0,0,0,3"/>
-                                <TextBox Style="{StaticResource InputBox}" Text="{Binding EPrice, UpdateSourceTrigger=PropertyChanged}" Height="32" Padding="8,0" ToolTip="받은 돈이면 받은 금액"/>
-                            </StackPanel>
-                        </Grid>
-
-                        <Grid Margin="0,10,0,0">
-                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/></Grid.ColumnDefinitions>
                             <StackPanel Visibility="{Binding EIsIncome, Converter={StaticResource Vis}, ConverterParameter=!}">
-                                <TextBlock Text="낸 돈 (계약금 등)" Style="{StaticResource FieldLabel}" Margin="0,0,0,3"/>
-                                <TextBox Style="{StaticResource InputBox}" Text="{Binding EPaid, UpdateSourceTrigger=PropertyChanged}" Height="32" Padding="8,0"/>
+                                <TextBlock Text="{Binding EPaidLabel}" Style="{StaticResource FieldLabel}" Margin="0,0,0,3"/>
+                                <TextBox Style="{StaticResource InputBox}" Text="{Binding EPaid, UpdateSourceTrigger=PropertyChanged}" Height="32" Padding="8,0" ToolTip="예: 300만"/>
                             </StackPanel>
                             <StackPanel Grid.Column="2">
-                                <TextBlock Text="누가" Style="{StaticResource FieldLabel}" Margin="0,0,0,3"/>
-                                <ComboBox ItemsSource="{Binding PayerList}" SelectedItem="{Binding EPaidBy}"/>
+                                <TextBlock Text="{Binding ERemainLabel}" Style="{StaticResource FieldLabel}" Margin="0,0,0,3"/>
+                                <TextBox Style="{StaticResource InputBox}" Text="{Binding ERemain, UpdateSourceTrigger=PropertyChanged}" Height="32" Padding="8,0" ToolTip="예: 1200만 (모르면 비워 두기)"/>
                             </StackPanel>
                         </Grid>
+                        <TextBlock Text="{Binding EMoneyHint}" FontSize="11.5" Foreground="{StaticResource SubTextBrush}" Margin="2,5,0,0"
+                                   Visibility="{Binding HasMoneyHint, Converter={StaticResource BoolVis}}"/>
+
+                        <TextBlock Text="누가" Style="{StaticResource FieldLabel}" Margin="0,10,0,3"/>
+                        <ComboBox ItemsSource="{Binding PayerList}" SelectedItem="{Binding EPaidBy}"/>
 
                         <!-- 결제 방식 + 어떤 카드·계좌로 (누구 것) -->
                         <TextBlock Text="결제 방식" Style="{StaticResource FieldLabel}" Margin="0,10,0,3"/>

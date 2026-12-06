@@ -104,7 +104,7 @@ public partial class WeddingVM : ObservableObject
 			Sub = string.Join(" · ", new[] { WeddingLogic.SubLine(i), dday }.Where(x => x != "")),
 			Right = i.Amount > 0 ? (i.IsIncome ? $"+{i.Amount:N0}원" : $"{i.Amount:N0}원") : "",
 			RightColor = Color.FromArgb(i.IsIncome ? "#16A34A" : "#1F2A44"),
-			RightSub = !i.IsIncome && i.Remaining > 0 ? $"남은 {i.Remaining:N0}" : !i.IsIncome && i.Paid > 0 ? "다 냄 ✔" : "",
+			RightSub = WeddingLogic.MoneyLine(i),
 			Tag = i
 		};
 	}
@@ -269,8 +269,11 @@ public partial class WeddingEditVM : ObservableObject
 	[ObservableProperty] private string _category = "";
 	[ObservableProperty] private string _name = "";
 	[ObservableProperty] private string _vendor = "";
-	[ObservableProperty] private string _budget = "";
-	[ObservableProperty] private string _price = "";
+	[ObservableProperty] private string _remain = "";   // 앞으로 낼 돈 (수입이면 받는 돈)
+	public string RemainLabel => WeddingLogic.RemainLabel(IsIncome);
+	public string MoneyHint => WeddingLogic.MoneyHint(IsIncome, M(Paid), M(Remain));
+	partial void OnRemainChanged(string value) => OnPropertyChanged(nameof(MoneyHint));
+	partial void OnPaidChanged(string value) => OnPropertyChanged(nameof(MoneyHint));
 	[ObservableProperty] private string _paid = "";
 	[ObservableProperty] private string _paidBy = "공동";
 	[ObservableProperty] private string _status = "";
@@ -300,7 +303,7 @@ public partial class WeddingEditVM : ObservableObject
 	public List<Chip> CategoryChips => WeddingBooks.Categories(Book).Select(c => new Chip(c, c == Category)).ToList();
 	public List<Chip> StatusChips => WeddingBooks.Statuses(Book).Select(s => new Chip(s, s == Status)).ToList();
 	public List<Chip> PayerChips => WeddingBooks.Payers.Select(p => new Chip(p, p == PaidBy)).ToList();
-	partial void OnCategoryChanged(string value) { OnPropertyChanged(nameof(CategoryChips)); OnPropertyChanged(nameof(IsIncome)); OnPropertyChanged(nameof(NotIncome)); }
+	partial void OnCategoryChanged(string value) { OnPropertyChanged(nameof(CategoryChips)); OnPropertyChanged(nameof(IsIncome)); OnPropertyChanged(nameof(NotIncome)); OnPropertyChanged(nameof(RemainLabel)); OnPropertyChanged(nameof(MoneyHint)); }
 	partial void OnStatusChanged(string value) => OnPropertyChanged(nameof(StatusChips));
 	partial void OnPaidByChanged(string value) => OnPropertyChanged(nameof(PayerChips));
 
@@ -309,7 +312,7 @@ public partial class WeddingEditVM : ObservableObject
 		Book = book; _item = item;
 		if (item == null) { Category = WeddingBooks.Categories(book)[0]; Status = WeddingBooks.FirstStatus(book); return; }
 		Category = item.Category; Name = item.Name; Vendor = item.Vendor;
-		Budget = item.Budget > 0 ? $"{item.Budget:N0}" : ""; Price = item.Price > 0 ? $"{item.Price:N0}" : ""; Paid = item.Paid > 0 ? $"{item.Paid:N0}" : "";
+		(Paid, Remain) = WeddingLogic.MoneyInputs(item);
 		PaidBy = item.PaidBy; Status = item.Status; HasDate = item.Date != null; Date = item.Date ?? DateTime.Today; Memo = item.Memo;
 		HasContractDate = item.ContractDate != null; ContractDate = item.ContractDate ?? DateTime.Today;
 		PayMethod = item.PayMethod ?? "";
@@ -326,13 +329,13 @@ public partial class WeddingEditVM : ObservableObject
 	private async Task Save()
 	{
 		if (string.IsNullOrWhiteSpace(Name)) { Toast.Show("이름을 적어 주세요 (" + NameHint + ")"); return; }
-		decimal? b = M(Budget), p = M(Price), pd = M(Paid);
-		if (b == null || p == null || pd == null) { Toast.Show("금액은 숫자로 적어 주세요 (예: 150만)"); return; }
+		decimal? r = M(Remain), pd = M(Paid);
+		if (r == null || pd == null) { Toast.Show("금액은 숫자로 적어 주세요 (예: 150만)"); return; }
 		var title = WeddingBooks.Title(Book);
 		var snap = WeddingVM.Snapshot();
 		var isNew = _item == null;
 		var i = _item ?? new WeddingItem { Book = Book };
-		i.Category = Category; i.Name = Name; i.Vendor = Vendor ?? ""; i.Budget = b.Value; i.Price = p.Value; i.Paid = pd.Value;
+		i.Category = Category; i.Name = Name; i.Vendor = Vendor ?? ""; WeddingLogic.ApplyMoney(i, IsIncome, pd.Value, r.Value);
 		i.PaidBy = PaidBy; i.Status = Status; i.Date = HasDate ? Date.Date : null; i.ContractDate = HasContract && HasContractDate ? ContractDate.Date : null; i.Memo = (Memo ?? "").Trim();
 		i.PayMethod = PayMethod ?? ""; i.PayWithId = Source?.Id ?? "";
 		WeddingLogic.FixUp(i);
@@ -366,8 +369,12 @@ public static class WeddingEditPage
 		var vm = new WeddingEditVM(book, item);
 		var page = new VmPage(item == null ? $"{WeddingBooks.Title(book)} · 새 항목" : "항목 고치기", vm, null);
 		var paidRow = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Star) }, ColumnSpacing = 10 };
-		paidRow.Add(Field("예산", Money(nameof(WeddingEditVM.Budget))), 0);
-		paidRow.Add(Field(vm.PriceLabel, Money(nameof(WeddingEditVM.Price))), 1);
+		paidRow.Add(Field(WeddingLogic.PaidLabel, Money(nameof(WeddingEditVM.Paid))).Visible(nameof(WeddingEditVM.NotIncome)), 0);
+		var remainLabel = new Label { Style = Sty("Field") };
+		remainLabel.SetBinding(Label.TextProperty, nameof(WeddingEditVM.RemainLabel));
+		paidRow.Add(new VerticalStackLayout { Children = { remainLabel, Box(Money(nameof(WeddingEditVM.Remain))) } }, 1);
+		var moneyHint = new Label { Style = Sty("SubText") };
+		moneyHint.SetBinding(Label.TextProperty, nameof(WeddingEditVM.MoneyHint));
 		var content = new VerticalStackLayout
 		{
 			Padding = new Thickness(16, 8, 16, 20), Spacing = 2,
@@ -377,8 +384,7 @@ public static class WeddingEditPage
 				Field("이름", Entry(nameof(WeddingEditVM.Name), vm.NameHint)),
 				Field("업체 · 어디서", Entry(nameof(WeddingEditVM.Vendor), "선택")),
 				paidRow,
-				Hint("계약 금액을 모르면 예산만 적어도 돼요."),
-				Field("낸 돈 (계약금 등)", Money(nameof(WeddingEditVM.Paid))).Visible(nameof(WeddingEditVM.NotIncome)),
+				moneyHint,
 				new Label { Text = "누가", Style = Sty("Field") }, Chips(vm, nameof(WeddingEditVM.PayerChips), nameof(WeddingEditVM.SetPaidByCommand)),
 				new Label { Text = "결제 방식", Style = Sty("Field") }, Chips(vm, nameof(WeddingEditVM.MethodChips), nameof(WeddingEditVM.SetPayMethodCommand)),
 				SourceField(),

@@ -32,12 +32,12 @@ namespace HomeManager.Shell.ViewModels
         public decimal Budget => Item.Budget;
         public decimal Amount => Item.Amount;
         public string BudgetText => Item.Budget > 0 ? $"{Item.Budget:N0}" : "";
-        public string BudgetLine => Item.Budget > 0 ? $"예산 {Item.Budget:N0}" : "";
+        public string BudgetLine => WeddingLogic.MoneyLine(Item);
         public string PriceText => Item.Price > 0 ? $"{Item.Price:N0}" : "";
         public string PaidText => IsIncome ? "" : Item.Paid > 0 ? $"{Item.Paid:N0}" : "";
-        public string RemainText => !IsIncome && Item.Remaining > 0 ? $"· 남은 {Item.Remaining:N0}" : "";
+        public string RemainText => "";
         /// <summary>예산보다 비싸게 샀으면 빨간 표시</summary>
-        public bool OverBudget => !IsIncome && Item.Budget > 0 && Item.Price > Item.Budget;
+        public bool OverBudget => false;
         /// <summary>상태 색: 처음 회색 · 중간 파랑 · 완료 초록</summary>
         public string StatusColor
         {
@@ -110,9 +110,14 @@ namespace HomeManager.Shell.ViewModels
         [ObservableProperty] private string _eCategory = "";
         [ObservableProperty] private string _eName = "";
         [ObservableProperty] private string _eVendor = "";
-        [ObservableProperty] private string _eBudget = "";
-        [ObservableProperty] private string _ePrice = "";
-        [ObservableProperty] private string _ePaid = "";
+        [ObservableProperty] private string _ePaid = "";     // 이미 낸 돈
+        [ObservableProperty] private string _eRemain = "";   // 앞으로 낼 돈 (수입이면 받는 돈)
+        public string EPaidLabel => WeddingLogic.PaidLabel;
+        public string ERemainLabel => WeddingLogic.RemainLabel(EIsIncome);
+        public string EMoneyHint => WeddingLogic.MoneyHint(EIsIncome, MoneyOrNull(EPaid), MoneyOrNull(ERemain));
+        public bool HasMoneyHint => EMoneyHint != "";
+        partial void OnEPaidChanged(string value) { OnPropertyChanged(nameof(EMoneyHint)); OnPropertyChanged(nameof(HasMoneyHint)); }
+        partial void OnERemainChanged(string value) { OnPropertyChanged(nameof(EMoneyHint)); OnPropertyChanged(nameof(HasMoneyHint)); }
         [ObservableProperty] private string _ePaidBy = "공동";
         // 결제 방식 + 어떤 카드·계좌로 (누구 것) — 폰·맥과 같음
         [ObservableProperty] private string _ePayMethod = "";
@@ -145,7 +150,11 @@ namespace HomeManager.Shell.ViewModels
         public string SaveText => IsEditing ? "수정 저장" : "추가";
         public bool EIsIncome => IsWedding && WeddingBooks.IsIncomeCategory(ECategory);
         partial void OnEditingChanged(WeddingItem? value) { OnPropertyChanged(nameof(IsEditing)); OnPropertyChanged(nameof(EditorTitle)); OnPropertyChanged(nameof(SaveText)); }
-        partial void OnECategoryChanged(string value) => OnPropertyChanged(nameof(EIsIncome));
+        partial void OnECategoryChanged(string value)
+        {
+            OnPropertyChanged(nameof(EIsIncome)); OnPropertyChanged(nameof(ERemainLabel));
+            OnPropertyChanged(nameof(EMoneyHint)); OnPropertyChanged(nameof(HasMoneyHint));
+        }
 
         private bool _loading;
 
@@ -235,7 +244,7 @@ namespace HomeManager.Shell.ViewModels
         {
             Editing = null; Error = "";
             ECategory = CategoryFilter != "전체" ? CategoryFilter : CategoryList[0];
-            EName = ""; EVendor = ""; EBudget = ""; EPrice = ""; EPaid = ""; EPaidBy = "공동"; EPayWithId = ""; EPayMethod = "";
+            EName = ""; EVendor = ""; EPaid = ""; ERemain = ""; EPaidBy = "공동"; EPayWithId = ""; EPayMethod = "";
             EStatus = WeddingBooks.FirstStatus(Book); EDate = null; EContractDate = null; EMemo = "";
         }
 
@@ -246,7 +255,7 @@ namespace HomeManager.Shell.ViewModels
             var i = row.Item;
             Editing = i; Error = "";
             ECategory = i.Category; EName = i.Name; EVendor = i.Vendor;
-            EBudget = i.Budget > 0 ? $"{i.Budget:N0}" : ""; EPrice = i.Price > 0 ? $"{i.Price:N0}" : ""; EPaid = i.Paid > 0 ? $"{i.Paid:N0}" : "";
+            (EPaid, ERemain) = WeddingLogic.MoneyInputs(i);
             EPaidBy = i.PaidBy; EStatus = i.Status; EDate = i.Date; EContractDate = i.ContractDate; EMemo = i.Memo;
             EPayWithId = i.PayWithId ?? ""; EPayMethod = i.PayMethod ?? ""; OnEPayMethodChanged(EPayMethod); EPayWithId = i.PayWithId ?? "";
         }
@@ -255,13 +264,13 @@ namespace HomeManager.Shell.ViewModels
         private void SaveItem()
         {
             if (string.IsNullOrWhiteSpace(EName)) { Error = "이름을 적어 주세요 (예: " + Example + ")"; return; }
-            decimal? budget = MoneyOrNull(EBudget), price = MoneyOrNull(EPrice), paid = MoneyOrNull(EPaid);
-            if (budget == null || price == null || paid == null) { Error = "금액은 숫자로 적어 주세요 (예: 1500000, 150만)"; return; }
+            decimal? remain = MoneyOrNull(ERemain), paid = MoneyOrNull(EPaid);
+            if (remain == null || paid == null) { Error = "금액은 숫자로 적어 주세요 (예: 1500000, 150만)"; return; }
             var isNew = Editing == null;
             var snapshot = Snapshot();
             var i = Editing ?? new WeddingItem { Book = Book };
             i.Category = string.IsNullOrWhiteSpace(ECategory) ? "기타" : ECategory.Trim();
-            i.Name = EName; i.Vendor = EVendor ?? ""; i.Budget = budget.Value; i.Price = price.Value; i.Paid = paid.Value;
+            i.Name = EName; i.Vendor = EVendor ?? ""; WeddingLogic.ApplyMoney(i, EIsIncome, paid.Value, remain.Value);
             i.PaidBy = EPaidBy ?? "공동"; i.Status = EStatus ?? ""; i.Date = EDate; i.ContractDate = EContractDate; i.Memo = (EMemo ?? "").Trim();
             i.PayMethod = EPayMethod ?? ""; i.PayWithId = EPayWithId ?? "";
             WeddingLogic.FixUp(i);

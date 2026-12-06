@@ -135,6 +135,44 @@ namespace HomeManager.Wedding
             if (!HasContract(i.Book)) i.ContractDate = null;
         }
 
+        // ── 금액: 편집 칸은 '이미 낸 돈' + '앞으로 낼 돈' 두 칸만 (예산·계약 금액·낸 돈이 헷갈려서) ──
+        /// <summary>앞으로 낼 돈 칸 이름 (수입이면 받는 돈)</summary>
+        public static string RemainLabel(bool income) => income ? "받는 돈" : "앞으로 낼 돈 (잔금)";
+        public const string PaidLabel = "이미 낸 돈 (계약금 등)";
+
+        /// <summary>편집 칸에 넣을 값: (이미 낸 돈, 앞으로 낼 돈). 수입은 받는 돈이 '앞으로 낼 돈' 칸</summary>
+        public static (string Paid, string Remain) MoneyInputs(WeddingItem i)
+        {
+            static string M(decimal v) => v > 0 ? $"{v:N0}" : "";
+            return i.IsIncome ? ("", M(i.Amount)) : (M(i.Paid), M(i.Remaining));
+        }
+
+        /// <summary>두 칸 값으로 저장: 총 금액 = 낸 돈 + 낼 돈 (예전 예산 값은 금액이 0일 때만 지움)</summary>
+        public static void ApplyMoney(WeddingItem i, bool income, decimal paid, decimal remain)
+        {
+            if (income) { i.Price = remain; i.Paid = 0; }
+            else { i.Paid = paid; i.Price = paid + remain; }
+            if (i.Price == 0) i.Budget = 0;
+        }
+
+        /// <summary>두 칸 아래 안내 ("총 1,500만 원 중 300만 원 냈어요")</summary>
+        public static string MoneyHint(bool income, decimal? paid, decimal? remain)
+        {
+            if (paid == null || remain == null) return "금액은 숫자로 적어 주세요 (예: 150만)";
+            if (income) return "";
+            var total = paid.Value + remain.Value;
+            if (total == 0) return "모르면 비워 둬도 돼요";
+            return remain.Value == 0 ? $"총 {total:N0}원 · 다 냈어요 ✔" : $"총 {total:N0}원 = 낸 돈 {paid.Value:N0} + 낼 돈 {remain.Value:N0}";
+        }
+
+        /// <summary>목록 오른쪽 아래 줄 ("낸 300만 · 남은 1,200만" / "다 냄 ✔")</summary>
+        public static string MoneyLine(WeddingItem i)
+        {
+            if (i.IsIncome || i.Amount == 0) return "";
+            if (i.Remaining == 0) return i.Paid > 0 ? "다 냄 ✔" : "";
+            return i.Paid > 0 ? $"낸 {i.Paid:N0} · 남은 {i.Remaining:N0}" : $"남은 {i.Remaining:N0}";
+        }
+
         /// <summary>계약일·잔금일을 따로 받는 장부 (결혼)</summary>
         public static bool HasContract(string book) => book == WeddingBooks.Wedding;
 
