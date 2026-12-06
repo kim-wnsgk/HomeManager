@@ -42,6 +42,12 @@ public static class MauiProgram
 		Microsoft.Maui.Handlers.PickerHandler.Mapper.AppendToMapping("HmNoBorder", (h, _) => { h.PlatformView.BorderStyle = UIKit.UITextBorderStyle.None; h.PlatformView.FocusEffect = null; });
 		Microsoft.Maui.Handlers.EditorHandler.Mapper.AppendToMapping("HmNoBorder", (h, _) => { h.PlatformView.FocusEffect = null; });
 #endif
+		// 영수증 사진 → 내역 추가에 쓸 글자 인식 (폰: ML Kit 한국어 · 맥: Vision)
+#if ANDROID
+		HomeManager.Mobile.Platforms.Android.MlKitOcr.Register();
+#elif MACCATALYST
+		HomeManager.Mobile.Platforms.MacCatalyst.VisionOcr.Register();
+#endif
 		var builder = MauiApp.CreateBuilder();
 		builder.UseMauiApp<App>();
 		return builder.Build();

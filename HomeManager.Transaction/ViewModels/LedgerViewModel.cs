@@ -110,7 +110,7 @@ namespace HomeManager.Transaction.ViewModels
         [ObservableProperty] [NotifyPropertyChangedFor(nameof(PageTitle)), NotifyPropertyChangedFor(nameof(PageIcon)), NotifyPropertyChangedFor(nameof(AddButtonText))]
         private bool _isCarMode;
         /// <summary>왼쪽 메뉴 › 앱 › 설정 (가계부 탭 없이 앱 설정만)</summary>
-        [ObservableProperty] [NotifyPropertyChangedFor(nameof(PageTitle)), NotifyPropertyChangedFor(nameof(PageIcon)), NotifyPropertyChangedFor(nameof(HideTabs)), NotifyPropertyChangedFor(nameof(ShowHeaderActions))]
+        [ObservableProperty] [NotifyPropertyChangedFor(nameof(PageTitle)), NotifyPropertyChangedFor(nameof(PageIcon)), NotifyPropertyChangedFor(nameof(HideTabs)), NotifyPropertyChangedFor(nameof(ShowHeaderActions)), NotifyPropertyChangedFor(nameof(ShowReceiptButton))]
         private bool _isAppMode;
         /// <summary>가계부 탭 줄을 숨김 (차계부·앱 설정)</summary>
         public bool HideTabs => IsCarMode || IsAppMode;
@@ -156,6 +156,43 @@ namespace HomeManager.Transaction.ViewModels
         {
             if (IsCarMode) Car.FocusQuickInput();
             else Dialogs.EditEntry(null, DateTime.Today, DefaultOwner);
+        }
+
+        // ── 영수증 사진으로 추가: 글자 인식 → 칸 채운 내역 추가 창 (확인 후 저장) ──
+        public bool ShowReceiptButton => ShowHeaderActions && ReceiptReader.Available;
+
+        [RelayCommand]
+        private async Task AddFromReceipt()
+        {
+            var dlg = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "영수증 사진 고르기",
+                Filter = "사진 (*.jpg;*.jpeg;*.png;*.bmp;*.heic;*.webp)|*.jpg;*.jpeg;*.png;*.bmp;*.heic;*.webp|모든 파일|*.*",
+            };
+            if (dlg.ShowDialog() != true) return;
+            await OpenReceiptAsync(dlg.FileName);
+        }
+
+        /// <summary>사진 파일로 영수증 내역 추가 창 열기 (끌어다 놓기·붙여넣기에서도 씀)</summary>
+        public async Task OpenReceiptAsync(string path)
+        {
+            var owner = DefaultOwner;
+            ReceiptResult r;
+            try
+            {
+                Notice = "영수증 읽는 중…";
+                r = await ReceiptReader.ReadAsync(path, Store.Data, owner);
+            }
+            catch (Exception ex)
+            {
+                AppLog.Error($"영수증 인식 실패: {ex.Message}");
+                Notice = "영수증 사진을 읽지 못했어요: " + ex.Message;
+                return;
+            }
+            Notice = "";
+            AppLog.Info($"영수증 인식: {(r.Found ? "금액 찾음" : "금액 못 찾음")}");
+            Dialogs.EditEntry(r.ToEntry(owner), null, owner, isCopy: true,
+                title: "영수증으로 추가", notice: ReceiptReader.Notice(r, Store.Data));
         }
 
         [RelayCommand]

@@ -108,6 +108,7 @@ public static class Desktop
 		public const string Redo = "M15 14 L20 9 L15 4 M20 9 H9 A5 5 0 0 0 9 19 H13";
 		public const string Heart = "M12 20 L4 12 A4.5 4.5 0 0 1 12 6 A4.5 4.5 0 0 1 20 12 Z";
 		public const string Plane = "M2 13 L22 6 L15 21 L12 14 Z M12 14 L22 6";
+		public const string Camera = "M3 8 H7 L9 5 H15 L17 8 H21 V19 H3 Z M12 16.5 A3.5 3.5 0 1 0 12 9.5 A3.5 3.5 0 1 0 12 16.5";
 	}
 
 	public static Microsoft.Maui.Controls.Shapes.Path Icon(string data, Color color, double size = 16) => new()
@@ -207,6 +208,12 @@ public static class Desktop
 			Toast.Show(l != null ? $"다시 했어요: {l}" : "다시 할 작업이 없어요");
 			if (l != null) AppState.RaiseChanged();
 		}));
+		if (add != null && ownerFilter && ReceiptFlow.Available)
+		{
+			var rb = SecondaryButton("영수증으로 추가", Icons.Camera, () => _ = ReceiptFlow.StartAsync(AppState.Owner == Owners.All ? AppState.Me : AppState.Owner));
+			rb.Margin = new Thickness(6, 0, 0, 0);
+			right.Add(rb);
+		}
 		if (add != null)
 		{
 			var b = PillButton(addText, Icons.Plus, Primary, Colors.White, async () => await add());

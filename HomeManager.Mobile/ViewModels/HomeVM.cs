@@ -111,6 +111,9 @@ public partial class HomeVM : PageVM
 	[RelayCommand] private void ThisMonth() => Month = new(DateTime.Today.Year, DateTime.Today.Month, 1);
 
 	[RelayCommand] private Task Add() => EntryPage.OpenAsync(new EntryEditorVM(null, DateTime.Today, Owner));
+	/// <summary>영수증 사진(찍기·앨범) → 칸 채운 내역 추가 화면</summary>
+	public bool CanReadReceipt => HomeManager.Mobile.Services.ReceiptFlow.Available;
+	[RelayCommand] private Task AddFromReceipt() => HomeManager.Mobile.Services.ReceiptFlow.StartAsync(Owner == Owners.All ? AppState.Me : Owner);
 	[RelayCommand] private Task Edit(EntryItem? i) => i == null ? Task.CompletedTask : EntryPage.OpenAsync(new EntryEditorVM(i.Entry, null, i.Entry.Owner));
 	[RelayCommand] private Task Record(UpItem? u) => u == null ? Task.CompletedTask : UpcomingActions.RecordAsync(u.U);
 	[RelayCommand] private void Skip(UpItem? u) { if (u != null) UpcomingActions.Skip(u.U); }

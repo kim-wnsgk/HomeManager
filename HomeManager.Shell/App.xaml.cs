@@ -23,6 +23,8 @@ namespace HomeManager.Shell
             AppLog.Info($"===== 앱 시작 (버전 {AppUpdater.CurrentText}, 사용자 {Environment.UserName}) =====");
             // 지난번에 받아둔 새 버전이 적용 안 됐으면(강제 종료 등) 지금 바꿔 끼우고 새 버전으로 다시 켬
             if (AppUpdater.TryApplyPending(restart: true)) { Environment.Exit(0); return; }
+            // 영수증 사진 → 내역 추가에 쓸 글자 인식 연결
+            HomeManager.Shell.Services.WindowsOcr.Register();
             base.OnStartup(e);
         }
 

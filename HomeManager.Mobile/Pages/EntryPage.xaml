@@ -11,6 +11,10 @@
             <!-- 폰은 위아래 한 줄, 맥 넓은 창은 두 칸 (PageCode.cs의 Desktop.TwoColumns) -->
             <Grid x:Name="Form" Padding="16,8,16,16">
                 <VerticalStackLayout x:Name="LeftCol">
+                <!-- 영수증으로 채웠을 때: 무엇을 읽었는지 -->
+                <Border IsVisible="{Binding HasNotice}" BackgroundColor="#FFF6DD" StrokeThickness="0" StrokeShape="RoundRectangle 10" Padding="12,8" Margin="0,0,0,8">
+                    <Label Text="{Binding Notice}" FontSize="13" TextColor="#7A5A00" />
+                </Border>
                 <!-- 종류 -->
                 <FlexLayout Wrap="Wrap" BindableLayout.ItemsSource="{Binding TypeChips}">
                     <BindableLayout.ItemTemplate>

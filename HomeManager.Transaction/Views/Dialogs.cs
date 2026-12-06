@@ -10,8 +10,8 @@ namespace HomeManager.Transaction.Views
     public static class Dialogs
     {
         public static bool EditEntry(LedgerEntry? entry, DateTime? date, string owner, bool isCopy = false,
-                                     Action<LedgerEntry>? beforeSave = null, string? title = null) =>
-            Show(new EntryEditorViewModel(entry, date, owner, isCopy) { BeforeSave = beforeSave, TitleOverride = title }, new EntryEditorView(), 560);
+                                     Action<LedgerEntry>? beforeSave = null, string? title = null, string notice = "") =>
+            Show(new EntryEditorViewModel(entry, date, owner, isCopy) { BeforeSave = beforeSave, TitleOverride = title, Notice = notice }, new EntryEditorView(), 560);
 
         public static bool EditAccount(AccountInfo? a, string owner) =>
             a != null && AccountKinds.IsLoan(a.Kind) ? EditLoan(a, owner)

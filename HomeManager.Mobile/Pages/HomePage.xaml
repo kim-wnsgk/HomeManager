@@ -196,6 +196,12 @@
             </ScrollView>
         </RefreshView>
 
+        <!-- 영수증으로 추가 (+ 위 작은 버튼) -->
+        <Button Text="🧾" FontSize="20" WidthRequest="46" HeightRequest="46" CornerRadius="23" Padding="0"
+                BackgroundColor="White" BorderColor="{StaticResource Line}" BorderWidth="1" HorizontalOptions="End" VerticalOptions="End" Margin="0,0,25,88"
+                Command="{Binding AddFromReceiptCommand}" IsVisible="{Binding CanReadReceipt}" SemanticProperties.Description="영수증으로 추가">
+            <Button.Shadow><Shadow Brush="#33000000" Offset="0,2" Radius="6" /></Button.Shadow>
+        </Button>
         <!-- 내역 추가 버튼 -->
         <Button Text="+" FontSize="30" WidthRequest="60" HeightRequest="60" CornerRadius="30" Padding="0,-4,0,0"
                 BackgroundColor="{StaticResource Brand}" TextColor="White" HorizontalOptions="End" VerticalOptions="End" Margin="0,0,18,18"

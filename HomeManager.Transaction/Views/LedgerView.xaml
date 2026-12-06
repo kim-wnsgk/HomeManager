@@ -25,6 +25,14 @@
                     <TextBlock Text="{Binding AddButtonText}"/>
                 </StackPanel>
             </Button>
+            <!-- 영수증 사진으로 추가 (글자 인식 → 칸 채운 추가 창) -->
+            <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Command="{Binding AddFromReceiptCommand}" Padding="14,9" Margin="0,0,8,0" Visibility="{Binding ShowReceiptButton, Converter={StaticResource BoolVis}}"
+                    ToolTip="영수증 사진을 고르면 금액·날짜·가게·카드를 읽어 내역 추가 창을 채워요 (저장은 확인 후)">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE722;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                    <TextBlock Text="영수증으로 추가"/>
+                </StackPanel>
+            </Button>
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0" Visibility="{Binding ShowHeaderActions, Converter={StaticResource BoolVis}}">
                 <Button Style="{StaticResource SecondaryButton}" Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo}" ToolTip="{Binding UndoTip}" Padding="12,8" Margin="0,0,6,0">
                     <StackPanel Orientation="Horizontal">

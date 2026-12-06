@@ -3,6 +3,9 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <StackPanel>
         <TextBlock Text="{Binding Title}" Style="{StaticResource SectionTitle}" Margin="0,0,0,10"/>
+        <Border Background="#FFF6DD" CornerRadius="10" Padding="12,8" Margin="0,0,0,10" Visibility="{Binding HasNotice, Converter={StaticResource BoolVis}}">
+            <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" FontSize="12.5" Foreground="#7A5A00"/>
+        </Border>
 
         <!-- 구분: 지출 / 수입 / 이체 / 카드대금 -->
         <Border Background="#EEF1F6" CornerRadius="12" Padding="4">

@@ -20,6 +20,9 @@ public partial class EntryEditorVM : ObservableObject
 	public Action<LedgerEntry>? BeforeSave { get; set; }
 	public string? TitleOverride { get; set; }
 	public string Title => TitleOverride ?? (IsEdit ? "내역 수정" : "내역 추가");
+	/// <summary>화면 위 안내 (영수증으로 채웠을 때 무엇을 읽었는지)</summary>
+	public string Notice { get; set; } = "";
+	public bool HasNotice => Notice != "";
 	public event Action? CloseRequested;
 
 	[ObservableProperty] private string _type = EntryTypes.Expense;

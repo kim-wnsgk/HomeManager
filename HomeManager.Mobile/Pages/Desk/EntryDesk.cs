@@ -54,6 +54,14 @@ internal class EntryDeskPage : ContentPage
 		// ── 제목 (PC SectionTitle, 아래 10) ──
 		var title = DK.SectionTitle(vm.Title); title.Margin = new Thickness(0, 0, 0, 10);
 		body.Add(title);
+		// 영수증으로 채웠을 때: 무엇을 읽었는지 (PC와 같은 노란 띠)
+		if (vm.HasNotice)
+			body.Add(new Border
+			{
+				BackgroundColor = Color.FromArgb("#FFF6DD"), StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = 10 },
+				Padding = new Thickness(12, 8), Margin = new Thickness(0, 0, 0, 10),
+				Content = DK.T(vm.Notice, 12.5, false, Color.FromArgb("#7A5A00")),
+			});
 
 		// ── 구분: 지출 / 수입 / 이체 / 카드대금 (회색 칸 안에 4등분 알약) ──
 		for (int i = 0; i < 4; i++) _typeBox.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));

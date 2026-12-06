@@ -6,4 +6,9 @@
 	<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 	<!-- 안드로이드 12+: 자기 자신 업데이트를 확인 창 없이 -->
 	<uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+	<!-- 영수증 찍기 -->
+	<uses-permission android:name="android.permission.CAMERA" />
+	<queries>
+		<intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent>
+	</queries>
 </manifest>
