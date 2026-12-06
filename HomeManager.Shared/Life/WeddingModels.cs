@@ -186,12 +186,28 @@ namespace HomeManager.Wedding
         public static DateTime SortDate(WeddingItem i) => i.Date ?? i.ContractDate ?? DateTime.MaxValue;
 
         /// <summary>날짜 글자: 결혼은 "계약 2026.12.01 · 잔금 2027.03.05 (금)", 그 외는 "2027.03.05 (금)"</summary>
-        public static string DatesText(WeddingItem i)
+        public static string DatesText(WeddingItem i) =>
+            string.Join(" · ", new[] { ContractLine(i), DueLine(i) }.Where(x => x != ""));
+
+        // ── 목록 날짜 칸 (PC·맥은 오른쪽 날짜 칸, 폰은 한 줄) ──
+        /// <summary>"계약 2026.05.16" (결혼 장부, 계약일 있을 때)</summary>
+        public static string ContractLine(WeddingItem i) =>
+            HasContract(i.Book) && i.ContractDate is { } c ? $"계약 {c:yyyy.MM.dd}" : "";
+
+        /// <summary>"잔금 2027.02.20 (토)" / 남은 돈 있는데 날짜 없으면 "잔금일 안 정함" / 혼수 "받는 날 …" / 신행 "날짜 …"</summary>
+        public static string DueLine(WeddingItem i)
         {
-            if (!HasContract(i.Book) || i.ContractDate == null)
-                return i.Date is { } d ? (HasContract(i.Book) ? $"잔금 {d:yyyy.MM.dd (ddd)}" : $"{d:yyyy.MM.dd (ddd)}") : "";
-            var c = $"계약 {i.ContractDate:yyyy.MM.dd}";
-            return i.Date is { } d2 ? $"{c} · 잔금 {d2:yyyy.MM.dd (ddd)}" : c;
+            var label = HasContract(i.Book) ? "잔금" : DateLabel(i.Book);
+            if (i.Date is { } d) return $"{label} {d:yyyy.MM.dd (ddd)}";
+            return HasContract(i.Book) && !i.IsIncome && i.Remaining > 0 ? "잔금일 안 정함" : "";
+        }
+
+        /// <summary>잔금일(날짜)까지 남은 날 — 끝난 항목·남은 돈 없는 결혼 항목은 ""</summary>
+        public static string DueDDay(WeddingItem i)
+        {
+            if (i.Date == null || i.Status == WeddingBooks.DoneStatus(i.Book)) return "";
+            if (HasContract(i.Book) && !i.IsIncome && i.Remaining == 0 && i.Paid > 0) return "";
+            return DDay(i.Date);
         }
 
         /// <summary>상태를 다음 단계로 (마지막이면 처음으로). 완료로 바꾸면 낸 돈이 비어 있을 때 금액만큼 채움. PC·폰·맥 공통</summary>

@@ -126,13 +126,28 @@ public static class WeddingDesk
 			(var stBox, _statusPicker) = ComboBox(new[] { "전체" }.Concat(Statuses).ToList(), "전체", c => { if (_loading) return; _statusFilter = c; Redraw(); }, 140);
 			var (searchBox, searchEntry) = SearchBox("이름·업체·메모 검색", t => { _search = t; Redraw(); }, width: 200);
 			var clear = DK.LinkButton("필터 초기화", () => { _loading = true; _catPicker.SelectedItem = "전체"; _statusPicker.SelectedItem = "전체"; searchEntry.Text = ""; _loading = false; _catFilter = _statusFilter = "전체"; _search = ""; Redraw(); });
-			var filters = new HorizontalStackLayout { Spacing = 10, Children = { Labeled("분류", catBox), Labeled("상태", stBox), Labeled("검색", searchBox), clear } };
+			var filterRow = new HorizontalStackLayout { Spacing = 10, Children = { Labeled("분류", catBox), Labeled("상태", stBox), Labeled("검색", searchBox), clear } };
+			// 항목 / 한눈에 보기 (PC와 같음)
+			var (mode, _) = DK.Seg(new[] { "항목", "한눈에 보기" }, _overviewMode ? "한눈에 보기" : "항목", v =>
+			{
+				_overviewMode = v == "한눈에 보기";
+				filterRow.IsVisible = !_overviewMode; _listCard.IsVisible = !_overviewMode; _overviewCard.IsVisible = _overviewMode;
+				Redraw();
+			});
+			mode.VerticalOptions = LayoutOptions.End;
+			filterRow.IsVisible = !_overviewMode;
+			var filters = new HorizontalStackLayout { Spacing = 16, Children = { mode, filterRow } };
 			clear.VerticalOptions = LayoutOptions.End; clear.Margin = new Thickness(4, 0, 0, 8);
 			var filterCard = DK.Card(filters, 14);
 			filterCard.Margin = new Thickness(0, 0, 0, 12);
 
-			var listCard = DK.Card(new ScrollView { Content = DK.Stack(0, _empty, _list) }, 14);
-			var left = Rows(("Auto", filterCard), ("*", listCard));
+			_listCard = DK.Card(new ScrollView { Content = DK.Stack(0, _empty, _list) }, 14);
+			var (scope, _) = DK.Seg(new[] { "이 장부", "세 장부 합쳐서" }, _overviewAll ? "세 장부 합쳐서" : "이 장부", v => { _overviewAll = v == "세 장부 합쳐서"; Redraw(); });
+			var ovHead = DK.Cols("*,Auto", 0, _ovHead, scope);
+			_ovHead.VerticalOptions = LayoutOptions.Center;
+			_overviewCard = DK.Card(new ScrollView { Content = DK.Stack(0, ovHead, _ovBody) }, 16);
+			_listCard.IsVisible = !_overviewMode; _overviewCard.IsVisible = _overviewMode;
+			var left = Rows(("Auto", filterCard), ("*", new Grid { Children = { _listCard, _overviewCard } }));
 
 			// ── 오른쪽: 편집 ──
 			(var eNameBox, _eName) = TextBox();
@@ -195,9 +210,62 @@ public static class WeddingDesk
 			Redraw();
 		}
 
+		// ── 한눈에 보기: 누가 얼마나 · 어떤 카드·계좌로 (PC WeddingView와 같음) ──
+		private static bool _overviewMode, _overviewAll;
+		private View _listCard = null!, _overviewCard = null!;
+		private readonly Label _ovHead = new() { FontSize = 12.5, TextColor = DK.Sub };
+		private readonly VerticalStackLayout _ovBody = new() { Spacing = 2 };
+
+		private void RedrawOverview()
+		{
+			var items = WeddingSummary.Items(Data, _overviewAll ? null : _book);
+			_ovHead.Text = $"{(_overviewAll ? "결혼·혼수·신행 합쳐서" : Title)} · 지출 {items.Count}개 · 낸 돈 {items.Sum(i => i.Paid):N0}원 · 남은 돈 {items.Sum(i => i.Remaining):N0}원";
+			_ovBody.Children.Clear();
+			var h1 = L("누가 얼마나 냈나", 14.5, DK.Text, true); h1.Margin = new Thickness(0, 14, 0, 6);
+			_ovBody.Add(h1);
+			foreach (var p in WeddingSummary.ByPerson(items))
+			{
+				var r = new Grid { ColumnDefinitions = { new(new GridLength(70)), new(GridLength.Star), new(new GridLength(130)), new(new GridLength(130)), new(new GridLength(44)) }, Padding = new Thickness(0, 4) };
+				var badge = DK.OwnerBadge(p.Who); badge.HorizontalOptions = LayoutOptions.Start; badge.VerticalOptions = LayoutOptions.Center;
+				r.Add(badge, 0);
+				var bar = DK.Bar(p.Ratio, DK.Primary, 8); bar.Margin = new Thickness(6, 0, 12, 0); bar.VerticalOptions = LayoutOptions.Center;
+				r.Add(bar, 1);
+				r.Add(Right(L(p.PaidText, 13, DK.Text, true)), 2);
+				r.Add(Right(L(p.RemainText, 12, DK.Expense)), 3);
+				r.Add(Right(L(p.CountText, 11.5, DK.Sub)), 4);
+				_ovBody.Add(r);
+			}
+			var h2 = L("어떤 카드·계좌로 냈나", 14.5, DK.Text, true); h2.Margin = new Thickness(0, 18, 0, 2);
+			_ovBody.Add(h2);
+			var owners = WeddingSummary.OwnerLine(AppState.Store, items);
+			if (owners != "") _ovBody.Add(L(owners, 12, DK.Sub));
+			foreach (var p in WeddingSummary.ByPay(AppState.Store, items))
+			{
+				var r = new Grid { ColumnDefinitions = { new(new GridLength(330)), new(GridLength.Star), new(new GridLength(130)), new(new GridLength(44)) }, Padding = new Thickness(0, 4) };
+				var name = new HorizontalStackLayout { Spacing = 7, VerticalOptions = LayoutOptions.Center };
+				if (p.Icon != null) name.Add(DK.BankIcon(p.Icon, 22));
+				if (p.HasOwner) { var ob = DK.OwnerBadge(p.Owner); ob.VerticalOptions = LayoutOptions.Center; name.Add(ob); }
+				var tx = L(p.Text, 13, DK.Text); tx.LineBreakMode = LineBreakMode.TailTruncation; tx.MaximumWidthRequest = 210; tx.VerticalOptions = LayoutOptions.Center;
+				name.Add(tx);
+				if (p.Sub != "") { var sb = L(p.Sub, 11, DK.Sub); sb.VerticalOptions = LayoutOptions.Center; name.Add(sb); }
+				r.Add(name, 0);
+				var bar = DK.Bar(p.Ratio, Green, 8); bar.Margin = new Thickness(6, 0, 12, 0); bar.VerticalOptions = LayoutOptions.Center;
+				r.Add(bar, 1);
+				r.Add(Right(L(p.PaidText, 13, DK.Text, true)), 2);
+				r.Add(Right(L(p.CountText, 11.5, DK.Sub)), 3);
+				_ovBody.Add(r);
+			}
+			var note = DK.SubText("낸 돈이 있는 항목만 세요. 항목을 눌러 '결제'에서 카드·계좌를 고르면 여기 나뉘어 보여요.");
+			note.Margin = new Thickness(0, 12, 0, 0);
+			_ovBody.Add(note);
+		}
+
+		private static View Right(Label l) { l.HorizontalOptions = LayoutOptions.End; l.VerticalOptions = LayoutOptions.Center; return l; }
+
 		private void Redraw()
 		{
 			_loading = true;
+			if (_overviewCard != null) RedrawOverview();
 			var all = Data.Items.Where(i => i.Book == _book).ToList();
 			var s = _search.Trim();
 			var shown = all.Where(i => _catFilter == "전체" || i.Category == _catFilter)
@@ -267,14 +335,13 @@ public static class WeddingDesk
 					new Span { Text = i.Vendor != "" ? "  " + i.Vendor : "", FontSize = 11.5, TextColor = DK.Sub },
 				}
 			};
-			var dday = i.Date is { } && !done ? WeddingLogic.DDay(i.Date) : "";
+			var dday = WeddingLogic.DueDDay(i);
 			var sub = new Label { FontSize = 11.5, TextColor = DK.Sub };
 			sub.FormattedText = new FormattedString
 			{
 				Spans =
 				{
-					new Span { Text = string.Join(" · ", new[] { i.PaidBy, WeddingPay.Label(AppState.Store, i), WeddingLogic.DatesText(i) }.Where(x => x != "")) },
-					new Span { Text = dday != "" ? "  " + dday : "", TextColor = DK.Expense, FontAttributes = FontAttributes.Bold },
+					new Span { Text = string.Join(" · ", new[] { i.PaidBy, WeddingPay.Label(AppState.Store, i) }.Where(x => x != "")) },
 					new Span { Text = i.Memo != "" ? "  📝 " + i.Memo : "" },
 				}
 			};
@@ -289,10 +356,28 @@ public static class WeddingDesk
 				}
 			};
 
-			var g = new Grid { ColumnDefinitions = { new(new GridLength(90)), new(GridLength.Star), new(GridLength.Auto) }, ColumnSpacing = 8, Padding = new Thickness(4, 0) };
+			// 계약일 / 잔금일 (남은 날) — PC와 같은 날짜 칸
+			var contract = WeddingLogic.ContractLine(i);
+			var dueText = WeddingLogic.DueLine(i);
+			var due = new Label { FontSize = 11.5, TextColor = DK.Text };
+			due.FormattedText = new FormattedString
+			{
+				Spans =
+				{
+					new Span { Text = dueText },
+					new Span { Text = dday != "" ? "  " + dday : "", TextColor = Color.FromArgb("#D6456A"), FontAttributes = FontAttributes.Bold },
+				}
+			};
+			var dates = DK.Stack(1, new Label { Text = contract, FontSize = 11.5, TextColor = DK.Sub, IsVisible = contract != "" }, due);
+			due.IsVisible = dueText != "";
+			dates.VerticalOptions = LayoutOptions.Center;
+			dates.MinimumWidthRequest = 150;
+
+			var g = new Grid { ColumnDefinitions = { new(new GridLength(90)), new(GridLength.Star), new(new GridLength(190)), new(new GridLength(170)) }, ColumnSpacing = 8, Padding = new Thickness(4, 0) };
 			g.Add(pill, 0);
 			g.Add(DK.Stack(2, name, DK.WithPayIcon(sub, WeddingPay.IconOf(AppState.Store, i))), 1);   // 어떤 카드·계좌로 냈는지 은행 아이콘
-			g.Add(DK.Stack(2, amount, detail), 2);
+			g.Add(dates, 2);
+			g.Add(DK.Stack(2, amount, detail), 3);
 			var row = RowButton(g, () => Edit(i));
 			if (_editing == i) row.BackgroundColor = DK.PrimaryLight;
 			return DK.Stack(0, row, new BoxView { HeightRequest = 1, Color = DK.RowLine });

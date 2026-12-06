@@ -98,6 +98,14 @@
                 <DockPanel>
                     <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="14,10" Margin="0,0,0,10">
                         <WrapPanel>
+                            <!-- 항목 목록 / 한눈에 보기 -->
+                            <Border Background="#EEF1F6" CornerRadius="11" Padding="4" Margin="0,0,14,4" VerticalAlignment="Bottom">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE8FD;" Content="항목" IsChecked="{Binding IsListMode, Mode=OneWay}" Command="{Binding SetOverviewCommand}" CommandParameter="False"/>
+                                    <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE8A9;" Content="한눈에 보기" IsChecked="{Binding Overview, Mode=OneWay}" Command="{Binding SetOverviewCommand}" CommandParameter="True"/>
+                                </StackPanel>
+                            </Border>
+                            <WrapPanel Visibility="{Binding IsListMode, Converter={StaticResource BoolVis}}">
                             <StackPanel Margin="0,0,14,4">
                                 <TextBlock Text="분류" Style="{StaticResource FieldLabel}" Margin="0,0,0,3"/>
                                 <ComboBox ItemsSource="{Binding FilterCategories}" SelectedItem="{Binding CategoryFilter}" Width="130"/>
@@ -111,10 +119,82 @@
                                 <TextBox Style="{StaticResource InputBox}" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=250}" Width="160" Height="32" Padding="8,0"/>
                             </StackPanel>
                             <Button Style="{StaticResource LinkButton}" Content="필터 초기화" Command="{Binding ClearFiltersCommand}" VerticalAlignment="Bottom" Margin="0,0,0,10"/>
+                            </WrapPanel>
                         </WrapPanel>
                     </Border>
 
-                    <Border Style="{StaticResource Card}" Padding="0">
+                    <Grid>
+                    <!-- ── 한눈에 보기: 누가 얼마나 · 어떤 카드·계좌로 ── -->
+                    <Border Style="{StaticResource Card}" Padding="18,14" Visibility="{Binding Overview, Converter={StaticResource BoolVis}}">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,10">
+                                    <Border DockPanel.Dock="Right" Background="#EEF1F6" CornerRadius="11" Padding="3">
+                                        <StackPanel Orientation="Horizontal">
+                                            <RadioButton Style="{StaticResource TabRadio}" Content="이 장부" IsChecked="{Binding IsBookScope, Mode=OneWay}" Command="{Binding SetOverviewAllCommand}" CommandParameter="False"/>
+                                            <RadioButton Style="{StaticResource TabRadio}" Content="세 장부 합쳐서" IsChecked="{Binding OverviewAll, Mode=OneWay}" Command="{Binding SetOverviewAllCommand}" CommandParameter="True"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <TextBlock Text="{Binding OverviewHead}" FontSize="12.5" Foreground="{StaticResource SubTextBrush}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                </DockPanel>
+
+                                <TextBlock Text="누가 얼마나 냈나" FontSize="14.5" FontWeight="Bold" Foreground="{StaticResource TextBrush}" Margin="0,4,0,6"/>
+                                <ItemsControl ItemsSource="{Binding People}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,4">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="70"/><ColumnDefinition Width="*"/><ColumnDefinition Width="130"/><ColumnDefinition Width="130"/><ColumnDefinition Width="44"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Border CornerRadius="9" Padding="8,2" HorizontalAlignment="Left" VerticalAlignment="Center" Background="{Binding Who, Converter={StaticResource OwnerBrush}}">
+                                                    <TextBlock Text="{Binding Who}" Foreground="White" FontSize="11.5" FontWeight="SemiBold"/>
+                                                </Border>
+                                                <ProgressBar Grid.Column="1" Value="{Binding Ratio, Mode=OneWay}" Maximum="1" Height="8" Margin="6,0,12,0" VerticalAlignment="Center"
+                                                             Foreground="#3D63DD" Background="#EEF1F6" BorderThickness="0"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding PaidText}" FontWeight="Bold" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource TextBrush}"/>
+                                                <TextBlock Grid.Column="3" Text="{Binding RemainText}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource ExpenseBrush}"/>
+                                                <TextBlock Grid.Column="4" Text="{Binding CountText}" FontSize="11.5" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource SubTextBrush}"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <TextBlock Text="어떤 카드·계좌로 냈나" FontSize="14.5" FontWeight="Bold" Foreground="{StaticResource TextBrush}" Margin="0,18,0,2"/>
+                                <TextBlock Text="{Binding OwnerLine}" FontSize="12" Foreground="{StaticResource SubTextBrush}" Margin="0,0,0,6"
+                                           Visibility="{Binding HasOwnerLine, Converter={StaticResource BoolVis}}"/>
+                                <ItemsControl ItemsSource="{Binding Pays}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,4">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="330"/><ColumnDefinition Width="*"/><ColumnDefinition Width="130"/><ColumnDefinition Width="44"/>
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Border Margin="0,0,7,0" VerticalAlignment="Center" Visibility="{Binding HasIcon, Converter={StaticResource BoolVis}}">
+                                                        <ContentPresenter Content="{Binding Icon}" ContentTemplate="{StaticResource BankIconSmallT}"/>
+                                                    </Border>
+                                                    <Border CornerRadius="9" Padding="7,1" Margin="0,0,7,0" VerticalAlignment="Center" Background="{Binding Owner, Converter={StaticResource OwnerBrush}}"
+                                                            Visibility="{Binding HasOwner, Converter={StaticResource BoolVis}}">
+                                                        <TextBlock Text="{Binding Owner}" Foreground="White" FontSize="11" FontWeight="SemiBold"/>
+                                                    </Border>
+                                                    <TextBlock Text="{Binding Text}" VerticalAlignment="Center" Foreground="{StaticResource TextBrush}" TextTrimming="CharacterEllipsis" MaxWidth="210"/>
+                                                    <TextBlock Text="{Binding Sub}" FontSize="11" Margin="6,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource SubTextBrush}"/>
+                                                </StackPanel>
+                                                <ProgressBar Grid.Column="1" Value="{Binding Ratio, Mode=OneWay}" Maximum="1" Height="8" Margin="6,0,12,0" VerticalAlignment="Center"
+                                                             Foreground="#2E9E6A" Background="#EEF1F6" BorderThickness="0"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding PaidText}" FontWeight="Bold" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource TextBrush}"/>
+                                                <TextBlock Grid.Column="3" Text="{Binding CountText}" FontSize="11.5" HorizontalAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource SubTextBrush}"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="낸 돈이 있는 항목만 세요. 항목을 눌러 '결제'에서 카드·계좌를 고르면 여기 나뉘어 보여요." FontSize="11.5"
+                                           Foreground="{StaticResource SubTextBrush}" Margin="0,12,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Padding="0" Visibility="{Binding IsListMode, Converter={StaticResource BoolVis}}">
                         <Grid>
                             <ScrollViewer VerticalScrollBarVisibility="Auto">
                                 <ItemsControl ItemsSource="{Binding Groups}" Margin="0,4,0,8">
@@ -145,7 +225,8 @@
                                                                     <Grid.ColumnDefinitions>
                                                                         <ColumnDefinition Width="96"/>
                                                                         <ColumnDefinition Width="*"/>
-                                                                        <ColumnDefinition Width="Auto"/>
+                                                                        <ColumnDefinition Width="190"/>
+                                                                        <ColumnDefinition Width="Auto" MinWidth="170"/>
                                                                     </Grid.ColumnDefinitions>
                                                                     <!-- 상태 버튼: 누르면 다음 단계 -->
                                                                     <Button Grid.Column="0" Cursor="Hand" HorizontalAlignment="Left" VerticalAlignment="Center"
@@ -175,12 +256,19 @@
                                                                                 Visibility="{Binding DataContext.HasPayIcon, RelativeSource={RelativeSource AncestorType=StackPanel}, Converter={StaticResource Vis}}"/></InlineUIContainer>
                                                                             <Run Text="{Binding PaidBy, Mode=OneWay}"/>
                                                                             <Run Text="{Binding PayText, Mode=OneWay}"/>
-                                                                            <Run Text="{Binding DateText, Mode=OneWay}"/>
-                                                                            <Run Text="{Binding DDay, Mode=OneWay}" Foreground="#D6456A" FontWeight="SemiBold"/>
                                                                             <Run Text="{Binding Memo, Mode=OneWay}"/>
                                                                         </TextBlock>
                                                                     </StackPanel>
+                                                                    <!-- 계약일 / 잔금일 (남은 날) -->
                                                                     <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="12,0,0,0">
+                                                                        <TextBlock Text="{Binding ContractLine}" FontSize="11.5" Foreground="{StaticResource SubTextBrush}"
+                                                                                   Visibility="{Binding HasContractLine, Converter={StaticResource BoolVis}}"/>
+                                                                        <TextBlock FontSize="11.5" Foreground="{StaticResource TextBrush}" Visibility="{Binding HasDueLine, Converter={StaticResource BoolVis}}">
+                                                                            <Run Text="{Binding DueLine, Mode=OneWay}"/>
+                                                                            <Run Text="{Binding DDay, Mode=OneWay}" Foreground="#D6456A" FontWeight="Bold"/>
+                                                                        </TextBlock>
+                                                                    </StackPanel>
+                                                                    <StackPanel Grid.Column="3" VerticalAlignment="Center" Margin="12,0,0,0">
                                                                         <TextBlock HorizontalAlignment="Right" FontSize="14" FontWeight="Bold">
                                                                             <TextBlock.Style>
                                                                                 <Style TargetType="TextBlock">
@@ -216,6 +304,7 @@
                                        Visibility="{Binding IsEmpty, Converter={StaticResource BoolVis}}"/>
                         </Grid>
                     </Border>
+                    </Grid>
                 </DockPanel>
 
                 <!-- ── 입력 / 수정 ── -->

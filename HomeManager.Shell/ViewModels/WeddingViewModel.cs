@@ -28,7 +28,11 @@ namespace HomeManager.Shell.ViewModels
         public bool HasPayIcon => PayIcon != null;
         public DateTime? Date => Item.Date;
         public string DateText => WeddingLogic.DatesText(Item);
-        public string DDay => Item.Date is { } && !IsDone ? WeddingLogic.DDay(Item.Date) : "";
+        public string DDay => WeddingLogic.DueDDay(Item);
+        public string ContractLine => WeddingLogic.ContractLine(Item);
+        public string DueLine => WeddingLogic.DueLine(Item);
+        public bool HasContractLine => ContractLine != "";
+        public bool HasDueLine => DueLine != "";
         public decimal Budget => Item.Budget;
         public decimal Amount => Item.Amount;
         public string BudgetText => Item.Budget > 0 ? $"{Item.Budget:N0}" : "";
@@ -77,6 +81,32 @@ namespace HomeManager.Shell.ViewModels
         public string PriceLabel => Book switch { WeddingBooks.Dowry => "산 가격", WeddingBooks.Honeymoon => "결제 금액", _ => "계약 금액" };
         public string DateLabel => WeddingLogic.DateLabel(Book);
         public bool HasContract => WeddingLogic.HasContract(Book);
+
+        // ── 한눈에 보기: 누가 얼마나 · 어떤 카드·계좌로 (이 장부 / 세 장부 합쳐서) ──
+        private static bool _overviewMode, _overviewAllMode;
+        [ObservableProperty] private bool _overview = _overviewMode;
+        [ObservableProperty] private bool _overviewAll = _overviewAllMode;
+        public bool IsListMode => !Overview;
+        public bool IsBookScope => !OverviewAll;
+        [ObservableProperty] private List<WeddingSummary.Person> _people = new();
+        [ObservableProperty] private List<WeddingSummary.Pay> _pays = new();
+        [ObservableProperty] private string _overviewHead = "";
+        [ObservableProperty] private string _ownerLine = "";
+        public bool HasOwnerLine => OwnerLine != "";
+        partial void OnOwnerLineChanged(string value) => OnPropertyChanged(nameof(HasOwnerLine));
+        partial void OnOverviewChanged(bool value) { _overviewMode = value; OnPropertyChanged(nameof(IsListMode)); }
+        partial void OnOverviewAllChanged(bool value) { _overviewAllMode = value; OnPropertyChanged(nameof(IsBookScope)); RefreshOverview(); }
+        [RelayCommand] private void SetOverview(string? on) => Overview = on == "True";
+        [RelayCommand] private void SetOverviewAll(string? on) => OverviewAll = on == "True";
+        private void RefreshOverview()
+        {
+            var store = HomeManager.Transaction.Services.LedgerStore.Instance;
+            var items = WeddingSummary.Items(Data, OverviewAll ? null : Book);
+            People = WeddingSummary.ByPerson(items);
+            Pays = WeddingSummary.ByPay(store, items);
+            OwnerLine = WeddingSummary.OwnerLine(store, items);
+            OverviewHead = $"{(OverviewAll ? "결혼·혼수·신행 합쳐서" : Title)} · 지출 {items.Count}개 · 낸 돈 {items.Sum(i => i.Paid):N0}원 · 남은 돈 {items.Sum(i => i.Remaining):N0}원";
+        }
 
         // ── 목록·필터 ──
         [ObservableProperty] private List<WeddingGroup> _groups = new();
@@ -173,6 +203,7 @@ namespace HomeManager.Shell.ViewModels
                     SumText = g.All(i => i.IsIncome) ? $"+{g.Sum(i => i.Amount):N0}원" : $"{g.Where(i => !i.IsIncome).Sum(i => i.Amount):N0}원",
                 }).ToList();
             OnPropertyChanged(nameof(IsEmpty));
+            RefreshOverview();
 
             var t = WeddingLogic.Totals(Data, Book);
             BudgetText = t.BookBudget > 0 ? $"{t.BookBudget:N0}" : "";

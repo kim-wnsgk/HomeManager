@@ -48,6 +48,40 @@ public partial class WeddingVM : ObservableObject
 	[ObservableProperty] private DateTime _endDate = DateTime.Today.AddMonths(3).AddDays(6);
 	[ObservableProperty] private string _place = "";
 
+	// 한눈에 보기: 누가 얼마나 · 어떤 카드·계좌로 (PC·맥과 같은 WeddingSummary)
+	private static bool _overviewOpen, _overviewAllMode;
+	[ObservableProperty] private bool _showOverview = _overviewOpen;
+	[ObservableProperty] private bool _overviewAll = _overviewAllMode;
+	[ObservableProperty] private List<Section> _overviewSections = new();
+	[ObservableProperty] private string _overviewHead = "";
+	public string OverviewButton => ShowOverview ? "누가·어떤 카드로 냈나 ▴" : "누가·어떤 카드로 냈나 ▾";
+	public List<Chip> ScopeChips => new[] { new Chip("이 장부", !OverviewAll, null, "False"), new Chip("세 장부 합쳐서", OverviewAll, null, "True") }.ToList();
+	partial void OnShowOverviewChanged(bool value) { _overviewOpen = value; OnPropertyChanged(nameof(OverviewButton)); }
+	partial void OnOverviewAllChanged(bool value) { _overviewAllMode = value; OnPropertyChanged(nameof(ScopeChips)); RefreshOverview(); }
+	[RelayCommand] private void ToggleOverview() => ShowOverview = !ShowOverview;
+	[RelayCommand] private void SetScope(string v) => OverviewAll = v == "True";
+	[RelayCommand] private void Noop(object? _) { }
+	private void RefreshOverview()
+	{
+		var items = WeddingSummary.Items(Data, OverviewAll ? null : Book);
+		OverviewHead = $"지출 {items.Count}개 · 낸 돈 {items.Sum(i => i.Paid):N0}원 · 남은 돈 {items.Sum(i => i.Remaining):N0}원";
+		var people = WeddingSummary.ByPerson(items).Select(p => new RowItem
+		{
+			Title = p.Who, Sub = p.CountText, Right = p.PaidText, RightSub = p.RemainText,
+			RightColor = Color.FromArgb("#1F2A44"),
+		});
+		var pays = WeddingSummary.ByPay(AppState.Store, items).Select(p => new RowItem
+		{
+			Icon = p.Icon?.Text ?? "", IconBg = p.Icon == null ? null : Color.FromArgb(p.Icon.Bg), IconFg = p.Icon == null ? Colors.White : Color.FromArgb(p.Icon.Fg),
+			Title = p.Text, Sub = string.Join(" · ", new[] { p.Owner, p.Sub, p.CountText }.Where(x => x != "")), Right = p.PaidText,
+			RightColor = Color.FromArgb("#1F2A44"),
+		});
+		var owners = WeddingSummary.OwnerLine(AppState.Store, items);
+		OverviewSections = new List<Section> { new("누가 얼마나 냈나", people), new("어떤 카드·계좌로 냈나", pays) };
+		OwnerLine = owners;
+	}
+	[ObservableProperty] private string _ownerLine = "";
+
 	public List<Chip> StatusChips => new[] { "전체" }.Concat(WeddingBooks.Statuses(Book)).Select(s => new Chip(s, s == StatusFilter)).ToList();
 	partial void OnStatusFilterChanged(string value) { OnPropertyChanged(nameof(StatusChips)); Refresh(); }
 
@@ -68,6 +102,7 @@ public partial class WeddingVM : ObservableObject
 		EmptyText = all.Count == 0 ? $"아직 항목이 없어요. 아래 ＋ 버튼으로 추가해 보세요 (예: {WeddingLogic.Example(Book)})"
 			: shown.Count == 0 ? $"'{StatusFilter}' 상태인 항목이 없어요" : "";
 
+		RefreshOverview();
 		var t = WeddingLogic.Totals(Data, Book);
 		ExpectedText = $"{t.Expected:N0}원";
 		PaidText = $"{t.Paid:N0}원";
@@ -94,7 +129,7 @@ public partial class WeddingVM : ObservableObject
 	{
 		var s = WeddingBooks.Statuses(i.Book);
 		var done = i.Status == s[^1];
-		var dday = i.Date is { } && !done ? WeddingLogic.DDay(i.Date) : "";
+		var dday = WeddingLogic.DueDDay(i);
 		var ic = WeddingPay.IconOf(AppState.Store, i);   // 어떤 카드·계좌로 냈는지 은행 아이콘
 		return new RowItem
 		{
@@ -230,6 +265,22 @@ public static class WeddingPage
 		setup.Children.Add(new Button { Text = "저장", Style = Sty("Primary"), Margin = new Thickness(0, 8, 0, 0), Command = vm.SaveSetupCommand });
 		setup.Visible(nameof(WeddingVM.ShowSetup));
 
+		// ── 한눈에 보기 (접었다 폈다): 누가 얼마나 · 어떤 카드·계좌로 ──
+		var ovBtn = new Button { Style = Sty("Small"), BackgroundColor = Colors.Transparent, HorizontalOptions = LayoutOptions.Start, Padding = new Thickness(0), Command = vm.ToggleOverviewCommand };
+		ovBtn.SetBinding(Microsoft.Maui.Controls.Button.TextProperty, nameof(WeddingVM.OverviewButton));
+		var ownerLine = Bound(nameof(WeddingVM.OwnerLine), 12, color: "Sub"); ownerLine.Visible(nameof(WeddingVM.OwnerLine));
+		var ovBody = new VerticalStackLayout
+		{
+			Spacing = 4,
+			Children =
+			{
+				Pad(Chips(vm, nameof(WeddingVM.ScopeChips), nameof(WeddingVM.SetScopeCommand)), 12, 0, 0),
+				Pad(Bound(nameof(WeddingVM.OverviewHead), 12.5, color: "Sub"), 16, 0, 0),
+				Pad(ownerLine, 16, 0, 0),
+				Sections(nameof(WeddingVM.OverviewSections), vm.NoopCommand),
+			}
+		}.Visible(nameof(WeddingVM.ShowOverview));
+
 		var empty = Bound(nameof(WeddingVM.EmptyText), 13.5, color: "Sub");
 		empty.HorizontalTextAlignment = TextAlignment.Center; empty.Margin = new Thickness(24, 24);
 		empty.Visible(nameof(WeddingVM.EmptyText));
@@ -242,7 +293,8 @@ public static class WeddingPage
 				{
 					Content = Stack(
 						Pad(Hint(vm.Help), 16, 2, 2),
-						Card(head, stats, budgetLeft, income, bar, BoundHint(nameof(WeddingVM.ProgressText)), setupBtn, setup),
+						Card(head, stats, budgetLeft, income, bar, BoundHint(nameof(WeddingVM.ProgressText)), setupBtn, setup, ovBtn),
+						Pad(ovBody, 0, 0, 4),
 						Pad(Chips(vm, nameof(WeddingVM.StatusChips), nameof(WeddingVM.SetStatusFilterCommand)), 12, 2, 0),
 						Pad(Hint("항목을 누르면 다음 단계로 바꾸거나 고칠 수 있어요."), 16, 0, 0),
 						empty,
