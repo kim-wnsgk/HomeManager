@@ -288,8 +288,20 @@
                                 <TextBlock Text="상태" Style="{StaticResource FieldLabel}" Margin="0,0,0,3"/>
                                 <ComboBox ItemsSource="{Binding StatusList}" SelectedItem="{Binding EStatus}"/>
                             </StackPanel>
-                            <StackPanel Grid.Column="2">
+                            <StackPanel Grid.Column="2" Visibility="{Binding HasContract, Converter={StaticResource Vis}, ConverterParameter=!}">
                                 <TextBlock Text="{Binding DateLabel}" Style="{StaticResource FieldLabel}" Margin="0,0,0,3"/>
+                                <DatePicker SelectedDate="{Binding EDate}" Height="32"/>
+                            </StackPanel>
+                        </Grid>
+                        <!-- 결혼: 계약일 · 잔금일 따로 -->
+                        <Grid Margin="0,10,0,0" Visibility="{Binding HasContract, Converter={StaticResource BoolVis}}">
+                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="계약일" Style="{StaticResource FieldLabel}" Margin="0,0,0,3"/>
+                                <DatePicker SelectedDate="{Binding EContractDate}" Height="32"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="잔금일" Style="{StaticResource FieldLabel}" Margin="0,0,0,3"/>
                                 <DatePicker SelectedDate="{Binding EDate}" Height="32"/>
                             </StackPanel>
                         </Grid>

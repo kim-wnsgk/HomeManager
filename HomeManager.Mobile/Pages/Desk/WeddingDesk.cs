@@ -78,6 +78,8 @@ public static class WeddingDesk
 		}
 		private Entry _eName = null!, _eVendor = null!, _eBudget = null!, _ePrice = null!, _ePaid = null!;
 		private CheckBox _eHasDate = null!;
+		private CheckBox _eHasContract = null!;
+		private readonly DatePicker _eContract = new() { FontSize = 13, Format = "yyyy.MM.dd (ddd)", TextColor = DK.Text, VerticalOptions = LayoutOptions.Center };
 		private readonly DatePicker _eDate = new() { FontSize = 13, Format = "yyyy.MM.dd (ddd)", TextColor = DK.Text, VerticalOptions = LayoutOptions.Center };
 		private Editor _eMemo = null!;
 		private View _ePaidField = null!;
@@ -151,6 +153,7 @@ public static class WeddingDesk
 			_eSourceField = DK.Stack(0, _eSourceLabel, DK.Input(_eSource));
 			(var eMethodBox, _eMethod) = ComboBox(methodTexts, methodTexts[0], _ => UpdateSources((_eSource.SelectedItem as Opt)?.Id));
 			(var eHasDateRow, _eHasDate) = CheckRow("정함", false, v => _eDate.IsEnabled = v);
+			(var eHasContractRow, _eHasContract) = CheckRow("정함", false, v => _eContract.IsEnabled = v);
 			_eMemo = new Editor { FontSize = 13, TextColor = DK.Text, HeightRequest = 70 };
 			foreach (var e in new[] { _eName, _eVendor, _eBudget, _ePrice, _ePaid }) e.Completed += (_, _) => SaveItem();
 			var newLink = DK.LinkButton("＋ 새로 쓰기", NewItem);
@@ -158,7 +161,13 @@ public static class WeddingDesk
 			head.Add(_editorTitle); head.Add(newLink, 1);
 			_ePaidField = Fld("낸 돈 (계약금 등)", ePaidBox);
 			var priceLabel = _book == WeddingBooks.Honeymoon ? "결제 금액" : _book == WeddingBooks.Dowry ? "산 가격" : "계약 금액";
-			var dateLabel = _book switch { WeddingBooks.Dowry => "받는 날", WeddingBooks.Honeymoon => "날짜", _ => "날짜 (예약·잔금일)" };
+			var dateLabel = WeddingLogic.DateLabel(_book);
+			var dateField = Fld(dateLabel, DK.Cols("Auto,*", 0, eHasDateRow, DK.Input(_eDate)));
+			// 결혼: 상태 한 줄 + 계약일 · 잔금일 따로 / 혼수·신행: 상태 · 날짜
+			View dateRows = WeddingLogic.HasContract(_book)
+				? DK.Stack(0, DK.Cols("*,10,*", 0, Fld("상태", eStatusBox), new ContentView(), new ContentView()),
+					DK.Cols("*,10,*", 0, Fld("계약일", DK.Cols("Auto,*", 0, eHasContractRow, DK.Input(_eContract))), new ContentView(), dateField))
+				: DK.Cols("*,10,*", 0, Fld("상태", eStatusBox), new ContentView(), dateField);
 			var editor = DK.Stack(0,
 				Fld("분류", eCatBox),
 				Fld("이름", eNameBox),
@@ -167,7 +176,7 @@ public static class WeddingDesk
 				DK.Cols("*,10,*", 0, _ePaidField, new ContentView(), Fld("누가", ePaidByBox)),
 				Fld("결제 방식", eMethodBox),
 				_eSourceField,
-				DK.Cols("*,10,*", 0, Fld("상태", eStatusBox), new ContentView(), Fld(dateLabel, DK.Cols("Auto,*", 0, eHasDateRow, DK.Input(_eDate)))),
+				dateRows,
 				Fld("메모", DK.Input(_eMemo)));
 			// 칸이 많아 창이 작으면 입력칸만 스크롤, 제목·저장 버튼은 항상 보이게 (PC와 같음)
 			var buttons = DK.Cols("Auto,*,Auto", 0, _deleteHolder, new ContentView(), _saveHolder);
@@ -206,7 +215,7 @@ public static class WeddingDesk
 				gh.Add(L(g.All(i => i.IsIncome) ? $"+{g.Sum(i => i.Amount):N0}원" : $"{g.Where(i => !i.IsIncome).Sum(i => i.Amount):N0}원", 13, DK.Text, true), 1);
 				_list.Add(gh);
 				_list.Add(new BoxView { HeightRequest = 1, Color = DK.RowLine });
-				foreach (var i in g.OrderBy(i => i.Date ?? DateTime.MaxValue).ThenBy(i => i.CreatedAt)) _list.Add(ItemRow(i));
+				foreach (var i in g.OrderBy(WeddingLogic.SortDate).ThenBy(i => i.CreatedAt)) _list.Add(ItemRow(i));
 			}
 			_empty.Text = all.Count == 0 ? $"아직 항목이 없어요. 오른쪽에서 추가해 보세요 (예: {WeddingLogic.Example(_book)})" : "조건에 맞는 항목이 없어요.";
 			_empty.IsVisible = shown.Count == 0;
@@ -267,7 +276,7 @@ public static class WeddingDesk
 			{
 				Spans =
 				{
-					new Span { Text = string.Join(" · ", new[] { i.PaidBy, WeddingPay.Label(AppState.Store, i), i.Date is { } d ? $"{d:yyyy.MM.dd (ddd)}" : "" }.Where(x => x != "")) },
+					new Span { Text = string.Join(" · ", new[] { i.PaidBy, WeddingPay.Label(AppState.Store, i), WeddingLogic.DatesText(i) }.Where(x => x != "")) },
 					new Span { Text = dday != "" ? "  " + dday : "", TextColor = DK.Expense, FontAttributes = FontAttributes.Bold },
 					new Span { Text = i.Memo != "" ? "  📝 " + i.Memo : "" },
 				}
@@ -305,6 +314,7 @@ public static class WeddingDesk
 			_ePaidBy.SelectedItem = "공동"; _eStatus.SelectedItem = Statuses[0];
 			_eMethod.SelectedItem = WeddingPay.MethodText(""); UpdateSources(null);
 			_eHasDate.IsChecked = false; _eDate.IsEnabled = false; _eDate.Date = DateTime.Today;
+			_eHasContract.IsChecked = false; _eContract.IsEnabled = false; _eContract.Date = DateTime.Today;
 			_error.IsVisible = false;
 			_deleteHolder.Content = null;
 			_saveHolder.Content = DK.PrimaryButton("추가", SaveItem);
@@ -322,6 +332,7 @@ public static class WeddingDesk
 			_ePaidBy.SelectedItem = i.PaidBy; _eStatus.SelectedItem = i.Status;
 			_eMethod.SelectedItem = WeddingPay.MethodText(i.PayMethod); UpdateSources(i.PayWithId);
 			_eHasDate.IsChecked = i.Date != null; _eDate.IsEnabled = i.Date != null; _eDate.Date = i.Date ?? DateTime.Today;
+			_eHasContract.IsChecked = i.ContractDate != null; _eContract.IsEnabled = i.ContractDate != null; _eContract.Date = i.ContractDate ?? DateTime.Today;
 			_eMemo.Text = i.Memo;
 			_error.IsVisible = false;
 			_deleteHolder.Content = DK.DangerButton("삭제", DeleteItem);
@@ -350,7 +361,8 @@ public static class WeddingDesk
 			i.Name = _eName.Text ?? ""; i.Vendor = _eVendor.Text ?? ""; i.Budget = b.Value; i.Price = p.Value; i.Paid = pd.Value;
 			i.PaidBy = _ePaidBy.SelectedItem as string ?? "공동"; i.Status = _eStatus.SelectedItem as string ?? "";
 			i.PayMethod = MethodOf(_eMethod.SelectedItem); i.PayWithId = (_eSource.SelectedItem as Opt)?.Id ?? "";
-			i.Date = _eHasDate.IsChecked ? _eDate.Date.Date : null; i.Memo = (_eMemo.Text ?? "").Trim();
+			i.Date = _eHasDate.IsChecked ? _eDate.Date.Date : null;
+			i.ContractDate = _eHasContract.IsChecked ? _eContract.Date.Date : null; i.Memo = (_eMemo.Text ?? "").Trim();
 			WeddingLogic.FixUp(i);
 			if (isNew) Data.Items.Add(i);
 			Save($"{Title} {(isNew ? "추가" : "수정")}: {i.Name}");

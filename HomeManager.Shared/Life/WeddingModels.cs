@@ -84,7 +84,9 @@ namespace HomeManager.Wedding
         /// <summary>어떤 카드·계좌로 냈는지 (가계부의 카드·계좌 Id, 누구 것인지 보임)</summary>
         public string    PayWithId { get; set; } = "";
         public string    Status   { get; set; } = "";
-        public DateTime? Date     { get; set; }           // 예약일·결제 예정일·받는 날
+        public DateTime? Date     { get; set; }           // 잔금일(결혼)·받는 날(혼수)·날짜(신행) — D-day 기준
+        /// <summary>계약일 (결혼 장부만, 없으면 null)</summary>
+        public DateTime? ContractDate { get; set; }
         public string    Memo     { get; set; } = "";
         public DateTime  CreatedAt { get; set; } = DateTime.Now;
 
@@ -130,6 +132,28 @@ namespace HomeManager.Wedding
             if (i.Paid < 0) i.Paid = 0;
             i.Name = i.Name.Trim(); i.Vendor = i.Vendor.Trim();
             WeddingPay.FixUp(i);
+            if (!HasContract(i.Book)) i.ContractDate = null;
+        }
+
+        /// <summary>계약일·잔금일을 따로 받는 장부 (결혼)</summary>
+        public static bool HasContract(string book) => book == WeddingBooks.Wedding;
+
+        /// <summary>날짜 칸 이름 (결혼: 잔금일 / 혼수: 받는 날 / 신행: 날짜)</summary>
+        public static string DateLabel(string book) => book switch
+        {
+            WeddingBooks.Dowry => "받는 날", WeddingBooks.Honeymoon => "날짜", _ => "잔금일",
+        };
+
+        /// <summary>목록 정렬용 날짜 (잔금일, 없으면 계약일)</summary>
+        public static DateTime SortDate(WeddingItem i) => i.Date ?? i.ContractDate ?? DateTime.MaxValue;
+
+        /// <summary>날짜 글자: 결혼은 "계약 2026.12.01 · 잔금 2027.03.05 (금)", 그 외는 "2027.03.05 (금)"</summary>
+        public static string DatesText(WeddingItem i)
+        {
+            if (!HasContract(i.Book) || i.ContractDate == null)
+                return i.Date is { } d ? (HasContract(i.Book) ? $"잔금 {d:yyyy.MM.dd (ddd)}" : $"{d:yyyy.MM.dd (ddd)}") : "";
+            var c = $"계약 {i.ContractDate:yyyy.MM.dd}";
+            return i.Date is { } d2 ? $"{c} · 잔금 {d2:yyyy.MM.dd (ddd)}" : c;
         }
 
         /// <summary>상태를 다음 단계로 (마지막이면 처음으로). 완료로 바꾸면 낸 돈이 비어 있을 때 금액만큼 채움. PC·폰·맥 공통</summary>
@@ -149,7 +173,7 @@ namespace HomeManager.Wedding
 
         /// <summary>항목 한 줄 설명: 업체 · 누가 · 날짜</summary>
         public static string SubLine(WeddingItem i) =>
-            string.Join(" · ", new[] { i.Vendor, i.PaidBy, WeddingPay.Label(HomeManager.Transaction.Services.LedgerStore.Instance, i), i.Date is { } d ? $"{d:yyyy.MM.dd (ddd)}" : "" }.Where(x => !string.IsNullOrWhiteSpace(x)));
+            string.Join(" · ", new[] { i.Vendor, i.PaidBy, WeddingPay.Label(HomeManager.Transaction.Services.LedgerStore.Instance, i), DatesText(i) }.Where(x => !string.IsNullOrWhiteSpace(x)));
 
         /// <summary>D-day 글자 ("D-30", "D-day", "D+3")</summary>
         public static string DDay(DateTime? date, DateTime? today = null)

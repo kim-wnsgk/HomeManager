@@ -27,7 +27,7 @@ namespace HomeManager.Shell.ViewModels
         public HomeManager.Transaction.Models.BankIcons.Icon? PayIcon => WeddingPay.IconOf(HomeManager.Transaction.Services.LedgerStore.Instance, Item);
         public bool HasPayIcon => PayIcon != null;
         public DateTime? Date => Item.Date;
-        public string DateText => Item.Date is { } d ? $"{d:yyyy.MM.dd (ddd)}" : "";
+        public string DateText => WeddingLogic.DatesText(Item);
         public string DDay => Item.Date is { } && !IsDone ? WeddingLogic.DDay(Item.Date) : "";
         public decimal Budget => Item.Budget;
         public decimal Amount => Item.Amount;
@@ -75,7 +75,8 @@ namespace HomeManager.Shell.ViewModels
         public bool IsWedding => Book == WeddingBooks.Wedding;
         public bool IsHoneymoon => Book == WeddingBooks.Honeymoon;
         public string PriceLabel => Book switch { WeddingBooks.Dowry => "산 가격", WeddingBooks.Honeymoon => "결제 금액", _ => "계약 금액" };
-        public string DateLabel => Book switch { WeddingBooks.Dowry => "받는 날", WeddingBooks.Honeymoon => "날짜", _ => "날짜 (예약·잔금일)" };
+        public string DateLabel => WeddingLogic.DateLabel(Book);
+        public bool HasContract => WeddingLogic.HasContract(Book);
 
         // ── 목록·필터 ──
         [ObservableProperty] private List<WeddingGroup> _groups = new();
@@ -136,6 +137,7 @@ namespace HomeManager.Shell.ViewModels
         }
         [ObservableProperty] private string _eStatus = "";
         [ObservableProperty] private DateTime? _eDate;
+        [ObservableProperty] private DateTime? _eContractDate;
         [ObservableProperty] private string _eMemo = "";
         [ObservableProperty] private string _error = "";
         public bool IsEditing => Editing != null;
@@ -173,7 +175,7 @@ namespace HomeManager.Shell.ViewModels
                 .Select(g => new WeddingGroup
                 {
                     Category = g.Key,
-                    Rows = g.OrderBy(i => i.Date ?? DateTime.MaxValue).ThenBy(i => i.CreatedAt).Select(i => new WeddingRow(i)).ToList(),
+                    Rows = g.OrderBy(WeddingLogic.SortDate).ThenBy(i => i.CreatedAt).Select(i => new WeddingRow(i)).ToList(),
                     SumText = g.All(i => i.IsIncome) ? $"+{g.Sum(i => i.Amount):N0}원" : $"{g.Where(i => !i.IsIncome).Sum(i => i.Amount):N0}원",
                 }).ToList();
             OnPropertyChanged(nameof(IsEmpty));
@@ -234,7 +236,7 @@ namespace HomeManager.Shell.ViewModels
             Editing = null; Error = "";
             ECategory = CategoryFilter != "전체" ? CategoryFilter : CategoryList[0];
             EName = ""; EVendor = ""; EBudget = ""; EPrice = ""; EPaid = ""; EPaidBy = "공동"; EPayWithId = ""; EPayMethod = "";
-            EStatus = WeddingBooks.FirstStatus(Book); EDate = null; EMemo = "";
+            EStatus = WeddingBooks.FirstStatus(Book); EDate = null; EContractDate = null; EMemo = "";
         }
 
         [RelayCommand]
@@ -245,7 +247,7 @@ namespace HomeManager.Shell.ViewModels
             Editing = i; Error = "";
             ECategory = i.Category; EName = i.Name; EVendor = i.Vendor;
             EBudget = i.Budget > 0 ? $"{i.Budget:N0}" : ""; EPrice = i.Price > 0 ? $"{i.Price:N0}" : ""; EPaid = i.Paid > 0 ? $"{i.Paid:N0}" : "";
-            EPaidBy = i.PaidBy; EStatus = i.Status; EDate = i.Date; EMemo = i.Memo;
+            EPaidBy = i.PaidBy; EStatus = i.Status; EDate = i.Date; EContractDate = i.ContractDate; EMemo = i.Memo;
             EPayWithId = i.PayWithId ?? ""; EPayMethod = i.PayMethod ?? ""; OnEPayMethodChanged(EPayMethod); EPayWithId = i.PayWithId ?? "";
         }
 
@@ -260,7 +262,7 @@ namespace HomeManager.Shell.ViewModels
             var i = Editing ?? new WeddingItem { Book = Book };
             i.Category = string.IsNullOrWhiteSpace(ECategory) ? "기타" : ECategory.Trim();
             i.Name = EName; i.Vendor = EVendor ?? ""; i.Budget = budget.Value; i.Price = price.Value; i.Paid = paid.Value;
-            i.PaidBy = EPaidBy ?? "공동"; i.Status = EStatus ?? ""; i.Date = EDate; i.Memo = (EMemo ?? "").Trim();
+            i.PaidBy = EPaidBy ?? "공동"; i.Status = EStatus ?? ""; i.Date = EDate; i.ContractDate = EContractDate; i.Memo = (EMemo ?? "").Trim();
             i.PayMethod = EPayMethod ?? ""; i.PayWithId = EPayWithId ?? "";
             WeddingLogic.FixUp(i);
             if (isNew) Data.Items.Add(i);

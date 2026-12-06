@@ -62,7 +62,7 @@ public partial class WeddingVM : ObservableObject
 		var shown = all.Where(i => StatusFilter == "전체" || i.Status == StatusFilter).ToList();
 		Groups = shown.GroupBy(i => i.Category).OrderBy(g => Ord(g.Key)).ThenBy(g => g.Key)
 			.Select(g => new Section(g.Key,
-				g.OrderBy(i => i.Date ?? DateTime.MaxValue).ThenBy(i => i.CreatedAt).Select(Row),
+				g.OrderBy(WeddingLogic.SortDate).ThenBy(i => i.CreatedAt).Select(Row),
 				g.All(i => i.IsIncome) ? $"+{g.Sum(i => i.Amount):N0}원" : $"{g.Where(i => !i.IsIncome).Sum(i => i.Amount):N0}원"))
 			.ToList();
 		EmptyText = all.Count == 0 ? $"아직 항목이 없어요. 아래 ＋ 버튼으로 추가해 보세요 (예: {WeddingLogic.Example(Book)})"
@@ -262,7 +262,8 @@ public partial class WeddingEditVM : ObservableObject
 	public string Book { get; }
 	public bool IsEdit => _item != null;
 	public string NameHint => "예: " + WeddingLogic.Example(Book);
-	public string DateLabel => Book switch { WeddingBooks.Dowry => "받는 날", WeddingBooks.Honeymoon => "날짜", _ => "날짜 (예약·잔금일)" };
+	public string DateLabel => WeddingLogic.DateLabel(Book);
+	public bool HasContract => WeddingLogic.HasContract(Book);
 	public string PriceLabel => Book == WeddingBooks.Honeymoon ? "결제 금액" : Book == WeddingBooks.Dowry ? "산 가격" : "계약 금액";
 
 	[ObservableProperty] private string _category = "";
@@ -275,6 +276,8 @@ public partial class WeddingEditVM : ObservableObject
 	[ObservableProperty] private string _status = "";
 	[ObservableProperty] private bool _hasDate;
 	[ObservableProperty] private DateTime _date = DateTime.Today;
+	[ObservableProperty] private bool _hasContractDate;
+	[ObservableProperty] private DateTime _contractDate = DateTime.Today;
 	[ObservableProperty] private string _memo = "";
 	// 결제 방식 + 어떤 카드·계좌로 (누구 것)
 	[ObservableProperty] private string _payMethod = "";
@@ -308,6 +311,7 @@ public partial class WeddingEditVM : ObservableObject
 		Category = item.Category; Name = item.Name; Vendor = item.Vendor;
 		Budget = item.Budget > 0 ? $"{item.Budget:N0}" : ""; Price = item.Price > 0 ? $"{item.Price:N0}" : ""; Paid = item.Paid > 0 ? $"{item.Paid:N0}" : "";
 		PaidBy = item.PaidBy; Status = item.Status; HasDate = item.Date != null; Date = item.Date ?? DateTime.Today; Memo = item.Memo;
+		HasContractDate = item.ContractDate != null; ContractDate = item.ContractDate ?? DateTime.Today;
 		PayMethod = item.PayMethod ?? "";
 		Source = Sources.FirstOrDefault(o => o.Id == item.PayWithId) ?? Sources.FirstOrDefault();
 	}
@@ -329,7 +333,7 @@ public partial class WeddingEditVM : ObservableObject
 		var isNew = _item == null;
 		var i = _item ?? new WeddingItem { Book = Book };
 		i.Category = Category; i.Name = Name; i.Vendor = Vendor ?? ""; i.Budget = b.Value; i.Price = p.Value; i.Paid = pd.Value;
-		i.PaidBy = PaidBy; i.Status = Status; i.Date = HasDate ? Date.Date : null; i.Memo = (Memo ?? "").Trim();
+		i.PaidBy = PaidBy; i.Status = Status; i.Date = HasDate ? Date.Date : null; i.ContractDate = HasContract && HasContractDate ? ContractDate.Date : null; i.Memo = (Memo ?? "").Trim();
 		i.PayMethod = PayMethod ?? ""; i.PayWithId = Source?.Id ?? "";
 		WeddingLogic.FixUp(i);
 		if (isNew) WeddingVM.Store.Data.Items.Add(i);
@@ -379,6 +383,8 @@ public static class WeddingEditPage
 				new Label { Text = "결제 방식", Style = Sty("Field") }, Chips(vm, nameof(WeddingEditVM.MethodChips), nameof(WeddingEditVM.SetPayMethodCommand)),
 				SourceField(),
 				new Label { Text = "상태", Style = Sty("Field") }, Chips(vm, nameof(WeddingEditVM.StatusChips), nameof(WeddingEditVM.SetStatusCommand)),
+				SwitchRow("계약일 정하기", nameof(WeddingEditVM.HasContractDate)).Visible(nameof(WeddingEditVM.HasContract)),
+				Box(Date(nameof(WeddingEditVM.ContractDate))).Visible(nameof(WeddingEditVM.HasContractDate)),
 				SwitchRow(vm.DateLabel + " 정하기", nameof(WeddingEditVM.HasDate)),
 				Box(Date(nameof(WeddingEditVM.Date))).Visible(nameof(WeddingEditVM.HasDate)),
 				Field("메모", Editor(nameof(WeddingEditVM.Memo), "선택", 70)),
