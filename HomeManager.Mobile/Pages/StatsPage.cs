@@ -46,6 +46,7 @@ public partial class StatsVM : PageVM
 		};
 		_from = from; _to = to;
 		RangeText = $"{from:yyyy.M.d} ~ {to:yyyy.M.d}";
+		if (RefreshExtras(to)) return;
 		var list = Store.Query(from, to, Owner).ToList();
 		var exp = list.Where(e => e.Type == EntryTypes.Expense).ToList();
 		Income = list.Where(e => e.Type == EntryTypes.Income).Sum(e => e.Amount);
@@ -99,6 +100,13 @@ public static class StatsPage
 		return Card(CardTitle(title), v).Visible($"{path}.Count");
 	}
 
+	private static View Spend(params View[] children)
+	{
+		var v = new VerticalStackLayout();
+		foreach (var c in children) v.Children.Add(c);
+		return v.Visible(nameof(StatsVM.IsSpend));
+	}
+
 	public static Page Create()
 	{
 		var vm = new StatsVM();
@@ -107,11 +115,17 @@ public static class StatsPage
 		totals.Add(new VerticalStackLayout { Children = { Hint("수입"), Bound(nameof(StatsVM.Income), 16, true, "Income", "{0:N0}") } });
 		totals.Add(new VerticalStackLayout { Children = { Hint("지출"), Bound(nameof(StatsVM.Expense), 16, true, "Expense", "{0:N0}") } }, 1);
 		totals.Add(new VerticalStackLayout { Children = { Hint("남은 돈"), Bound(nameof(StatsVM.NetText), 16, true) } }, 2);
+		// 지출 통계 / 관리비·공과금 / 연말정산 (공과금·연말정산은 코드로 그림)
+		var extra = new ContentView();
+		vm.ExtraChanged += () => extra.Content = vm.IsUtility ? StatsExtrasView.Utility(vm) : vm.IsTax ? StatsExtrasView.Tax(vm) : null;
 		page.Content = new ScrollView
 		{
 			Content = Stack(
-				Pad(Chips(vm, nameof(StatsVM.OwnerChips), nameof(StatsVM.SetOwnerCommand)), 12, 4, 0),
-				Pad(Chips(vm, nameof(StatsVM.PeriodChips), nameof(StatsVM.SetPeriodCommand)), 12, 0, 0),
+				Pad(Chips(vm, nameof(StatsVM.SectionChips), nameof(StatsVM.SetSectionCommand)), 12, 6, 0),
+				Pad(Chips(vm, nameof(StatsVM.OwnerChips), nameof(StatsVM.SetOwnerCommand)), 12, 0, 0).Visible(nameof(StatsVM.IsTax), invert: true),
+				Pad(Chips(vm, nameof(StatsVM.PeriodChips), nameof(StatsVM.SetPeriodCommand)), 12, 0, 0).Visible(nameof(StatsVM.IsTax), invert: true),
+				extra,
+				Spend(
 				Card(BoundHint(nameof(StatsVM.RangeText)), totals, BoundHint(nameof(StatsVM.AvgText))),
 				Bars(nameof(StatsVM.MonthBars), "최근 12개월 지출"),
 				Bars(nameof(StatsVM.CategoryBars), "분류별 지출 (누르면 내역)", vm.DrillCategoryCommand),
@@ -119,7 +133,7 @@ public static class StatsPage
 				Bars(nameof(StatsVM.MethodBars), "결제수단별"),
 				Bars(nameof(StatsVM.OwnerBars), "사람별 지출"),
 				Bars(nameof(StatsVM.WeekdayBars), "요일별 지출"),
-				Bars(nameof(StatsVM.IncomeBars), "수입 분류"))
+				Bars(nameof(StatsVM.IncomeBars), "수입 분류")))
 		};
 		return page;
 	}

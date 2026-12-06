@@ -55,8 +55,9 @@ public static class StatsDesk
 	public static Page Create()
 	{
 		var per = new Period();
+		var sec = new[] { StatsDeskExtras.Spend };
 		var scroll = new ScrollView();
-		void Build() => scroll.Content = View(per, () => MainThread.BeginInvokeOnMainThread(Build));
+		void Build() => scroll.Content = View(per, sec, () => MainThread.BeginInvokeOnMainThread(Build));
 		return new DK.DPage("통계", Build) { Content = scroll };
 	}
 
@@ -70,8 +71,26 @@ public static class StatsDesk
 		public string ExpenseShort => Expense == 0 ? "" : Expense >= 10000 ? $"{Expense / 10000m:0}만" : $"{Expense:N0}";
 	}
 
-	private static View View(Period per, Action rebuild)
+	private static View View(Period per, string[] sec, Action rebuild)
 	{
+		// 지출 통계 / 관리비·공과금 / 연말정산 (PC StatsView 위쪽 전환)
+		var (seg, _) = DK.Seg(StatsDeskExtras.Sections, sec[0], s => { if (s != sec[0]) { sec[0] = s; rebuild(); } });
+		seg.Margin = new Thickness(0, 0, 0, 6);
+		if (sec[0] != StatsDeskExtras.Spend)
+		{
+			var box = new VerticalStackLayout { Margin = new Thickness(0, 0, 6, 10) };
+			box.Add(seg);
+			if (sec[0] == StatsDeskExtras.Utility)
+			{
+				var h = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, Margin = new Thickness(0, 0, 0, 12) };
+				h.Add(PeriodBar(per, rebuild), 0);
+				h.Add(P.OwnerSeg(), 1);
+				box.Add(h);
+				box.Add(StatsDeskExtras.UtilityView(per.To));
+			}
+			else box.Add(StatsDeskExtras.TaxView(rebuild));
+			return box;
+		}
 		var store = AppState.Store;
 		var owner = AppState.Owner;
 		var from = per.From; var to = per.To;
@@ -130,6 +149,7 @@ public static class StatsDesk
 
 		// ── 화면 ──
 		var root = new VerticalStackLayout { Margin = new Thickness(0, 0, 6, 10) };
+		root.Add(seg);
 		var head = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, Margin = new Thickness(0, 0, 0, 12) };
 		head.Add(PeriodBar(per, rebuild), 0);
 		head.Add(P.OwnerSeg(), 1);

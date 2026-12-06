@@ -45,6 +45,9 @@ public static class MauiProgram
 		// 영수증 사진 → 내역 추가에 쓸 글자 인식 (폰: ML Kit 한국어 · 맥: Vision)
 #if ANDROID
 		HomeManager.Mobile.Platforms.Android.MlKitOcr.Register();
+		// 홈 화면 위젯: 가계부가 바뀔 때마다 숫자 다시 계산
+		AppState.Changed += HomeManager.Mobile.Platforms.Android.HomeWidget.Refresh;
+		HomeManager.Core.Services.LifeStoreEvents.Saved += f => { if (f == "schedule.json") HomeManager.Mobile.Platforms.Android.HomeWidget.Refresh(); };
 #elif MACCATALYST
 		HomeManager.Mobile.Platforms.MacCatalyst.VisionOcr.Register();
 #endif

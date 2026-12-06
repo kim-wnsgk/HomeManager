@@ -4,8 +4,18 @@
              xmlns:v="clr-namespace:HomeManager.Transaction.Views">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel Margin="0,0,6,10">
+            <!-- 지출 통계 / 관리비·공과금 / 연말정산 (폰·맥과 같음) -->
+            <Border Background="#EEF1F6" CornerRadius="11" Padding="4" Margin="0,0,0,12" HorizontalAlignment="Left">
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE9D2;" Content="지출 통계" IsChecked="{Binding IsSpend, Mode=OneWay}" Command="{Binding SetSectionCommand}" CommandParameter="지출 통계"/>
+                    <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE80F;" Content="관리비·공과금" IsChecked="{Binding IsUtility, Mode=OneWay}" Command="{Binding SetSectionCommand}" CommandParameter="관리비·공과금"/>
+                    <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE8EF;" Content="연말정산" IsChecked="{Binding IsTax, Mode=OneWay}" Command="{Binding SetSectionCommand}" CommandParameter="연말정산"/>
+                </StackPanel>
+            </Border>
             <!-- 기간 -->
-            <v:PeriodBar Margin="0,0,0,12" HorizontalAlignment="Left"/>
+            <v:PeriodBar Margin="0,0,0,12" HorizontalAlignment="Left" Visibility="{Binding IsTax, Converter={StaticResource Vis}, ConverterParameter=!}"/>
+
+            <StackPanel Visibility="{Binding IsSpend, Converter={StaticResource BoolVis}}">
 
             <UniformGrid Columns="5" Margin="-6,0,-6,10">
                 <Border Style="{StaticResource Card}" Margin="6">
@@ -124,6 +134,180 @@
                     </Border>
                 </StackPanel>
             </Grid>
+            </StackPanel>
+            <!-- ── 관리비·공과금 추이 (공통 UtilityTrend) ── -->
+            <StackPanel Visibility="{Binding IsUtility, Converter={StaticResource BoolVis}}">
+                <UniformGrid Columns="3" Margin="-6,0,-6,10">
+                    <Border Style="{StaticResource Card}" Margin="6">
+                        <StackPanel><TextBlock Text="{Binding UtilityTitle}" Style="{StaticResource TileLabel}"/>
+                            <TextBlock Text="{Binding Utility.ThisText}" Style="{StaticResource TileValue}" FontSize="19" Foreground="{StaticResource ExpenseBrush}"/>
+                            <TextBlock Text="{Binding Utility.CompareText}" Style="{StaticResource SubText}" Margin="0,4,0,0"/></StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Margin="6">
+                        <StackPanel><TextBlock Text="최근 12달 한 달 평균" Style="{StaticResource TileLabel}"/>
+                            <TextBlock Text="{Binding Utility.MonthlyAvg, StringFormat={}{0:N0}원}" Style="{StaticResource TileValue}" FontSize="19"/></StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Margin="6">
+                        <StackPanel><TextBlock Text="올해 누적 (작년 같은 기간)" Style="{StaticResource TileLabel}"/>
+                            <TextBlock Text="{Binding Utility.YearText}" Style="{StaticResource TileValue}" FontSize="15" TextWrapping="Wrap"/></StackPanel>
+                    </Border>
+                </UniformGrid>
+
+                <Border Style="{StaticResource Card}" Margin="0,0,0,16" Background="#FFF6DD" BorderBrush="#F0D68A"
+                        Visibility="{Binding UtilityAlerts, Converter={StaticResource Vis}}">
+                    <StackPanel>
+                        <TextBlock Text="많이 나온 항목" Style="{StaticResource CardTitle}"/>
+                        <ItemsControl ItemsSource="{Binding UtilityAlerts}">
+                            <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" Margin="0,3" TextWrapping="Wrap" Foreground="{StaticResource TextBrush}"/></DataTemplate></ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+                    <StackPanel>
+                        <TextBlock Text="최근 12달 관리비·공과금 (막대에 마우스를 올리면 항목별)" Style="{StaticResource CardTitle}"/>
+                        <TextBlock Style="{StaticResource EmptyText}" TextWrapping="Wrap" Visibility="{Binding Utility.Empty, Converter={StaticResource BoolVis}}"
+                                   Text="관리비·공과금 내역이 없어요. 분류를 주거/관리비·공과금·통신비로 넣고, 내용에 전기·가스·수도처럼 적으면 항목별로 나눠 보여요."/>
+                        <ItemsControl ItemsSource="{Binding UtilityMonths}" Height="170">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid ToolTip="{Binding Tip}" Background="Transparent">
+                                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                                        <TextBlock Text="{Binding Short}" FontSize="10" Foreground="{StaticResource SubTextBrush}" HorizontalAlignment="Center"/>
+                                        <Border Grid.Row="1" Width="20" CornerRadius="3,3,0,0" VerticalAlignment="Bottom" HorizontalAlignment="Center"
+                                                Height="{Binding Ratio, Converter={StaticResource RatioLen}, ConverterParameter=120}">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="#9DB7FF"/>
+                                                    <Style.Triggers><DataTrigger Binding="{Binding Selected}" Value="True"><Setter Property="Background" Value="{StaticResource PrimaryBrush}"/></DataTrigger></Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                        </Border>
+                                        <TextBlock Grid.Row="2" Text="{Binding Label}" FontSize="11" Foreground="{StaticResource SubTextBrush}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Text="항목별 비교 (누르면 그 달 내역)" Style="{StaticResource CardTitle}"/>
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="130"/><ColumnDefinition Width="*"/><ColumnDefinition Width="110"/><ColumnDefinition Width="110"/><ColumnDefinition Width="110"/><ColumnDefinition Width="110"/><ColumnDefinition Width="190"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="항목" Style="{StaticResource SubText}"/>
+                            <TextBlock Grid.Column="2" Text="이번 달" Style="{StaticResource SubText}" HorizontalAlignment="Right"/>
+                            <TextBlock Grid.Column="3" Text="지난달" Style="{StaticResource SubText}" HorizontalAlignment="Right"/>
+                            <TextBlock Grid.Column="4" Text="3달 평균" Style="{StaticResource SubText}" HorizontalAlignment="Right"/>
+                            <TextBlock Grid.Column="5" Text="작년 같은 달" Style="{StaticResource SubText}" HorizontalAlignment="Right"/>
+                            <TextBlock Grid.Column="6" Text="변화" Style="{StaticResource SubText}" HorizontalAlignment="Right"/>
+                        </Grid>
+                        <ItemsControl ItemsSource="{Binding UtilityRows}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource RowButton}" Padding="0,6"
+                                            Command="{Binding DataContext.DrillUtilityCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="130"/><ColumnDefinition Width="*"/><ColumnDefinition Width="110"/><ColumnDefinition Width="110"/><ColumnDefinition Width="110"/><ColumnDefinition Width="110"/><ColumnDefinition Width="190"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding Label}" FontSize="13" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center"/>
+                                            <ProgressBar Grid.Column="1" Style="{StaticResource Bar}" Value="{Binding Ratio, Mode=OneWay}" Foreground="{Binding ColorHex}" Margin="6,0,10,0"/>
+                                            <TextBlock Grid.Column="2" Text="{Binding ThisText}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="3" Text="{Binding LastMonthText}" FontSize="13" Foreground="{StaticResource SubTextBrush}" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="4" Text="{Binding Avg3Text}" FontSize="13" Foreground="{StaticResource SubTextBrush}" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="5" Text="{Binding LastYearText}" FontSize="13" Foreground="{StaticResource SubTextBrush}" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="6" Text="{Binding ChangeText}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="{StaticResource SubTextBrush}"/>
+                                                        <Style.Triggers><DataTrigger Binding="{Binding Up}" Value="True"><Setter Property="Foreground" Value="{StaticResource ExpenseBrush}"/><Setter Property="FontWeight" Value="SemiBold"/></DataTrigger></Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Style="{StaticResource SubText}" Margin="0,8,0,0" TextWrapping="Wrap"
+                                   Text="분류 주거/관리비·공과금·통신비 내역을 모아요. 내용에 전기·한전 / 가스·도시가스 / 수도 / 인터넷·휴대폰이 있으면 그 항목으로 나눠요."/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- ── 연말정산 도우미 (공통 YearEndTax) ── -->
+            <StackPanel Visibility="{Binding IsTax, Converter={StaticResource BoolVis}}">
+                <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+                    <WrapPanel>
+                        <StackPanel Margin="0,0,16,4">
+                            <TextBlock Text="연도" Style="{StaticResource FieldLabel}" Margin="0,0,0,3"/>
+                            <ComboBox ItemsSource="{Binding TaxYears}" SelectedItem="{Binding TaxYear}" Width="90"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,12,4">
+                            <TextBlock Text="남편 총급여 (원천징수영수증)" Style="{StaticResource FieldLabel}" Margin="0,0,0,3"/>
+                            <TextBox Style="{StaticResource InputBox}" Text="{Binding HusbandSalary, UpdateSourceTrigger=PropertyChanged}" Width="170"/>
+                        </StackPanel>
+                        <StackPanel Margin="0,0,12,4">
+                            <TextBlock Text="아내 총급여" Style="{StaticResource FieldLabel}" Margin="0,0,0,3"/>
+                            <TextBox Style="{StaticResource InputBox}" Text="{Binding WifeSalary, UpdateSourceTrigger=PropertyChanged}" Width="170"/>
+                        </StackPanel>
+                        <Button Style="{StaticResource PrimaryButton}" Content="총급여 저장" Command="{Binding SaveSalaryCommand}" VerticalAlignment="Bottom" Margin="0,0,16,4"/>
+                        <TextBlock Text="{Binding TaxTotalText}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource PrimaryBrush}" VerticalAlignment="Bottom" Margin="0,0,0,8"/>
+                    </WrapPanel>
+                </Border>
+
+                <ItemsControl ItemsSource="{Binding TaxPeople}" Margin="-8,0">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Style="{StaticResource Card}" Margin="8,0,8,16">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding SalaryText}" Style="{StaticResource SubText}" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding Owner}" Style="{StaticResource CardTitle}" Foreground="{Binding Owner, Converter={StaticResource OwnerBrush}}"/>
+                                    </DockPanel>
+                                    <TextBlock Text="{Binding ThresholdText}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" Margin="0,2,0,6"/>
+                                    <ProgressBar Style="{StaticResource Bar}" Value="{Binding ThresholdRatio, Mode=OneWay}" Foreground="{StaticResource PrimaryBrush}" Margin="0,0,0,10"/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+                                        <TextBlock Text="신용카드 (15%)" Style="{StaticResource SubText}" Margin="0,2"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding Credit, StringFormat={}{0:N0}원}" HorizontalAlignment="Right" Margin="0,2"/>
+                                        <TextBlock Grid.Row="1" Text="체크카드·간편결제 (30%)" Style="{StaticResource SubText}" Margin="0,2"/>
+                                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Check, StringFormat={}{0:N0}원}" HorizontalAlignment="Right" Margin="0,2"/>
+                                        <TextBlock Grid.Row="2" Text="공제 안 되는 카드 사용 (관리비·보험 등)" Style="{StaticResource SubText}" Margin="0,2"/>
+                                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Excluded, StringFormat={}{0:N0}원}" HorizontalAlignment="Right" Foreground="{StaticResource SubTextBrush}" Margin="0,2"/>
+                                        <TextBlock Grid.Row="3" Text="이 속도면 12월까지" Style="{StaticResource SubText}" Margin="0,2"/>
+                                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding ProjectedUsed, StringFormat={}{0:N0}원}" HorizontalAlignment="Right" Foreground="{StaticResource SubTextBrush}" Margin="0,2"/>
+                                        <TextBlock Grid.Row="4" Text="예상 소득공제" FontWeight="SemiBold" Margin="0,6,0,2"/>
+                                        <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding DeductionText}" FontWeight="SemiBold" FontSize="15" Foreground="{StaticResource PrimaryBrush}" HorizontalAlignment="Right" Margin="0,6,0,2"/>
+                                    </Grid>
+                                    <TextBlock Text="{Binding MedicalText}" Style="{StaticResource SubText}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                    <Border Background="#EEF2FD" CornerRadius="8" Padding="10,8" Margin="0,10,0,0">
+                                        <TextBlock Text="{Binding Advice}" TextWrapping="Wrap" Foreground="{StaticResource TextBrush}"/>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Text="둘이 같이 보면" Style="{StaticResource CardTitle}"/>
+                        <ItemsControl ItemsSource="{Binding TaxTips}">
+                            <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding StringFormat=• {0}}" Margin="0,3" TextWrapping="Wrap" Foreground="{StaticResource TextBrush}"/></DataTemplate></ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Style="{StaticResource SubText}" Margin="0,8,0,0" TextWrapping="Wrap"
+                                   Text="가계부 내역으로 계산한 참고용 금액이에요. 실제 공제액은 홈택스 연말정산 간소화 자료로 확인하세요."/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

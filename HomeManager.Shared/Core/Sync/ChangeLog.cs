@@ -269,6 +269,7 @@ namespace HomeManager.Core.Sync
             (_, "Cards") => "카드",
             (_, "Recurrings") => "고정",
             (_, "Budgets") => "예산",
+            (_, "TaxSalaries") => "연말정산",
             (_, "Stocks") => "주식",
             (_, "Vehicles") => "차량",
             (_, "FuelLogs") => "주유",

@@ -10,6 +10,13 @@ namespace HomeManager.Core.Services
     /// 메모·일기·쇼핑·일정 저장소. 가계부와 같은 폴더(설정 › 데이터에서 바꾼 공유 폴더 포함)에 저장하고
     /// 저장할 때마다 .bak + 하루 한 번 backup 폴더에 백업합니다.
     /// </summary>
+    /// <summary>메모·일기·쇼핑·일정 중 하나가 저장됨 (폰 홈 화면 위젯 갱신 등)</summary>
+    public static class LifeStoreEvents
+    {
+        public static event Action<string>? Saved;
+        public static void RaiseSaved(string file) { try { Saved?.Invoke(file); } catch { } }
+    }
+
     public class LifeStore<T> where T : new()
     {
         private static readonly JsonSerializerOptions Opts = new()
@@ -122,6 +129,7 @@ namespace HomeManager.Core.Services
                 AppLog.Info($"저장: {label}");
                 // 변경 기록 (누가·언제·무엇을) — changes.json, 동기화로 다른 기기와 공유
                 HomeManager.Core.Sync.ChangeLog.RecordDiff(_fileName, before, json, label);
+                LifeStoreEvents.RaiseSaved(_fileName);
             }
             catch (Exception ex) { LastError = $"저장 실패: {ex.Message}"; AppLog.Error($"{_fileName} 저장 실패", ex); }
         }

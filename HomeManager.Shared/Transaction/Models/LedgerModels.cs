@@ -23,6 +23,20 @@ namespace HomeManager.Transaction.Models
         // 주식 (변동자산)
         public List<StockHolding> Stocks { get; set; } = new();
         public decimal UsdKrw { get; set; }          // 마지막으로 받은 원/달러 환율
+
+        // 연말정산 도우미: 해마다 사람별 총급여 (입력한 것만)
+        public List<TaxSalary> TaxSalaries { get; set; } = new();
+    }
+
+    /// <summary>연말정산 도우미용 총급여 (Id = "연도-사람"이라 두 기기에서 넣어도 하나로 합쳐짐)</summary>
+    public class TaxSalary
+    {
+        public string  Id     { get; set; } = "";
+        public int     Year   { get; set; }
+        public string  Owner  { get; set; } = "";
+        public decimal Amount { get; set; }
+        public string  Name => $"{Year}년 {Owner} 총급여";
+        public static string IdOf(int year, string owner) => $"{year}-{owner}";
     }
 
     public static class Owners

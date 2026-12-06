@@ -40,6 +40,7 @@ namespace HomeManager.Transaction.ViewModels
 
         public override void Refresh()
         {
+            if (!IsSpend) { RefreshExtras(); return; }
             var list = Store.Query(From, To, Owner).ToList();
             var exp = list.Where(e => e.Type == EntryTypes.Expense).ToList();
             Income = list.Where(e => e.Type == EntryTypes.Income).Sum(e => e.Amount);
