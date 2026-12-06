@@ -109,6 +109,8 @@ public static class MobileUpdater
 			await DownloadAsync(info, path);
 #if ANDROID
 			if (!await AndroidSelfInstaller.EnsurePermissionAsync()) return false;
+			// 이 폰에서 설치 세션이 바로 취소된 적 있으면 → 안드로이드 설치 화면으로 (그쪽은 어느 폰에서나 됨)
+			if (AndroidSelfInstaller.PreferInstallScreen) { await AndroidSelfInstaller.OpenInstallScreenAsync(path); return true; }
 			AppLog.Info($"폰 업데이트 {info.VersionText} 설치 시작 (설치 세션)");
 			Toast.Show("설치 중이에요. 끝나면 앱이 닫히니 다시 열어 주세요");
 			await AndroidSelfInstaller.InstallAsync(path);
