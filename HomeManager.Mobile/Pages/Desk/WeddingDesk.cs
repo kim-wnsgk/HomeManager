@@ -160,7 +160,6 @@ public static class WeddingDesk
 			var priceLabel = _book == WeddingBooks.Honeymoon ? "결제 금액" : _book == WeddingBooks.Dowry ? "산 가격" : "계약 금액";
 			var dateLabel = _book switch { WeddingBooks.Dowry => "받는 날", WeddingBooks.Honeymoon => "날짜", _ => "날짜 (예약·잔금일)" };
 			var editor = DK.Stack(0,
-				head,
 				Fld("분류", eCatBox),
 				Fld("이름", eNameBox),
 				Fld("업체 · 어디서", eVendorBox),
@@ -169,11 +168,11 @@ public static class WeddingDesk
 				Fld("결제 방식", eMethodBox),
 				_eSourceField,
 				DK.Cols("*,10,*", 0, Fld("상태", eStatusBox), new ContentView(), Fld(dateLabel, DK.Cols("Auto,*", 0, eHasDateRow, DK.Input(_eDate)))),
-				Fld("메모", DK.Input(_eMemo)),
-				_error,
-				DK.Cols("Auto,*,Auto", 0, _deleteHolder, new ContentView(), _saveHolder));
-			((View)editor.Children[^1]).Margin = new Thickness(0, 14, 0, 0);
-			var editorCard = DK.Card(new ScrollView { Content = editor }, 16);
+				Fld("메모", DK.Input(_eMemo)));
+			// 칸이 많아 창이 작으면 입력칸만 스크롤, 제목·저장 버튼은 항상 보이게 (PC와 같음)
+			var buttons = DK.Cols("Auto,*,Auto", 0, _deleteHolder, new ContentView(), _saveHolder);
+			buttons.Margin = new Thickness(0, 14, 0, 0);
+			var editorCard = DK.Card(Rows(("Auto", head), ("*", new ScrollView { Content = editor }), ("Auto", DK.Stack(0, _error, buttons))), 16);
 
 			var body = DK.Cols("*,16,330", 0, left, new ContentView(), editorCard);
 			NewItem();
