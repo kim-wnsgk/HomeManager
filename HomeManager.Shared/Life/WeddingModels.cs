@@ -50,7 +50,9 @@ namespace HomeManager.Wedding
         /// <summary>돈을 받은 쪽 (결혼가계부의 축의금·부모님 지원)</summary>
         public const string Income  = "수입";
         public const string Expense = "지출";
-        public static bool IsIncomeCategory(string cat) => cat is "축의금" or "부모님 지원";
+        /// <summary>기본 수입 분류 (사용자가 바꾸면 WeddingData.IncomeCategories)</summary>
+        public static readonly string[] DefaultIncomeCategories = { "축의금", "부모님 지원" };
+        public static bool IsIncomeCategory(string cat) => DefaultIncomeCategories.Contains(cat);
 
         /// <summary>누가 냈는지</summary>
         public static readonly string[] Payers = { "남편", "아내", "공동", "양가", "신랑측", "신부측" };
@@ -65,6 +67,10 @@ namespace HomeManager.Wedding
         public string    HoneymoonPlace { get; set; } = "";
         public DateTime? HoneymoonStart { get; set; }
         public DateTime? HoneymoonEnd   { get; set; }
+        /// <summary>장부별 분류 목록 (사용자가 편집한 것, 키: 결혼/혼수/신행). 없으면 기본 분류 — WeddingCategories</summary>
+        public Dictionary<string, List<string>> Categories { get; set; } = new();
+        /// <summary>수입으로 칠 분류 (결혼 장부). null이면 기본(축의금·부모님 지원)</summary>
+        public List<string>? IncomeCategories { get; set; }
     }
 
     public class WeddingItem
@@ -121,12 +127,16 @@ namespace HomeManager.Wedding
         }
 
         /// <summary>저장 전 정리: 빈 상태·분류 채우기, 수입 분류면 수입으로</summary>
-        public static void FixUp(WeddingItem i)
+        public static void FixUp(WeddingItem i) => FixUp(i, null);
+
+        /// <summary>저장 전 정리 (d가 있으면 사용자가 정한 수입 분류 기준)</summary>
+        public static void FixUp(WeddingItem i, WeddingData? d)
         {
             if (!WeddingBooks.List.Contains(i.Book)) i.Book = WeddingBooks.Wedding;
             if (string.IsNullOrWhiteSpace(i.Category)) i.Category = "기타";
             if (string.IsNullOrWhiteSpace(i.Status) || !WeddingBooks.Statuses(i.Book).Contains(i.Status)) i.Status = WeddingBooks.FirstStatus(i.Book);
-            i.Kind = i.Book == WeddingBooks.Wedding && WeddingBooks.IsIncomeCategory(i.Category) ? WeddingBooks.Income : WeddingBooks.Expense;
+            var income = d != null ? WeddingCategories.IsIncome(d, i.Book, i.Category) : i.Book == WeddingBooks.Wedding && WeddingBooks.IsIncomeCategory(i.Category);
+            i.Kind = income ? WeddingBooks.Income : WeddingBooks.Expense;
             if (i.Budget < 0) i.Budget = 0;
             if (i.Price < 0) i.Price = 0;
             if (i.Paid < 0) i.Paid = 0;

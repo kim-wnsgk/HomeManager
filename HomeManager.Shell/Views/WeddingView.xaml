@@ -110,6 +110,8 @@
                                 <TextBlock Text="분류" Style="{StaticResource FieldLabel}" Margin="0,0,0,3"/>
                                 <ComboBox ItemsSource="{Binding FilterCategories}" SelectedItem="{Binding CategoryFilter}" Width="130"/>
                             </StackPanel>
+                            <Button Style="{StaticResource LinkButton}" Content="분류 편집" Command="{Binding EditCategoriesCommand}" VerticalAlignment="Bottom" Margin="-8,0,14,10"
+                                    ToolTip="이 장부의 분류를 추가·이름 바꾸기·순서·지우기"/>
                             <StackPanel Margin="0,0,14,4">
                                 <TextBlock Text="상태" Style="{StaticResource FieldLabel}" Margin="0,0,0,3"/>
                                 <ComboBox ItemsSource="{Binding StatusFilters}" SelectedItem="{Binding StatusFilter}" Width="120"/>

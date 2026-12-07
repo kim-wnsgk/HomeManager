@@ -31,7 +31,7 @@ public static class WeddingDesk
 		private static WeddingData Data => WeddingVM.Store.Data;
 		private string Title => WeddingBooks.Title(_book);
 		private bool IsHoneymoon => _book == WeddingBooks.Honeymoon;
-		private string[] Cats => WeddingBooks.Categories(_book);
+		private string[] Cats => WeddingCategories.List(Data, _book);   // 사용자가 편집한 분류 (없으면 기본)
 		private string[] Statuses => WeddingBooks.Statuses(_book);
 
 		private string _catFilter = "전체", _statusFilter = "전체", _search = "";
@@ -126,7 +126,11 @@ public static class WeddingDesk
 			(var stBox, _statusPicker) = ComboBox(new[] { "전체" }.Concat(Statuses).ToList(), "전체", c => { if (_loading) return; _statusFilter = c; Redraw(); }, 140);
 			var (searchBox, searchEntry) = SearchBox("이름·업체·메모 검색", t => { _search = t; Redraw(); }, width: 200);
 			var clear = DK.LinkButton("필터 초기화", () => { _loading = true; _catPicker.SelectedItem = "전체"; _statusPicker.SelectedItem = "전체"; searchEntry.Text = ""; _loading = false; _catFilter = _statusFilter = "전체"; _search = ""; Redraw(); });
-			var filterRow = new HorizontalStackLayout { Spacing = 10, Children = { Labeled("분류", catBox), Labeled("상태", stBox), Labeled("검색", searchBox), clear } };
+			// 분류 편집 (이 장부만, PC와 같음)
+			var editCats = DK.LinkButton("분류 편집", () => _ = WeddingCategoryDesk.ShowAsync(_book, AfterCategoriesChanged));
+			ToolTipProperties.SetText(editCats, "이 장부의 분류를 추가·이름 바꾸기·순서·지우기");
+			editCats.VerticalOptions = LayoutOptions.End; editCats.Margin = new Thickness(-4, 0, 4, 8);
+			var filterRow = new HorizontalStackLayout { Spacing = 10, Children = { Labeled("분류", catBox), editCats, Labeled("상태", stBox), Labeled("검색", searchBox), clear } };
 			// 항목 / 한눈에 보기 (PC와 같음)
 			var (mode, _) = DK.Seg(new[] { "항목", "한눈에 보기" }, _overviewMode ? "한눈에 보기" : "항목", v =>
 			{
@@ -262,9 +266,44 @@ public static class WeddingDesk
 
 		private static View Right(Label l) { l.HorizontalOptions = LayoutOptions.End; l.VerticalOptions = LayoutOptions.Center; return l; }
 
+		/// <summary>분류 칸(필터·입력)을 지금 분류 목록에 맞춤 — 바뀌었을 때만</summary>
+		private void SyncCats()
+		{
+			if (_catPicker == null || _eCat == null) return;
+			var was = _loading; _loading = true;
+			var cats = Cats;
+			// 입력칸: 고치는 항목의 분류가 목록에 없으면(기본으로 되돌린 뒤 등) 끝에 붙여 보여 줌
+			var eList = cats.ToList();
+			if (_editing != null && !eList.Contains(_editing.Category)) eList.Add(_editing.Category);
+			if (_eCat.ItemsSource is not List<string> eOld || !eOld.SequenceEqual(eList))
+			{
+				var sel = _eCat.SelectedItem as string;
+				_eCat.ItemsSource = eList;
+				_eCat.SelectedItem = sel != null && eList.Contains(sel) ? sel : _editing?.Category ?? eList[0];
+			}
+			// 필터: 전체 + 분류 + 목록에 없는 분류를 쓰는 항목 (PC와 같음)
+			var used = Data.Items.Where(i => i.Book == _book).Select(i => i.Category);
+			var fList = new[] { "전체" }.Concat(cats).Concat(used.Where(c => !cats.Contains(c)).Distinct()).ToList();
+			if (_catPicker.ItemsSource is not List<string> fOld || !fOld.SequenceEqual(fList))
+			{
+				if (!fList.Contains(_catFilter)) _catFilter = "전체";
+				_catPicker.ItemsSource = fList;
+				_catPicker.SelectedItem = _catFilter;
+			}
+			_loading = was;
+		}
+
+		/// <summary>분류 편집 창에서 바꿀 때마다: 목록·필터·입력칸 새로</summary>
+		private void AfterCategoriesChanged()
+		{
+			Redraw();
+			UpdateIncome();
+		}
+
 		private void Redraw()
 		{
 			_loading = true;
+			SyncCats();
 			if (_overviewCard != null) RedrawOverview();
 			var all = Data.Items.Where(i => i.Book == _book).ToList();
 			var s = _search.Trim();
@@ -406,7 +445,8 @@ public static class WeddingDesk
 		{
 			_editing = i;
 			_editorTitle.Text = "항목 수정";
-			_eCat.SelectedItem = Cats.Contains(i.Category) ? i.Category : null;
+			SyncCats();
+			_eCat.SelectedItem = i.Category;
 			_eName.Text = i.Name; _eVendor.Text = i.Vendor;
 			(_ePaid.Text, _eRemain.Text) = WeddingLogic.MoneyInputs(i);
 			_ePaidBy.SelectedItem = i.PaidBy; _eStatus.SelectedItem = i.Status;
@@ -429,7 +469,7 @@ public static class WeddingDesk
 			UpdateMoneyHint();
 		}
 
-		private bool IsIncomeNow => _book == WeddingBooks.Wedding && WeddingBooks.IsIncomeCategory(_eCat.SelectedItem as string ?? "");
+		private bool IsIncomeNow => WeddingCategories.IsIncome(Data, _book, _eCat.SelectedItem as string ?? "");
 
 		private void UpdateMoneyHint()
 		{
@@ -454,7 +494,7 @@ public static class WeddingDesk
 			WeddingPay.Apply(i, (_ePay.SelectedItem as Opt)?.Id);
 			i.Date = _eHasDate.IsChecked ? _eDate.Date.Date : null;
 			i.ContractDate = _eHasContract.IsChecked ? _eContract.Date.Date : null; i.Memo = (_eMemo.Text ?? "").Trim();
-			WeddingLogic.FixUp(i);
+			WeddingLogic.FixUp(i, Data);
 			if (isNew) Data.Items.Add(i);
 			Save($"{Title} {(isNew ? "추가" : "수정")}: {i.Name}");
 			ToastUndo(isNew ? $"✔ '{i.Name}' 추가했어요" : $"✔ '{i.Name}' 수정했어요", () => Restore(snap));
@@ -539,6 +579,7 @@ public static class WeddingDesk
 			if (old == null) return;
 			Data.Items = old.Items; Data.Budgets = old.Budgets; Data.WeddingDate = old.WeddingDate;
 			Data.HoneymoonStart = old.HoneymoonStart; Data.HoneymoonEnd = old.HoneymoonEnd; Data.HoneymoonPlace = old.HoneymoonPlace;
+			Data.Categories = old.Categories; Data.IncomeCategories = old.IncomeCategories;   // PC Restore(전부 복사)와 같게
 			Save($"{Title} 되돌리기");
 			_editing = null;
 			NewItem();

@@ -73,7 +73,9 @@ namespace HomeManager.Shell.ViewModels
         public string Book { get; }
         public string Title => WeddingBooks.Title(Book);
         public string Help => WeddingBooks.Help(Book);
-        public string[] CategoryList => WeddingBooks.Categories(Book);
+        /// <summary>분류 목록 (사용자가 편집한 것, 없으면 기본) — 바뀔 때만 새로 알림</summary>
+        private string[] _categoryList = Array.Empty<string>();
+        public string[] CategoryList => _categoryList;
         public string[] StatusList => WeddingBooks.Statuses(Book);
         public string[] PayerList => WeddingBooks.Payers;
         public bool IsWedding => Book == WeddingBooks.Wedding;
@@ -163,7 +165,7 @@ namespace HomeManager.Shell.ViewModels
         public bool IsEditing => Editing != null;
         public string EditorTitle => IsEditing ? "항목 수정" : "새 항목";
         public string SaveText => IsEditing ? "수정 저장" : "추가";
-        public bool EIsIncome => IsWedding && WeddingBooks.IsIncomeCategory(ECategory);
+        public bool EIsIncome => WeddingCategories.IsIncome(Data, Book, ECategory ?? "");
         partial void OnEditingChanged(WeddingItem? value) { OnPropertyChanged(nameof(IsEditing)); OnPropertyChanged(nameof(EditorTitle)); OnPropertyChanged(nameof(SaveText)); }
         partial void OnECategoryChanged(string value)
         {
@@ -176,6 +178,7 @@ namespace HomeManager.Shell.ViewModels
         public WeddingViewModel(string book)
         {
             Book = book;
+            _categoryList = WeddingCategories.List(Data, Book);
             NewItem();
             Refresh();
         }
@@ -185,6 +188,8 @@ namespace HomeManager.Shell.ViewModels
         public override void Refresh()
         {
             _loading = true;
+            var cats = WeddingCategories.List(Data, Book);
+            if (!cats.SequenceEqual(_categoryList)) { _categoryList = cats; OnPropertyChanged(nameof(CategoryList)); }
             var all = Data.Items.Where(i => i.Book == Book).ToList();
             FilterCategories = new[] { "전체" }.Concat(CategoryList.Where(c => all.Any(i => i.Category == c)))
                 .Concat(all.Select(i => i.Category).Where(c => !CategoryList.Contains(c)).Distinct()).ToList();
@@ -289,7 +294,7 @@ namespace HomeManager.Shell.ViewModels
             i.Name = EName; i.Vendor = EVendor ?? ""; WeddingLogic.ApplyMoney(i, EIsIncome, paid.Value, remain.Value);
             i.PaidBy = EPaidBy ?? "공동"; i.Status = EStatus ?? ""; i.Date = EDate; i.ContractDate = EContractDate; i.Memo = (EMemo ?? "").Trim();
             WeddingPay.Apply(i, EPayKey);
-            WeddingLogic.FixUp(i);
+            WeddingLogic.FixUp(i, Data);
             if (isNew) Data.Items.Add(i);
             Store.Save($"{Title} {(isNew ? "추가" : "수정")}: {i.Name}");
             ShowToast(isNew ? $"✔ '{i.Name}' 추가했어요" : $"✔ '{i.Name}' 수정했어요", () => Restore(snapshot));
@@ -318,6 +323,20 @@ namespace HomeManager.Shell.ViewModels
             Store.Save($"{Title} 상태: {row.Item.Name} → {row.Item.Status}");
             ShowToast($"'{row.Item.Name}' → {row.Item.Status}", () => Restore(snapshot));
             Refresh();
+        }
+
+        /// <summary>분류 편집 창 (이 장부만) — 바뀔 때마다 목록·필터·입력칸 새로</summary>
+        [RelayCommand]
+        private void EditCategories() => HomeManager.Shell.Views.WeddingCategoryDialog.Show(Store, Book, AfterCategoriesChanged);
+
+        private void AfterCategoriesChanged()
+        {
+            Refresh();
+            // 입력칸 분류: 이름이 바뀌었거나 지워졌으면 맞춰 줌
+            if (!CategoryList.Contains(ECategory))
+                ECategory = Editing != null ? Editing.Category : CategoryList[0];
+            OnPropertyChanged(nameof(EIsIncome)); OnPropertyChanged(nameof(ERemainLabel));
+            OnPropertyChanged(nameof(EMoneyHint)); OnPropertyChanged(nameof(HasMoneyHint));
         }
 
         [RelayCommand] private void ClearFilters() { CategoryFilter = "전체"; StatusFilter = "전체"; Search = ""; }

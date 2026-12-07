@@ -90,7 +90,7 @@ public partial class WeddingVM : ObservableObject
 	public void Refresh()
 	{
 		Store.ReloadIfChanged();
-		var cats = WeddingBooks.Categories(Book);
+		var cats = WeddingCategories.List(Data, Book);   // 사용자가 편집한 분류 순서
 		int Ord(string c) { var k = Array.IndexOf(cats, c); return k < 0 ? 999 : k; }
 		var all = Data.Items.Where(i => i.Book == Book).ToList();
 		var shown = all.Where(i => StatusFilter == "전체" || i.Status == StatusFilter).ToList();
@@ -147,6 +147,7 @@ public partial class WeddingVM : ObservableObject
 	[RelayCommand] private void SetStatusFilter(string s) => StatusFilter = s;
 	[RelayCommand] private void ToggleSetup() { ShowSetup = !ShowSetup; if (!ShowSetup) Refresh(); }
 	[RelayCommand] private Task Add() => VmPage.Push(WeddingEditPage.Create(Book, null));
+	[RelayCommand] private Task EditCategories() => VmPage.Push(WeddingCategoryPage.Create(Book));
 
 	[RelayCommand]
 	private void SaveSetup()
@@ -281,6 +282,12 @@ public static class WeddingPage
 			}
 		}.Visible(nameof(WeddingVM.ShowOverview));
 
+		// 항목 안내 + 분류 편집 버튼
+		var tapHint = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) } };
+		var hintLabel = Hint("항목을 누르면 다음 단계로 바꾸거나 고칠 수 있어요."); hintLabel.VerticalOptions = LayoutOptions.Center;
+		tapHint.Add(hintLabel, 0);
+		tapHint.Add(new Button { Text = "분류 편집 ›", Style = Sty("Small"), BackgroundColor = Colors.Transparent, Padding = new Thickness(6, 0, 0, 0), VerticalOptions = LayoutOptions.Center, Command = vm.EditCategoriesCommand }, 1);
+
 		var empty = Bound(nameof(WeddingVM.EmptyText), 13.5, color: "Sub");
 		empty.HorizontalTextAlignment = TextAlignment.Center; empty.Margin = new Thickness(24, 24);
 		empty.Visible(nameof(WeddingVM.EmptyText));
@@ -296,7 +303,7 @@ public static class WeddingPage
 						Card(head, stats, budgetLeft, income, bar, BoundHint(nameof(WeddingVM.ProgressText)), setupBtn, setup, ovBtn),
 						Pad(ovBody, 0, 0, 4),
 						Pad(Chips(vm, nameof(WeddingVM.StatusChips), nameof(WeddingVM.SetStatusFilterCommand)), 12, 2, 0),
-						Pad(Hint("항목을 누르면 다음 단계로 바꾸거나 고칠 수 있어요."), 16, 0, 0),
+						Pad(tapHint, 16, 0, 0),
 						empty,
 						Sections(nameof(WeddingVM.Groups), vm.TapCommand))
 				},
@@ -339,9 +346,31 @@ public partial class WeddingEditVM : ObservableObject
 		.Select(c => new Opt(c.Key, c.Text, c.Owner, "", c.Group) { Icon = c.Icon }).ToList();
 	[ObservableProperty] private Opt? _pay;
 
-	public bool IsIncome => Book == WeddingBooks.Wedding && WeddingBooks.IsIncomeCategory(Category);
+	private static WeddingData Data => WeddingVM.Store.Data;
+	private const string EditCats = "\u0001분류편집";   // "+ 분류" 칩 값
+	public bool IsIncome => WeddingCategories.IsIncome(Data, Book, Category);
 	public bool NotIncome => !IsIncome;
-	public List<Chip> CategoryChips => WeddingBooks.Categories(Book).Select(c => new Chip(c, c == Category)).ToList();
+	/// <summary>분류 칩 (편집한 목록 + 지금 분류가 목록에 없으면 그것도) + 끝에 "+ 분류"</summary>
+	public List<Chip> CategoryChips
+	{
+		get
+		{
+			var cats = WeddingCategories.List(Data, Book).ToList();
+			if (Category != "" && !cats.Contains(Category)) cats.Add(Category);
+			return cats.Select(c => new Chip(c, c == Category)).Append(new Chip("+ 분류", false, null, EditCats)).ToList();
+		}
+	}
+	/// <summary>분류 편집에서 돌아왔을 때: 칩·수입 여부 다시, 고른 분류가 없어졌으면 맞춤</summary>
+	public void RefreshCategories()
+	{
+		var cats = WeddingCategories.List(Data, Book);
+		if (!cats.Contains(Category))
+		{
+			if (_item != null && _item.Category != Category && cats.Contains(_item.Category)) Category = _item.Category;   // 이름 바뀜·지워져 옮겨짐
+			else if (_item == null) Category = cats[0];
+		}
+		OnCategoryChanged(Category);
+	}
 	public List<Chip> StatusChips => WeddingBooks.Statuses(Book).Select(s => new Chip(s, s == Status)).ToList();
 	public List<Chip> PayerChips => WeddingBooks.Payers.Select(p => new Chip(p, p == PaidBy)).ToList();
 	partial void OnCategoryChanged(string value) { OnPropertyChanged(nameof(CategoryChips)); OnPropertyChanged(nameof(IsIncome)); OnPropertyChanged(nameof(NotIncome)); OnPropertyChanged(nameof(RemainLabel)); OnPropertyChanged(nameof(MoneyHint)); }
@@ -352,7 +381,7 @@ public partial class WeddingEditVM : ObservableObject
 	{
 		Book = book; _item = item;
 		Pay = PayChoices[0];
-		if (item == null) { Category = WeddingBooks.Categories(book)[0]; Status = WeddingBooks.FirstStatus(book); return; }
+		if (item == null) { Category = WeddingCategories.List(Data, book)[0]; Status = WeddingBooks.FirstStatus(book); return; }
 		Category = item.Category; Name = item.Name; Vendor = item.Vendor;
 		(Paid, Remain) = WeddingLogic.MoneyInputs(item);
 		PaidBy = item.PaidBy; Status = item.Status; HasDate = item.Date != null; Date = item.Date ?? DateTime.Today; Memo = item.Memo;
@@ -360,7 +389,12 @@ public partial class WeddingEditVM : ObservableObject
 		Pay = PayChoices.FirstOrDefault(o => o.Id == WeddingPay.ChoiceOf(WeddingPay.AllChoices(AppState.Store), item).Key);
 	}
 
-	[RelayCommand] private void SetCategory(string c) => Category = c;
+	[RelayCommand]
+	private async Task SetCategory(string c)
+	{
+		if (c == EditCats) { await VmPage.Push(WeddingCategoryPage.Create(Book)); return; }
+		Category = c;
+	}
 	[RelayCommand] private void SetStatus(string s) => Status = s;
 	[RelayCommand] private void SetPaidBy(string p) => PaidBy = p;
 
@@ -379,7 +413,7 @@ public partial class WeddingEditVM : ObservableObject
 		i.Category = Category; i.Name = Name; i.Vendor = Vendor ?? ""; WeddingLogic.ApplyMoney(i, IsIncome, pd.Value, r.Value);
 		i.PaidBy = PaidBy; i.Status = Status; i.Date = HasDate ? Date.Date : null; i.ContractDate = HasContract && HasContractDate ? ContractDate.Date : null; i.Memo = (Memo ?? "").Trim();
 		WeddingPay.Apply(i, Pay?.Id);
-		WeddingLogic.FixUp(i);
+		WeddingLogic.FixUp(i, WeddingVM.Store.Data);
 		if (isNew) WeddingVM.Store.Data.Items.Add(i);
 		WeddingVM.Store.Save($"{title} {(isNew ? "추가" : "수정")}: {i.Name}");
 		await VmPage.Pop();
@@ -408,7 +442,7 @@ public static class WeddingEditPage
 	public static Page Create(string book, WeddingItem? item)
 	{
 		var vm = new WeddingEditVM(book, item);
-		var page = new VmPage(item == null ? $"{WeddingBooks.Title(book)} · 새 항목" : "항목 고치기", vm, null);
+		var page = new VmPage(item == null ? $"{WeddingBooks.Title(book)} · 새 항목" : "항목 고치기", vm, vm.RefreshCategories);
 		var paidRow = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Star) }, ColumnSpacing = 10 };
 		paidRow.Add(Field(WeddingLogic.PaidLabel, Money(nameof(WeddingEditVM.Paid))).Visible(nameof(WeddingEditVM.NotIncome)), 0);
 		var remainLabel = new Label { Style = Sty("Field") };
