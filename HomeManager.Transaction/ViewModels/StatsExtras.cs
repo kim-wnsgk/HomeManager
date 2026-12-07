@@ -12,14 +12,19 @@ namespace HomeManager.Transaction.ViewModels
         public const string SecSpend = "지출 통계";
         public const string SecUtility = "관리비·공과금";
         public const string SecTax = "연말정산";
+        public const string SecReview = "올해 결산";
         [ObservableProperty] private string _section = SecSpend;
         public bool IsSpend => Section == SecSpend;
         public bool IsUtility => Section == SecUtility;
         public bool IsTax => Section == SecTax;
+        public bool IsReview => Section == SecReview;
+        /// <summary>기간 표시줄은 지출 통계·공과금에서만</summary>
+        public bool ShowPeriod => IsSpend || IsUtility;
         [RelayCommand] private void SetSection(string s) => Section = s;
         partial void OnSectionChanged(string value)
         {
             OnPropertyChanged(nameof(IsSpend)); OnPropertyChanged(nameof(IsUtility)); OnPropertyChanged(nameof(IsTax));
+            OnPropertyChanged(nameof(IsReview)); OnPropertyChanged(nameof(ShowPeriod));
             Refresh();
         }
 
@@ -65,6 +70,22 @@ namespace HomeManager.Transaction.ViewModels
             Refresh();
         }
 
+        // ── 올해 결산 ──
+        public int[] ReviewYears => new[] { DateTime.Today.Year, DateTime.Today.Year - 1, DateTime.Today.Year - 2 };
+        [ObservableProperty] private int _reviewYear = DateTime.Today.Month <= 1 ? DateTime.Today.Year - 1 : DateTime.Today.Year;
+        partial void OnReviewYearChanged(int value) => Refresh();
+        [ObservableProperty] private YearReview.Result? _review;
+        [RelayCommand] private void EditBiggest() { if (Review?.Biggest is { } e) Dialogs.EditEntry(e, null, e.Owner); }
+        [RelayCommand]
+        private void DrillReviewCategory(YearReview.Item? i)
+        {
+            if (i == null || Review == null) return;
+            var h = Root.History;
+            h.Period = Periods.Custom; h.From = Review.From; h.To = Review.To;
+            h.Search = ""; h.TypeFilter = EntryTypes.Expense; h.CategoryFilter = i.Name;
+            Root.Tab = "History";
+        }
+
         private void RefreshExtras()
         {
             if (IsUtility)
@@ -75,6 +96,7 @@ namespace HomeManager.Transaction.ViewModels
                 OnPropertyChanged(nameof(UtilityMonths)); OnPropertyChanged(nameof(UtilityRows));
                 OnPropertyChanged(nameof(UtilityAlerts)); OnPropertyChanged(nameof(UtilityTitle));
             }
+            if (IsReview) Review = YearReview.Compute(Store, ReviewYear, Owner);
             if (IsTax)
             {
                 Tax = YearEndTax.Compute(Store, TaxYear);

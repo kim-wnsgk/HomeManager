@@ -117,13 +117,13 @@ public static class StatsPage
 		totals.Add(new VerticalStackLayout { Children = { Hint("남은 돈"), Bound(nameof(StatsVM.NetText), 16, true) } }, 2);
 		// 지출 통계 / 관리비·공과금 / 연말정산 (공과금·연말정산은 코드로 그림)
 		var extra = new ContentView();
-		vm.ExtraChanged += () => extra.Content = vm.IsUtility ? StatsExtrasView.Utility(vm) : vm.IsTax ? StatsExtrasView.Tax(vm) : null;
+		vm.ExtraChanged += () => extra.Content = vm.IsUtility ? StatsExtrasView.Utility(vm) : vm.IsTax ? StatsExtrasView.Tax(vm) : vm.IsReview ? StatsExtrasView.Review(vm) : null;
 		page.Content = new ScrollView
 		{
 			Content = Stack(
 				Pad(Chips(vm, nameof(StatsVM.SectionChips), nameof(StatsVM.SetSectionCommand)), 12, 6, 0),
 				Pad(Chips(vm, nameof(StatsVM.OwnerChips), nameof(StatsVM.SetOwnerCommand)), 12, 0, 0).Visible(nameof(StatsVM.IsTax), invert: true),
-				Pad(Chips(vm, nameof(StatsVM.PeriodChips), nameof(StatsVM.SetPeriodCommand)), 12, 0, 0).Visible(nameof(StatsVM.IsTax), invert: true),
+				Pad(Chips(vm, nameof(StatsVM.PeriodChips), nameof(StatsVM.SetPeriodCommand)), 12, 0, 0).Visible(nameof(StatsVM.ShowPeriod)),
 				extra,
 				Spend(
 				Card(BoundHint(nameof(StatsVM.RangeText)), totals, BoundHint(nameof(StatsVM.AvgText))),

@@ -88,6 +88,13 @@ public static class StatsDesk
 				box.Add(h);
 				box.Add(StatsDeskExtras.UtilityView(per.To));
 			}
+			else if (sec[0] == StatsDeskExtras.Review)
+			{
+				var h = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, Margin = new Thickness(0, 0, 0, 12) };
+				h.Add(P.OwnerSeg(), 1);
+				box.Add(h);
+				box.Add(StatsDeskExtras.ReviewView(rebuild));
+			}
 			else box.Add(StatsDeskExtras.TaxView(rebuild));
 			return box;
 		}

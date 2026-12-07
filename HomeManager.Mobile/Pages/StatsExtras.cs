@@ -11,22 +11,30 @@ namespace HomeManager.Mobile.Pages;
 /// <summary>폰 통계 위쪽 전환: 지출 통계 / 관리비·공과금 / 연말정산 (PC·맥과 같은 공통 계산)</summary>
 public partial class StatsVM
 {
-	public static readonly string[] Sections = { "지출 통계", "관리비·공과금", "연말정산" };
+	public static readonly string[] Sections = { "지출 통계", "관리비·공과금", "연말정산", "올해 결산" };
 	[ObservableProperty] private string _section = "지출 통계";
 	[ObservableProperty] private List<Chip> _sectionChips = new();
 	public bool IsSpend => Section == Sections[0];
 	public bool IsUtility => Section == Sections[1];
 	public bool IsTax => Section == Sections[2];
+	public bool IsReview => Section == Sections[3];
+	public bool ShowPeriod => IsSpend || IsUtility;
 	[RelayCommand] private void SetSection(string s) => Section = s;
 	partial void OnSectionChanged(string value)
 	{
 		OnPropertyChanged(nameof(IsSpend)); OnPropertyChanged(nameof(IsUtility)); OnPropertyChanged(nameof(IsTax));
+		OnPropertyChanged(nameof(IsReview)); OnPropertyChanged(nameof(ShowPeriod));
 		Refresh();
 	}
 
 	public int TaxYear { get; private set; } = DateTime.Today.Month <= 2 ? DateTime.Today.Year - 1 : DateTime.Today.Year;
 	[ObservableProperty] private List<Chip> _taxYearChips = new();
 	[RelayCommand] private void SetTaxYear(string y) { if (int.TryParse(y, out var v)) { TaxYear = v; Refresh(); } }
+
+	public int ReviewYear { get; private set; } = DateTime.Today.Month <= 1 ? DateTime.Today.Year - 1 : DateTime.Today.Year;
+	[ObservableProperty] private List<Chip> _reviewYearChips = new();
+	[RelayCommand] private void SetReviewYear(string y) { if (int.TryParse(y, out var v)) { ReviewYear = v; Refresh(); } }
+	public YearReview.Result? Review { get; private set; }
 
 	public UtilityTrend.Report? Utility { get; private set; }
 	public YearEndTax.Result? Tax { get; private set; }
@@ -43,6 +51,12 @@ public partial class StatsVM
 			var m = new DateTime(to.Year, to.Month, 1);
 			if (m > DateTime.Today) m = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
 			Utility = UtilityTrend.Compute(Store, m, Owner);
+		}
+		else if (IsReview)
+		{
+			var y0 = DateTime.Today.Year;
+			ReviewYearChips = new[] { y0, y0 - 1, y0 - 2 }.Select(v => new Chip($"{v}년", v == ReviewYear, value: v.ToString())).ToList();
+			Review = YearReview.Compute(Store, ReviewYear, Owner);
 		}
 		else
 		{
@@ -135,6 +149,61 @@ public static class StatsExtrasView
 		}
 		root.Add(Card(CardTitle("항목별 (누르면 그 달 내역)"), rows,
 			Hint("분류 주거/관리비·공과금·통신비 내역을 모아요. 내용에 전기·한전 / 가스·도시가스 / 수도 / 인터넷·휴대폰이 있으면 그 항목으로 나눠요.")));
+		return root;
+	}
+
+	public static View Review(StatsVM vm)
+	{
+		var r = vm.Review;
+		var root = new VerticalStackLayout { Spacing = 0 };
+		if (r == null) return root;
+		root.Add(Pad(Chips(vm, nameof(StatsVM.ReviewYearChips), nameof(StatsVM.SetReviewYearCommand)), 12, 0, 0));
+		var hl = new VerticalStackLayout { Spacing = 6 };
+		hl.Add(Text(r.Title, 18, true));
+		foreach (var h in r.Highlights) hl.Add(Text("• " + h, 14));
+		root.Add(new Border { Style = Sty("Card"), BackgroundColor = C("#EEF2FD"), Content = hl });
+		if (r.Empty) return root;
+
+		var tiles = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Star) }, RowDefinitions = { new(GridLength.Auto), new(GridLength.Auto) }, RowSpacing = 10, ColumnSpacing = 10 };
+		View Tile(string k, string v, string color, string sub)
+		{
+			var s2 = Hint(sub); s2.FontSize = 11.5;
+			return new VerticalStackLayout { Spacing = 1, Children = { Hint(k), Text(v, 17, true, color), s2 } };
+		}
+		tiles.Add(Tile("지출", $"{r.Expense:N0}원", "Expense", r.ExpenseCompare), 0, 0);
+		tiles.Add(Tile("수입", $"{r.Income:N0}원", "Income", r.IncomeCompare), 1, 0);
+		tiles.Add(Tile("저축률", r.SavingRateText, "Brand", $"남은 돈 {r.Net:N0}원"), 0, 1);
+		tiles.Add(Tile("무지출 날", r.NoSpendText, "Text", r.DailyText), 1, 1);
+		root.Add(Card(tiles));
+
+		var months = new VerticalStackLayout { Spacing = 2 };
+		foreach (var m in r.Months.Where(m => !m.Future))
+			months.Add(BarLine(m.Month.ToString("M월"), m.Expense == 0 ? "-" : $"{m.Expense:N0}원", m.Ratio, C(m.Max ? "#E5484D" : "#F3A5A3")));
+		root.Add(Card(CardTitle("달별 지출"), months));
+
+		View Items(string title, List<YearReview.Item> items, Action<YearReview.Item>? tap = null)
+		{
+			var v = new VerticalStackLayout { Spacing = 4 };
+			foreach (var i in items)
+			{
+				var x = i;
+				v.Add(BarLine(x.Name, x.AmountText, x.Ratio, C(x.Color), x.Sub, tap == null ? null : () => tap(x)));
+			}
+			return Card(CardTitle(title), v);
+		}
+		if (r.Categories.Count > 0) root.Add(Items("많이 쓴 분류 (누르면 내역)", r.Categories, i => _ = HistoryVM.OpenFiltered(r.From, r.To, i.Name)));
+		if (r.Places.Count > 0) root.Add(Items("돈을 가장 많이 쓴 곳", r.Places));
+		if (r.Frequent.Count > 0) root.Add(Items("가장 자주 간 곳", r.Frequent));
+		if (r.People.Count > 0) root.Add(Items("누가 얼마나 썼나", r.People));
+		if (r.Cards.Count > 0) root.Add(Items("카드별", r.Cards));
+
+		var etc = new VerticalStackLayout { Spacing = 6 };
+		var big = Text($"가장 큰 지출  {r.BiggestText}", 13.5);
+		if (r.Biggest is { } be) big.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(() => _ = EntryPage.OpenAsync(new EntryEditorVM(be, null, be.Owner))) });
+		etc.Add(big);
+		etc.Add(Text($"순자산 (연초부터 있던 통장·대출)  {r.NetWorthText}", 13.5));
+		etc.Add(Text($"함께한 일정 {r.Schedules}개 · 여행 {r.Trips}번", 13.5));
+		root.Add(Card(CardTitle("그 밖에"), etc));
 		return root;
 	}
 

@@ -15,7 +15,9 @@ internal static class StatsDeskExtras
 	public const string Spend = "지출 통계";
 	public const string Utility = "관리비·공과금";
 	public const string Tax = "연말정산";
-	public static readonly string[] Sections = { Spend, Utility, Tax };
+	public const string Review = "올해 결산";
+	public static readonly string[] Sections = { Spend, Utility, Tax, Review };
+	public static int ReviewYear = DateTime.Today.Month <= 1 ? DateTime.Today.Year - 1 : DateTime.Today.Year;
 
 	/// <summary>연말정산 연도 (1·2월에는 작년)</summary>
 	public static int TaxYear = DateTime.Today.Month <= 2 ? DateTime.Today.Year - 1 : DateTime.Today.Year;
@@ -122,6 +124,73 @@ internal static class StatsDeskExtras
 		}
 		table.Add(new ContentView { Margin = new Thickness(0, 8, 0, 0), Content = DK.SubText("분류 주거/관리비·공과금·통신비 내역을 모아요. 내용에 전기·한전 / 가스·도시가스 / 수도 / 인터넷·휴대폰이 있으면 그 항목으로 나눠요.") });
 		root.Add(DK.Card(table));
+		return root;
+	}
+
+	// ── 올해 결산 (PC StatsView '올해 결산' 패널) ──
+	public static View ReviewView(Action rebuild)
+	{
+		var store = AppState.Store;
+		var r = YearReview.Compute(store, ReviewYear, AppState.Owner);
+		var root = new VerticalStackLayout { Spacing = 16 };
+
+		var years = new[] { DateTime.Today.Year, DateTime.Today.Year - 1, DateTime.Today.Year - 2 };
+		var yp = new Picker { FontSize = 13, TextColor = DK.Text, ItemsSource = years.Select(y => $"{y}년").ToList(), SelectedIndex = Math.Max(0, Array.IndexOf(years, ReviewYear)) };
+		yp.SelectedIndexChanged += (_, _) => { if (yp.SelectedIndex >= 0 && years[yp.SelectedIndex] != ReviewYear) { ReviewYear = years[yp.SelectedIndex]; rebuild(); } };
+		var ypb = DK.Input(yp); ypb.WidthRequest = 100; ypb.VerticalOptions = LayoutOptions.Center;
+		var head = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Auto) }, Margin = new Thickness(0, 0, 0, 8) };
+		head.Add(Txt(r.Title, 20, true), 0); head.Add(ypb, 1);
+		var hl = DK.Stack(4, head);
+		foreach (var h in r.Highlights) hl.Add(Txt("• " + h, 14));
+		root.Add(Box(hl, "#EEF2FD", "#C9D6FA"));
+		if (r.Empty) return root;
+
+		View Tile(string k, string v, Color? c, string sub) => DK.Card(P.TileLabel(k), P.TileValue(v, c, 19), DK.SubText(sub));
+		root.Add(P.Uniform(4,
+			Tile("지출", DK.Won(r.Expense), DK.Expense, r.ExpenseCompare),
+			Tile("수입", DK.Won(r.Income), DK.Income, r.IncomeCompare),
+			Tile("저축률 (남은 돈 / 수입)", r.SavingRateText, DK.Primary, $"남은 돈 {r.Net:N0}원"),
+			Tile("무지출 날", r.NoSpendText, null, r.DailyText)));
+
+		var chart = new Grid { HeightRequest = 170 };
+		for (int i = 0; i < r.Months.Count; i++)
+		{
+			var m = r.Months[i];
+			chart.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+			var g = new Grid { RowDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) } };
+			g.Add(new Label { Text = m.Short, FontSize = 10, TextColor = DK.Sub, HorizontalOptions = LayoutOptions.Center }, 0, 0);
+			g.Add(new Border
+			{
+				WidthRequest = 22, HeightRequest = Math.Max(0, m.Ratio) * 120, StrokeThickness = 0,
+				BackgroundColor = m.Max ? DK.Expense : Color.FromArgb("#F3A5A3"),
+				StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(3, 3, 0, 0) },
+				VerticalOptions = LayoutOptions.End, HorizontalOptions = LayoutOptions.Center,
+			}, 0, 1);
+			g.Add(new Label { Text = m.Label, FontSize = 11, TextColor = DK.Sub, HorizontalOptions = LayoutOptions.Center, Margin = new Thickness(0, 4, 0, 0) }, 0, 2);
+			ToolTipProperties.SetText(g, m.Tip);
+			chart.Add(g, i, 0);
+		}
+		root.Add(DK.Card(DK.CardTitle("달별 지출 (가장 많이 쓴 달 진하게)"), chart));
+
+		List<DeskBar> Bars(List<YearReview.Item> items) => items.Select(i => new DeskBar { Label = i.Name, Amount = i.Amount, Ratio = i.Ratio, Color = i.Color, Sub = i.Sub }).ToList();
+		var cat = DK.Stack(0, DK.CardTitle("많이 쓴 분류 (누르면 그 해 내역)"),
+			P.Bars(Bars(r.Categories), b => _ = Nav.Push(StatsDesk.DrillPage(b.Label, r.From, r.To))));
+		var left = DK.Stack(16, DK.Card(cat), DK.Card(DK.CardTitle("누가 얼마나 썼나"), P.Bars(Bars(r.People))), DK.Card(DK.CardTitle("카드별"), P.Bars(Bars(r.Cards))));
+
+		var etc = new Grid { ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star) }, RowSpacing = 8, ColumnSpacing = 16 };
+		for (int i = 0; i < 3; i++) etc.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+		Label Right(string t, bool bold = false) { var l = Txt(t, 13, bold); l.HorizontalOptions = LayoutOptions.End; l.HorizontalTextAlignment = TextAlignment.End; return l; }
+		etc.Add(DK.SubText("가장 큰 지출"), 0, 0);
+		var big = Right(r.BiggestText, true);
+		if (r.Biggest is { } be) big.GestureRecognizers.Add(new TapGestureRecognizer { Command = new Command(() => _ = EntryPage.OpenAsync(new EntryEditorVM(be, null, be.Owner))) });
+		etc.Add(big, 1, 0);
+		etc.Add(DK.SubText("순자산 (연초부터 있던 통장·대출)"), 0, 1); etc.Add(Right(r.NetWorthText), 1, 1);
+		etc.Add(DK.SubText("함께한 일정"), 0, 2); etc.Add(Right($"{r.Schedules}개 · 여행 {r.Trips}번"), 1, 2);
+		var right = DK.Stack(16,
+			DK.Card(DK.CardTitle("돈을 가장 많이 쓴 곳 TOP 5"), P.Bars(Bars(r.Places))),
+			DK.Card(DK.CardTitle("가장 자주 간 곳 TOP 5"), P.Bars(Bars(r.Frequent))),
+			DK.Card(DK.CardTitle("그 밖에"), etc));
+		root.Add(P.TwoCols(left, right));
 		return root;
 	}
 
