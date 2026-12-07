@@ -67,16 +67,14 @@ namespace HomeManager.Transaction.Models
         public static bool IsKnown(string? name) => !string.IsNullOrWhiteSpace(name) && For(name).Bg != "#8A94A6";
 
         /// <summary>
-        /// 아이콘 옆에 쓸 계좌 이름: 아이콘에 은행이 보이면 은행은 빼고 이름만 ("우리" 아이콘 + "우월한 월급 통장").
-        /// 이름이 없거나 모르는 은행이면 예전처럼 은행까지
+        /// 아이콘 옆에 쓸 계좌 이름: 은행 + 별칭 ("우리 · 월급통장"). 별칭이 없으면 은행과 종류
         /// </summary>
+        // 사용자 요청(2026-12-07): 아이콘이 있어도 은행·카드사 이름을 같이 보여줌 ("우리 · 월급통장", "신한카드 딥드림")
         public static string ShortName(AccountInfo a) =>
             string.IsNullOrWhiteSpace(a.Name) ? a.Display.Trim()
-            : IsKnown(a.Bank) ? a.Name.Trim()
             : string.IsNullOrWhiteSpace(a.Bank) ? a.Name.Trim() : $"{a.Bank} · {a.Name}".Trim();
 
-        /// <summary>아이콘 옆에 쓸 카드 이름: 아이콘에 카드사가 보이면 카드사는 빼고 이름만</summary>
-        public static string ShortName(CardInfo c) =>
-            string.IsNullOrWhiteSpace(c.Name) || !IsKnown(c.Issuer) ? c.Display : c.Name.Trim();
+        /// <summary>아이콘 옆에 쓸 카드 이름: 카드사 + 카드 이름</summary>
+        public static string ShortName(CardInfo c) => c.Display.Trim();
     }
 }
