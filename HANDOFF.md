@@ -4,6 +4,10 @@ PC와 맥의 Claude Code가 서로 남기는 기록입니다. **새 기록은 �
 
 ---
 
+## 2026-12-07 · PC · 맥 빌드 깨짐 급히 고침
+- v1.0.48(영수증) 이후 맥 배포 job이 계속 실패: `VisionOcr.cs`에서 `CGImagePropertyOrientation`을 못 찾음 → `using ImageIO;` 추가. 그동안 Release에 맥 zip이 안 올라갔음
+- PC에서 맥 빌드 못 함 → 배포 job 결과로 확인. **맥에 부탁**: 맥에서 빌드·영수증 인식 실제로 확인
+
 ## 2026-12-07 · PC · 결혼준비 분류 직접 편집 (PC·맥·폰)
 - 공통 `Shared/Life/WeddingCategories.cs`(새 파일): 장부별 분류 목록을 `WeddingData.Categories`(장부 → 목록), 수입 분류를 `IncomeCategories`(null이면 축의금·부모님 지원)에 저장 → 동기화됨. 추가·이름 바꾸기(항목도 같이)·지우기(항목은 '기타', 없으면 남은 첫 분류로)·순서·수입 지정·기본으로 되돌리기. `WeddingLogic.FixUp(i, d)` 오버로드 추가
 - PC `Views/WeddingCategoryDialog.cs`, 맥 `Pages/Desk/WeddingCategoryDesk.cs`, 폰 `Pages/WeddingCategoryPage.cs`. 결혼준비 화면 분류 필터 옆 "분류 편집"(폰은 목록 안내 줄 오른쪽 + 편집 화면 분류 칩 끝 "+ 분류")

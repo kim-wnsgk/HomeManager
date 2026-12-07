@@ -1,6 +1,7 @@
 using CoreGraphics;
 using Foundation;
 using HomeManager.Transaction.Services;
+using ImageIO;   // CGImagePropertyOrientation
 using UIKit;
 using Vision;
 
