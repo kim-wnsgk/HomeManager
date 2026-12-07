@@ -175,9 +175,36 @@ namespace HomeManager.Wedding
             return remain.Value == 0 ? $"총 {total:N0}원 · 다 냈어요 ✔" : $"총 {total:N0}원 = 낸 돈 {paid.Value:N0} + 낼 돈 {remain.Value:N0}";
         }
 
+        // ── 혼수 '살 것': 따로 보이고, 금액은 예산 한 칸만 (산 뒤 주문함·받음이 되면 낸 돈·낼 돈) ──
+        /// <summary>예산 칸만 쓰는 상태인지 (혼수준비부의 첫 상태 '살 것')</summary>
+        public static bool BudgetOnly(string book, string status) =>
+            book == WeddingBooks.Dowry && (string.IsNullOrEmpty(status) || status == WeddingBooks.FirstStatus(book));
+        public static bool IsToBuy(WeddingItem i) => BudgetOnly(i.Book, i.Status);
+        public const string BudgetLabel = "예산";
+
+        /// <summary>살 것 저장: 예산만 남기고 실제 금액·낸 돈은 0</summary>
+        public static void ApplyBudget(WeddingItem i, decimal budget) { i.Budget = Math.Max(0, budget); i.Price = 0; i.Paid = 0; }
+
+        /// <summary>편집 칸에 넣을 예산 값 (예산 없으면 예전 금액)</summary>
+        public static string BudgetInput(WeddingItem i) { var v = i.Budget > 0 ? i.Budget : i.Amount; return v > 0 ? $"{v:N0}" : ""; }
+
+        /// <summary>혼수준비부 두 칸: 살 것 / 산 것(주문함·받음)</summary>
+        public const string ToBuyTab = "살 것", BoughtTab = "산 것";
+        public static bool InTab(WeddingItem i, string tab) => tab == ToBuyTab ? IsToBuy(i) : !IsToBuy(i);
+
+        /// <summary>탭 글자: "살 것 5 · 예산 320만" / "산 것 3"</summary>
+        public static string TabText(WeddingData d, string tab)
+        {
+            var items = d.Items.Where(i => i.Book == WeddingBooks.Dowry && InTab(i, tab)).ToList();
+            if (tab != ToBuyTab) return $"{BoughtTab} {items.Count}";
+            var sum = items.Sum(i => i.Budget);
+            return sum > 0 ? $"{ToBuyTab} {items.Count} · 예산 {sum:N0}" : $"{ToBuyTab} {items.Count}";
+        }
+
         /// <summary>목록 오른쪽 아래 줄 ("낸 300만 · 남은 1,200만" / "다 냄 ✔")</summary>
         public static string MoneyLine(WeddingItem i)
         {
+            if (IsToBuy(i)) return i.Budget > 0 ? $"예산 {i.Budget:N0}" : "";
             if (i.IsIncome || i.Amount == 0) return "";
             if (i.Remaining == 0) return i.Paid > 0 ? "다 냄 ✔" : "";
             return i.Paid > 0 ? $"낸 {i.Paid:N0} · 남은 {i.Remaining:N0}" : $"남은 {i.Remaining:N0}";

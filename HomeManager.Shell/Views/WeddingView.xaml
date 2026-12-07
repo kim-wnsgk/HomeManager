@@ -112,7 +112,7 @@
                             </StackPanel>
                             <Button Style="{StaticResource LinkButton}" Content="분류 편집" Command="{Binding EditCategoriesCommand}" VerticalAlignment="Bottom" Margin="-8,0,14,10"
                                     ToolTip="이 장부의 분류를 추가·이름 바꾸기·순서·지우기"/>
-                            <StackPanel Margin="0,0,14,4">
+                            <StackPanel Margin="0,0,14,4" Visibility="{Binding ShowStatusFilter, Converter={StaticResource BoolVis}}">
                                 <TextBlock Text="상태" Style="{StaticResource FieldLabel}" Margin="0,0,0,3"/>
                                 <ComboBox ItemsSource="{Binding StatusFilters}" SelectedItem="{Binding StatusFilter}" Width="120"/>
                             </StackPanel>
@@ -123,6 +123,30 @@
                             <Button Style="{StaticResource LinkButton}" Content="필터 초기화" Command="{Binding ClearFiltersCommand}" VerticalAlignment="Bottom" Margin="0,0,0,10"/>
                             </WrapPanel>
                         </WrapPanel>
+                    </Border>
+
+                    <!-- 혼수준비부만: 살 것 / 산 것 (주문함·받음) 따로 -->
+                    <Border DockPanel.Dock="Top" Background="#EEF1F6" CornerRadius="11" Padding="4" Margin="0,0,0,10" HorizontalAlignment="Left">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding IsDowry}" Value="True"/>
+                                            <Condition Binding="{Binding IsListMode}" Value="True"/>
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE7BF;" Content="{Binding ToBuyTabText}" IsChecked="{Binding IsToBuyTab, Mode=OneWay}"
+                                         Command="{Binding SetTabCommand}" CommandParameter="살 것" ToolTip="아직 안 산 것 — 예산만 적어요"/>
+                            <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE73E;" Content="{Binding BoughtTabText}" IsChecked="{Binding IsBoughtTab, Mode=OneWay}"
+                                         Command="{Binding SetTabCommand}" CommandParameter="산 것" ToolTip="주문함 · 받음 — 낸 돈·낼 돈"/>
+                        </StackPanel>
                     </Border>
 
                     <Grid>
@@ -282,11 +306,14 @@
                                                                                             <Setter Property="Text" Value="{Binding Amount, StringFormat=+{0:N0}원}"/>
                                                                                         </DataTrigger>
                                                                                         <DataTrigger Binding="{Binding OverBudget}" Value="True"><Setter Property="Foreground" Value="{StaticResource ExpenseBrush}"/></DataTrigger>
+                                                                                        <!-- 혼수 '살 것': 예산만 -->
+                                                                                        <DataTrigger Binding="{Binding IsToBuy}" Value="True"><Setter Property="Text" Value="{Binding BudgetLine}"/></DataTrigger>
                                                                                     </Style.Triggers>
                                                                                 </Style>
                                                                             </TextBlock.Style>
                                                                         </TextBlock>
-                                                                        <TextBlock HorizontalAlignment="Right" FontSize="11" Foreground="{StaticResource SubTextBrush}">
+                                                                        <TextBlock HorizontalAlignment="Right" FontSize="11" Foreground="{StaticResource SubTextBrush}"
+                                                                                   Visibility="{Binding IsToBuy, Converter={StaticResource Vis}, ConverterParameter=!}">
                                                                             <Run Text="{Binding BudgetLine, Mode=OneWay}"/>
                                                                             <Run Text="{Binding RemainText, Mode=OneWay}" Foreground="{StaticResource ExpenseBrush}"/>
                                                                         </TextBlock>
@@ -302,7 +329,7 @@
                                 </ItemsControl>
                             </ScrollViewer>
                             <TextBlock Style="{StaticResource EmptyText}" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
-                                       Text="아직 항목이 없어요.&#x0a;오른쪽에서 하나씩 추가해 보세요."
+                                       Text="{Binding EmptyText}"
                                        Visibility="{Binding IsEmpty, Converter={StaticResource BoolVis}}"/>
                         </Grid>
                     </Border>
@@ -341,7 +368,12 @@
                         <TextBlock Text="업체 · 어디서" Style="{StaticResource FieldLabel}" Margin="0,10,0,3"/>
                         <TextBox Style="{StaticResource InputBox}" Text="{Binding EVendor, UpdateSourceTrigger=PropertyChanged}" Height="32" Padding="8,0"/>
 
-                        <Grid Margin="0,10,0,0">
+                        <!-- 혼수 '살 것': 예산 한 칸만 -->
+                        <StackPanel Margin="0,10,0,0" Visibility="{Binding EBudgetOnly, Converter={StaticResource BoolVis}}">
+                            <TextBlock Text="{Binding EBudgetLabel}" Style="{StaticResource FieldLabel}" Margin="0,0,0,3"/>
+                            <TextBox Style="{StaticResource InputBox}" Text="{Binding EBudget, UpdateSourceTrigger=PropertyChanged}" Height="32" Padding="8,0" ToolTip="예: 150만 (모르면 비워 두기)"/>
+                        </StackPanel>
+                        <Grid Margin="0,10,0,0" Visibility="{Binding EShowPair, Converter={StaticResource BoolVis}}">
                             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/></Grid.ColumnDefinitions>
                             <StackPanel Visibility="{Binding EIsIncome, Converter={StaticResource Vis}, ConverterParameter=!}">
                                 <TextBlock Text="{Binding EPaidLabel}" Style="{StaticResource FieldLabel}" Margin="0,0,0,3"/>

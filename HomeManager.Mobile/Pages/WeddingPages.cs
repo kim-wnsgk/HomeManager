@@ -82,7 +82,30 @@ public partial class WeddingVM : ObservableObject
 	}
 	[ObservableProperty] private string _ownerLine = "";
 
-	public List<Chip> StatusChips => new[] { "전체" }.Concat(WeddingBooks.Statuses(Book)).Select(s => new Chip(s, s == StatusFilter)).ToList();
+	// 혼수준비부: 위쪽 큰 칸 두 개 (살 것 / 산 것) — 살 것은 따로, 금액은 예산만
+	public bool IsDowry => Book == WeddingBooks.Dowry;
+	[ObservableProperty] private string _tab = WeddingLogic.ToBuyTab;
+	[ObservableProperty] private string _toBuyTabText = "";
+	[ObservableProperty] private string _boughtTabText = "";
+	public bool OnToBuy => IsDowry && Tab == WeddingLogic.ToBuyTab;
+	public Color ToBuyBg => Color.FromArgb(Tab == WeddingLogic.ToBuyTab ? "#3D63DD" : "#FFFFFF");
+	public Color ToBuyFg => Tab == WeddingLogic.ToBuyTab ? Colors.White : Color.FromArgb("#1F2A44");
+	public Color BoughtBg => Color.FromArgb(Tab == WeddingLogic.BoughtTab ? "#3D63DD" : "#FFFFFF");
+	public Color BoughtFg => Tab == WeddingLogic.BoughtTab ? Colors.White : Color.FromArgb("#1F2A44");
+	/// <summary>상태 칩 줄 보이기 (혼수 살 것 칸에선 숨김)</summary>
+	public bool ShowStatusChips => !OnToBuy;
+	partial void OnTabChanged(string value)
+	{
+		foreach (var p in new[] { nameof(OnToBuy), nameof(ToBuyBg), nameof(ToBuyFg), nameof(BoughtBg), nameof(BoughtFg), nameof(ShowStatusChips) }) OnPropertyChanged(p);
+		if (StatusFilter != "전체") StatusFilter = "전체";   // 바뀌면 Refresh
+		else { OnPropertyChanged(nameof(StatusChips)); Refresh(); }
+	}
+	[RelayCommand] private void SetTab(string t) => Tab = t;
+
+	/// <summary>상태 칩: 혼수 산 것 칸은 전체/주문함/받음 (살 것 빼고)</summary>
+	public List<Chip> StatusChips => new[] { "전체" }
+		.Concat(IsDowry ? WeddingBooks.Statuses(Book).Where(s => !WeddingLogic.BudgetOnly(Book, s)) : WeddingBooks.Statuses(Book))
+		.Select(s => new Chip(s, s == StatusFilter)).ToList();
 	partial void OnStatusFilterChanged(string value) { OnPropertyChanged(nameof(StatusChips)); Refresh(); }
 
 	public WeddingVM(string book) => Book = book;
@@ -92,14 +115,24 @@ public partial class WeddingVM : ObservableObject
 		Store.ReloadIfChanged();
 		var cats = WeddingCategories.List(Data, Book);   // 사용자가 편집한 분류 순서
 		int Ord(string c) { var k = Array.IndexOf(cats, c); return k < 0 ? 999 : k; }
-		var all = Data.Items.Where(i => i.Book == Book).ToList();
+		var all = Data.Items.Where(i => i.Book == Book && (!IsDowry || WeddingLogic.InTab(i, Tab))).ToList();
 		var shown = all.Where(i => StatusFilter == "전체" || i.Status == StatusFilter).ToList();
+		var toBuy = OnToBuy;
 		Groups = shown.GroupBy(i => i.Category).OrderBy(g => Ord(g.Key)).ThenBy(g => g.Key)
 			.Select(g => new Section(g.Key,
 				g.OrderBy(WeddingLogic.SortDate).ThenBy(i => i.CreatedAt).Select(Row),
-				g.All(i => i.IsIncome) ? $"+{g.Sum(i => i.Amount):N0}원" : $"{g.Where(i => !i.IsIncome).Sum(i => i.Amount):N0}원"))
+				toBuy ? (g.Sum(i => i.Budget) is var b and > 0 ? $"예산 {b:N0}원" : "")
+				: g.All(i => i.IsIncome) ? $"+{g.Sum(i => i.Amount):N0}원" : $"{g.Where(i => !i.IsIncome).Sum(i => i.Amount):N0}원"))
 			.ToList();
-		EmptyText = all.Count == 0 ? $"아직 항목이 없어요. 아래 ＋ 버튼으로 추가해 보세요 (예: {WeddingLogic.Example(Book)})"
+		if (IsDowry)
+		{
+			ToBuyTabText = WeddingLogic.TabText(Data, WeddingLogic.ToBuyTab);
+			BoughtTabText = WeddingLogic.TabText(Data, WeddingLogic.BoughtTab);
+		}
+		EmptyText = all.Count == 0
+			? (toBuy ? $"살 것이 없어요. 아래 ＋ 버튼으로 사려는 것과 예산을 적어 보세요 (예: {WeddingLogic.Example(Book)})"
+				: IsDowry ? "아직 산 것이 없어요. '살 것'에서 항목을 눌러 '주문함'으로 바꾸면 여기로 와요"
+				: $"아직 항목이 없어요. 아래 ＋ 버튼으로 추가해 보세요 (예: {WeddingLogic.Example(Book)})")
 			: shown.Count == 0 ? $"'{StatusFilter}' 상태인 항목이 없어요" : "";
 
 		RefreshOverview();
@@ -137,7 +170,8 @@ public partial class WeddingVM : ObservableObject
 			Badge = i.Status, BadgeColor = Color.FromArgb(done ? "#2E9E6A" : i.Status == s[0] ? "#9AA3AF" : "#3B6FE0"),
 			Title = i.Name,
 			Sub = string.Join(" · ", new[] { WeddingLogic.SubLine(i), dday }.Where(x => x != "")),
-			Right = i.Amount > 0 ? (i.IsIncome ? $"+{i.Amount:N0}원" : $"{i.Amount:N0}원") : "",
+			// 살 것은 오른쪽에 금액 대신 아래 줄 "예산 N"만
+			Right = WeddingLogic.IsToBuy(i) || i.Amount <= 0 ? "" : i.IsIncome ? $"+{i.Amount:N0}원" : $"{i.Amount:N0}원",
 			RightColor = Color.FromArgb(i.IsIncome ? "#16A34A" : "#1F2A44"),
 			RightSub = WeddingLogic.MoneyLine(i),
 			Tag = i
@@ -146,7 +180,9 @@ public partial class WeddingVM : ObservableObject
 
 	[RelayCommand] private void SetStatusFilter(string s) => StatusFilter = s;
 	[RelayCommand] private void ToggleSetup() { ShowSetup = !ShowSetup; if (!ShowSetup) Refresh(); }
-	[RelayCommand] private Task Add() => VmPage.Push(WeddingEditPage.Create(Book, null));
+	// 혼수: 살 것 칸에서 추가하면 '살 것', 산 것 칸에서는 '주문함'으로 시작
+	[RelayCommand] private Task Add() => VmPage.Push(WeddingEditPage.Create(Book, null,
+		IsDowry && !OnToBuy ? WeddingBooks.Statuses(Book)[1] : null));
 	[RelayCommand] private Task EditCategories() => VmPage.Push(WeddingCategoryPage.Create(Book));
 
 	[RelayCommand]
@@ -181,10 +217,13 @@ public partial class WeddingVM : ObservableObject
 		else if (a?.EndsWith("바꾸기") == true)
 		{
 			var snap = Snapshot();
+			var wasToBuy = WeddingLogic.IsToBuy(i);
 			WeddingLogic.Advance(i);
 			Store.Save($"{Title} 상태: {i.Name} → {i.Status}");
 			Refresh();
-			Toast.Show($"'{i.Name}' → {i.Status}", "되돌리기", () => Restore(snap));
+			// 혼수: 살 것 ↔ 산 것 칸이 바뀌면 알려 줌
+			var moved = IsDowry && wasToBuy != WeddingLogic.IsToBuy(i) ? $" ('{(wasToBuy ? WeddingLogic.BoughtTab : WeddingLogic.ToBuyTab)}'으로 옮김)" : "";
+			Toast.Show($"'{i.Name}' → {i.Status}{moved}", "되돌리기", () => Restore(snap));
 		}
 	}
 
@@ -288,6 +327,31 @@ public static class WeddingPage
 		tapHint.Add(hintLabel, 0);
 		tapHint.Add(new Button { Text = "분류 편집 ›", Style = Sty("Small"), BackgroundColor = Colors.Transparent, Padding = new Thickness(6, 0, 0, 0), VerticalOptions = LayoutOptions.Center, Command = vm.EditCategoriesCommand }, 1);
 
+		// 혼수준비부: 큰 칸 두 개 [살 것 N · 예산 …] [산 것 N]
+		View? tabs = null;
+		if (vm.IsDowry)
+		{
+			Button TabBtn(string tab, string textPath, string bgPath, string fgPath)
+			{
+				var b = new Button
+				{
+					FontSize = 14.5, FontAttributes = FontAttributes.Bold, CornerRadius = 14, HeightRequest = 50, Padding = new Thickness(6, 0),
+					BorderColor = Col("Line"), BorderWidth = 1, LineBreakMode = LineBreakMode.TailTruncation,
+					Command = vm.SetTabCommand, CommandParameter = tab,
+				};
+				b.SetBinding(Microsoft.Maui.Controls.Button.TextProperty, textPath);
+				b.SetBinding(VisualElement.BackgroundColorProperty, bgPath);
+				b.SetBinding(Microsoft.Maui.Controls.Button.TextColorProperty, fgPath);
+				return b;
+			}
+			var tg = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Star) }, ColumnSpacing = 8 };
+			tg.Add(TabBtn(WeddingLogic.ToBuyTab, nameof(WeddingVM.ToBuyTabText), nameof(WeddingVM.ToBuyBg), nameof(WeddingVM.ToBuyFg)), 0);
+			tg.Add(TabBtn(WeddingLogic.BoughtTab, nameof(WeddingVM.BoughtTabText), nameof(WeddingVM.BoughtBg), nameof(WeddingVM.BoughtFg)), 1);
+			tabs = Pad(tg, 16, 6, 4);
+		}
+		var statusChips = Pad(Chips(vm, nameof(WeddingVM.StatusChips), nameof(WeddingVM.SetStatusFilterCommand)), 12, 2, 0);
+		statusChips.Visible(nameof(WeddingVM.ShowStatusChips));
+
 		var empty = Bound(nameof(WeddingVM.EmptyText), 13.5, color: "Sub");
 		empty.HorizontalTextAlignment = TextAlignment.Center; empty.Margin = new Thickness(24, 24);
 		empty.Visible(nameof(WeddingVM.EmptyText));
@@ -298,14 +362,17 @@ public static class WeddingPage
 			{
 				new ScrollView
 				{
-					Content = Stack(
+					Content = Stack(new View?[]
+					{
 						Pad(Hint(vm.Help), 16, 2, 2),
 						Card(head, stats, budgetLeft, income, bar, BoundHint(nameof(WeddingVM.ProgressText)), setupBtn, setup, ovBtn),
 						Pad(ovBody, 0, 0, 4),
-						Pad(Chips(vm, nameof(WeddingVM.StatusChips), nameof(WeddingVM.SetStatusFilterCommand)), 12, 2, 0),
+						tabs,
+						statusChips,
 						Pad(tapHint, 16, 0, 0),
 						empty,
-						Sections(nameof(WeddingVM.Groups), vm.TapCommand))
+						Sections(nameof(WeddingVM.Groups), vm.TapCommand),
+					}.OfType<View>().ToArray())
 				},
 				Fab(vm.AddCommand)
 			}
@@ -374,16 +441,44 @@ public partial class WeddingEditVM : ObservableObject
 	public List<Chip> StatusChips => WeddingBooks.Statuses(Book).Select(s => new Chip(s, s == Status)).ToList();
 	public List<Chip> PayerChips => WeddingBooks.Payers.Select(p => new Chip(p, p == PaidBy)).ToList();
 	partial void OnCategoryChanged(string value) { OnPropertyChanged(nameof(CategoryChips)); OnPropertyChanged(nameof(IsIncome)); OnPropertyChanged(nameof(NotIncome)); OnPropertyChanged(nameof(RemainLabel)); OnPropertyChanged(nameof(MoneyHint)); }
-	partial void OnStatusChanged(string value) => OnPropertyChanged(nameof(StatusChips));
+	partial void OnStatusChanged(string oldValue, string newValue)
+	{
+		OnPropertyChanged(nameof(StatusChips)); OnPropertyChanged(nameof(IsBudgetOnly)); OnPropertyChanged(nameof(NotBudgetOnly));
+		if (_loading || oldValue == "") return;
+		var wasBudget = WeddingLogic.BudgetOnly(Book, oldValue);
+		if (wasBudget && !IsBudgetOnly && string.IsNullOrWhiteSpace(Paid) && string.IsNullOrWhiteSpace(Remain))
+			Remain = BudgetIn;   // 살 것 → 주문함·받음: 예산을 '앞으로 낼 돈'에 넣어 둠
+		else if (!wasBudget && IsBudgetOnly && string.IsNullOrWhiteSpace(BudgetIn) && M(Paid) is { } p && M(Remain) is { } r && p + r > 0)
+			BudgetIn = $"{p + r:N0}";   // 다시 살 것으로: 총 금액을 예산 칸에
+	}
 	partial void OnPaidByChanged(string value) => OnPropertyChanged(nameof(PayerChips));
 
-	public WeddingEditVM(string book, WeddingItem? item)
+	// 혼수 '살 것'이면 금액은 예산 한 칸만 (낸 돈·낼 돈 없음)
+	[ObservableProperty] private string _budgetIn = "";
+	public bool IsBudgetOnly => WeddingLogic.BudgetOnly(Book, Status);
+	public bool NotBudgetOnly => !IsBudgetOnly;
+	private bool _loading;
+
+	public WeddingEditVM(string book, WeddingItem? item, string? status = null)
 	{
 		Book = book; _item = item;
 		Pay = PayChoices[0];
-		if (item == null) { Category = WeddingCategories.List(Data, book)[0]; Status = WeddingBooks.FirstStatus(book); return; }
+		_loading = true;
+		try { Load(item, status); } finally { _loading = false; }
+	}
+
+	private void Load(WeddingItem? item, string? status)
+	{
+		var book = Book;
+		if (item == null)
+		{
+			Category = WeddingCategories.List(Data, book)[0];
+			Status = status != null && WeddingBooks.Statuses(book).Contains(status) ? status : WeddingBooks.FirstStatus(book);
+			return;
+		}
 		Category = item.Category; Name = item.Name; Vendor = item.Vendor;
-		(Paid, Remain) = WeddingLogic.MoneyInputs(item);
+		if (WeddingLogic.IsToBuy(item)) BudgetIn = WeddingLogic.BudgetInput(item);   // 낸 돈·낼 돈은 비워 둠 (주문함으로 바꾸면 예산이 들어감)
+		else (Paid, Remain) = WeddingLogic.MoneyInputs(item);
 		PaidBy = item.PaidBy; Status = item.Status; HasDate = item.Date != null; Date = item.Date ?? DateTime.Today; Memo = item.Memo;
 		HasContractDate = item.ContractDate != null; ContractDate = item.ContractDate ?? DateTime.Today;
 		Pay = PayChoices.FirstOrDefault(o => o.Id == WeddingPay.ChoiceOf(WeddingPay.AllChoices(AppState.Store), item).Key);
@@ -404,13 +499,15 @@ public partial class WeddingEditVM : ObservableObject
 	private async Task Save()
 	{
 		if (string.IsNullOrWhiteSpace(Name)) { Toast.Show("이름을 적어 주세요 (" + NameHint + ")"); return; }
-		decimal? r = M(Remain), pd = M(Paid);
-		if (r == null || pd == null) { Toast.Show("금액은 숫자로 적어 주세요 (예: 150만)"); return; }
+		var budgetOnly = IsBudgetOnly;
+		decimal? r = budgetOnly ? 0 : M(Remain), pd = budgetOnly ? 0 : M(Paid), bg = budgetOnly ? M(BudgetIn) : 0;
+		if (r == null || pd == null || bg == null) { Toast.Show("금액은 숫자로 적어 주세요 (예: 150만)"); return; }
 		var title = WeddingBooks.Title(Book);
 		var snap = WeddingVM.Snapshot();
 		var isNew = _item == null;
 		var i = _item ?? new WeddingItem { Book = Book };
-		i.Category = Category; i.Name = Name; i.Vendor = Vendor ?? ""; WeddingLogic.ApplyMoney(i, IsIncome, pd.Value, r.Value);
+		i.Category = Category; i.Name = Name; i.Vendor = Vendor ?? "";
+		if (budgetOnly) WeddingLogic.ApplyBudget(i, bg.Value); else WeddingLogic.ApplyMoney(i, IsIncome, pd.Value, r.Value);
 		i.PaidBy = PaidBy; i.Status = Status; i.Date = HasDate ? Date.Date : null; i.ContractDate = HasContract && HasContractDate ? ContractDate.Date : null; i.Memo = (Memo ?? "").Trim();
 		WeddingPay.Apply(i, Pay?.Id);
 		WeddingLogic.FixUp(i, WeddingVM.Store.Data);
@@ -439,9 +536,10 @@ public partial class WeddingEditVM : ObservableObject
 
 public static class WeddingEditPage
 {
-	public static Page Create(string book, WeddingItem? item)
+	/// <param name="status">새 항목의 처음 상태 (혼수: 살 것 칸 → 살 것, 산 것 칸 → 주문함)</param>
+	public static Page Create(string book, WeddingItem? item, string? status = null)
 	{
-		var vm = new WeddingEditVM(book, item);
+		var vm = new WeddingEditVM(book, item, status);
 		var page = new VmPage(item == null ? $"{WeddingBooks.Title(book)} · 새 항목" : "항목 고치기", vm, vm.RefreshCategories);
 		var paidRow = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Star) }, ColumnSpacing = 10 };
 		paidRow.Add(Field(WeddingLogic.PaidLabel, Money(nameof(WeddingEditVM.Paid))).Visible(nameof(WeddingEditVM.NotIncome)), 0);
@@ -450,6 +548,13 @@ public static class WeddingEditPage
 		paidRow.Add(new VerticalStackLayout { Children = { remainLabel, Box(Money(nameof(WeddingEditVM.Remain))) } }, 1);
 		var moneyHint = new Label { Style = Sty("SubText") };
 		moneyHint.SetBinding(Label.TextProperty, nameof(WeddingEditVM.MoneyHint));
+		paidRow.Visible(nameof(WeddingEditVM.NotBudgetOnly));
+		moneyHint.Visible(nameof(WeddingEditVM.NotBudgetOnly));
+		// 혼수 '살 것': 예산 한 칸만
+		var budget = new VerticalStackLayout
+		{
+			Children = { Field(WeddingLogic.BudgetLabel, Money(nameof(WeddingEditVM.BudgetIn), "예: 150만")), Hint("사고 나서 상태를 '주문함'으로 바꾸면 낸 돈·낼 돈을 적어요") }
+		}.Visible(nameof(WeddingEditVM.IsBudgetOnly));
 		var content = new VerticalStackLayout
 		{
 			Padding = new Thickness(16, 8, 16, 20), Spacing = 2,
@@ -458,6 +563,7 @@ public static class WeddingEditPage
 				new Label { Text = "분류", Style = Sty("Field") }, Chips(vm, nameof(WeddingEditVM.CategoryChips), nameof(WeddingEditVM.SetCategoryCommand)),
 				Field("이름", Entry(nameof(WeddingEditVM.Name), vm.NameHint)),
 				Field("업체 · 어디서", Entry(nameof(WeddingEditVM.Vendor), "선택")),
+				budget,
 				paidRow,
 				moneyHint,
 				new Label { Text = "누가", Style = Sty("Field") }, Chips(vm, nameof(WeddingEditVM.PayerChips), nameof(WeddingEditVM.SetPaidByCommand)),

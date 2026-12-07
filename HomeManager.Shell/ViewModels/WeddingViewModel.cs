@@ -37,6 +37,8 @@ namespace HomeManager.Shell.ViewModels
         public decimal Amount => Item.Amount;
         public string BudgetText => Item.Budget > 0 ? $"{Item.Budget:N0}" : "";
         public string BudgetLine => WeddingLogic.MoneyLine(Item);
+        /// <summary>혼수 '살 것': 금액 자리에 예산만 보임</summary>
+        public bool IsToBuy => WeddingLogic.IsToBuy(Item);
         public string PriceText => Item.Price > 0 ? $"{Item.Price:N0}" : "";
         public string PaidText => IsIncome ? "" : Item.Paid > 0 ? $"{Item.Paid:N0}" : "";
         public string RemainText => "";
@@ -116,11 +118,33 @@ namespace HomeManager.Shell.ViewModels
         [ObservableProperty] private string _categoryFilter = "전체";
         [ObservableProperty] private string _statusFilter = "전체";
         [ObservableProperty] private string _search = "";
-        public List<string> StatusFilters => new[] { "전체" }.Concat(StatusList).ToList();
+        /// <summary>상태 필터 (혼수는 '산 것' 칸에서만 보이니 주문함·받음만)</summary>
+        public List<string> StatusFilters => new[] { "전체" }.Concat(IsDowry ? StatusList.Skip(1) : StatusList).ToList();
         partial void OnCategoryFilterChanged(string value) { if (value != null) Refresh(); }
         partial void OnStatusFilterChanged(string value) { if (value != null) Refresh(); }
         partial void OnSearchChanged(string value) => Refresh();
         public bool IsEmpty => Groups.Count == 0;
+        [ObservableProperty] private string _emptyText = "";
+
+        // ── 혼수준비부: 살 것 / 산 것 두 칸 (화면 열려 있는 동안 유지) ──
+        public bool IsDowry => Book == WeddingBooks.Dowry;
+        [ObservableProperty] private string _tab = WeddingLogic.ToBuyTab;
+        [ObservableProperty] private string _toBuyTabText = WeddingLogic.ToBuyTab;
+        [ObservableProperty] private string _boughtTabText = WeddingLogic.BoughtTab;
+        public bool IsToBuyTab => Tab == WeddingLogic.ToBuyTab;
+        public bool IsBoughtTab => !IsToBuyTab;
+        /// <summary>상태 필터: 혼수 '살 것' 칸에선 숨김</summary>
+        public bool ShowStatusFilter => !IsDowry || !IsToBuyTab;
+        [RelayCommand] private void SetTab(string? tab) => Tab = tab == WeddingLogic.BoughtTab ? WeddingLogic.BoughtTab : WeddingLogic.ToBuyTab;
+        partial void OnTabChanged(string value)
+        {
+            OnPropertyChanged(nameof(IsToBuyTab)); OnPropertyChanged(nameof(IsBoughtTab)); OnPropertyChanged(nameof(ShowStatusFilter));
+            if (StatusFilter != "전체") StatusFilter = "전체";   // Refresh 함께
+            else Refresh();
+            if (Editing == null) EStatus = NewStatus;           // 새 항목은 지금 칸의 상태로
+        }
+        /// <summary>새 항목 상태: 혼수는 '살 것' 칸이면 살 것, '산 것' 칸이면 주문함</summary>
+        private string NewStatus => IsDowry && !IsToBuyTab ? StatusList[1] : WeddingBooks.FirstStatus(Book);
 
         // ── 합계 ──
         [ObservableProperty] private string _budgetText = "";      // 전체 예산 입력칸
@@ -147,9 +171,33 @@ namespace HomeManager.Shell.ViewModels
         public string EPaidLabel => WeddingLogic.PaidLabel;
         public string ERemainLabel => WeddingLogic.RemainLabel(EIsIncome);
         public string EMoneyHint => WeddingLogic.MoneyHint(EIsIncome, MoneyOrNull(EPaid), MoneyOrNull(ERemain));
-        public bool HasMoneyHint => EMoneyHint != "";
+        public bool HasMoneyHint => !EBudgetOnly && EMoneyHint != "";
         partial void OnEPaidChanged(string value) { OnPropertyChanged(nameof(EMoneyHint)); OnPropertyChanged(nameof(HasMoneyHint)); }
         partial void OnERemainChanged(string value) { OnPropertyChanged(nameof(EMoneyHint)); OnPropertyChanged(nameof(HasMoneyHint)); }
+        // 혼수 '살 것': 예산 한 칸만 (주문함·받음이 되면 낸 돈·낼 돈 두 칸)
+        [ObservableProperty] private string _eBudget = "";
+        public string EBudgetLabel => WeddingLogic.BudgetLabel;
+        public bool EBudgetOnly => WeddingLogic.BudgetOnly(Book, EStatus);
+        public bool EShowPair => !EBudgetOnly;
+        private bool _filling;      // 편집 칸 채우는 중엔 칸 옮기기 안 함
+        partial void OnEStatusChanged(string value)
+        {
+            if (!_filling && IsDowry)
+            {
+                bool wasBudget = _eWasBudgetOnly, nowBudget = EBudgetOnly;
+                // 살 것 → 주문함·받음: 두 칸이 비었으면 예산을 '앞으로 낼 돈'으로
+                if (wasBudget && !nowBudget && string.IsNullOrWhiteSpace(EPaid) && string.IsNullOrWhiteSpace(ERemain)) ERemain = EBudget;
+                // 주문함·받음 → 살 것: 예산이 비었으면 총액을 예산으로
+                if (!wasBudget && nowBudget && string.IsNullOrWhiteSpace(EBudget))
+                {
+                    var total = MoneyOf(EPaid) + MoneyOf(ERemain);
+                    if (total > 0) EBudget = $"{total:N0}";
+                }
+            }
+            _eWasBudgetOnly = EBudgetOnly;
+            OnPropertyChanged(nameof(EBudgetOnly)); OnPropertyChanged(nameof(EShowPair)); OnPropertyChanged(nameof(HasMoneyHint));
+        }
+        private bool _eWasBudgetOnly;
         [ObservableProperty] private string _ePaidBy = "공동";
         // 결제 방식 + 어떤 카드·계좌로 (누구 것) — 폰·맥과 같음
         /// <summary>결제 칸: 우리 카드·계좌 한 목록 (Id = "방식|카드·계좌Id"), 가계부 내역엔 안 들어감</summary>
@@ -196,7 +244,13 @@ namespace HomeManager.Shell.ViewModels
             if (!FilterCategories.Contains(CategoryFilter)) CategoryFilter = "전체";
 
             var s = Search?.Trim() ?? "";
-            var shown = all.Where(i => CategoryFilter == "전체" || i.Category == CategoryFilter)
+            if (IsDowry)
+            {
+                ToBuyTabText = WeddingLogic.TabText(Data, WeddingLogic.ToBuyTab);
+                BoughtTabText = WeddingLogic.TabText(Data, WeddingLogic.BoughtTab);
+            }
+            var shown = all.Where(i => !IsDowry || WeddingLogic.InTab(i, Tab))
+                .Where(i => CategoryFilter == "전체" || i.Category == CategoryFilter)
                 .Where(i => StatusFilter == "전체" || i.Status == StatusFilter)
                 .Where(i => s == "" || $"{i.Name} {i.Vendor} {i.Memo} {i.Category}".Contains(s, StringComparison.OrdinalIgnoreCase));
             int Ord(string c) { var k = Array.IndexOf(CategoryList, c); return k < 0 ? 999 : k; }
@@ -208,6 +262,10 @@ namespace HomeManager.Shell.ViewModels
                     SumText = g.All(i => i.IsIncome) ? $"+{g.Sum(i => i.Amount):N0}원" : $"{g.Where(i => !i.IsIncome).Sum(i => i.Amount):N0}원",
                 }).ToList();
             OnPropertyChanged(nameof(IsEmpty));
+            EmptyText = all.Count == 0 ? "아직 항목이 없어요.\n오른쪽에서 하나씩 추가해 보세요."
+                : IsDowry && IsToBuyTab && !all.Any(WeddingLogic.IsToBuy) ? "살 것이 없어요.\n오른쪽에서 살 것을 추가해 보세요."
+                : IsDowry && !IsToBuyTab && all.All(WeddingLogic.IsToBuy) ? "아직 산 것이 없어요.\n'살 것'의 상태를 누르면 주문함으로 넘어와요."
+                : "조건에 맞는 항목이 없어요.";
             RefreshOverview();
 
             var t = WeddingLogic.Totals(Data, Book);
@@ -265,8 +323,10 @@ namespace HomeManager.Shell.ViewModels
         {
             Editing = null; Error = "";
             ECategory = CategoryFilter != "전체" ? CategoryFilter : CategoryList[0];
-            EName = ""; EVendor = ""; EPaid = ""; ERemain = ""; EPaidBy = "공동"; EPayKey = WeddingPay.KeyOf("", "");
-            EStatus = WeddingBooks.FirstStatus(Book); EDate = null; EContractDate = null; EMemo = "";
+            _filling = true;
+            EName = ""; EVendor = ""; EPaid = ""; ERemain = ""; EBudget = ""; EPaidBy = "공동"; EPayKey = WeddingPay.KeyOf("", "");
+            EStatus = NewStatus; EDate = null; EContractDate = null; EMemo = "";
+            _filling = false;
         }
 
         [RelayCommand]
@@ -275,23 +335,29 @@ namespace HomeManager.Shell.ViewModels
             if (row == null) return;
             var i = row.Item;
             Editing = i; Error = "";
+            _filling = true;
             ECategory = i.Category; EName = i.Name; EVendor = i.Vendor;
-            (EPaid, ERemain) = WeddingLogic.MoneyInputs(i);
+            if (WeddingLogic.IsToBuy(i)) { EPaid = ""; ERemain = ""; EBudget = WeddingLogic.BudgetInput(i); }
+            else { (EPaid, ERemain) = WeddingLogic.MoneyInputs(i); EBudget = ""; }
             EPaidBy = i.PaidBy; EStatus = i.Status; EDate = i.Date; EContractDate = i.ContractDate; EMemo = i.Memo;
             EPayKey = PayChoices.FirstOrDefault(o => o.Id == WeddingPay.KeyOf(i))?.Id ?? WeddingPay.KeyOf(i.PayMethod ?? "", "");
+            _filling = false;
         }
 
         [RelayCommand]
         private void SaveItem()
         {
             if (string.IsNullOrWhiteSpace(EName)) { Error = "이름을 적어 주세요 (예: " + Example + ")"; return; }
-            decimal? remain = MoneyOrNull(ERemain), paid = MoneyOrNull(EPaid);
-            if (remain == null || paid == null) { Error = "금액은 숫자로 적어 주세요 (예: 1500000, 150만)"; return; }
+            var budgetOnly = EBudgetOnly;
+            decimal? remain = budgetOnly ? 0 : MoneyOrNull(ERemain), paid = budgetOnly ? 0 : MoneyOrNull(EPaid), budget = budgetOnly ? MoneyOrNull(EBudget) : 0;
+            if (remain == null || paid == null || budget == null) { Error = "금액은 숫자로 적어 주세요 (예: 1500000, 150만)"; return; }
             var isNew = Editing == null;
             var snapshot = Snapshot();
             var i = Editing ?? new WeddingItem { Book = Book };
             i.Category = string.IsNullOrWhiteSpace(ECategory) ? "기타" : ECategory.Trim();
-            i.Name = EName; i.Vendor = EVendor ?? ""; WeddingLogic.ApplyMoney(i, EIsIncome, paid.Value, remain.Value);
+            i.Name = EName; i.Vendor = EVendor ?? "";
+            if (budgetOnly) WeddingLogic.ApplyBudget(i, budget.Value);
+            else WeddingLogic.ApplyMoney(i, EIsIncome, paid.Value, remain.Value);
             i.PaidBy = EPaidBy ?? "공동"; i.Status = EStatus ?? ""; i.Date = EDate; i.ContractDate = EContractDate; i.Memo = (EMemo ?? "").Trim();
             WeddingPay.Apply(i, EPayKey);
             WeddingLogic.FixUp(i, Data);

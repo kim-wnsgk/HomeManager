@@ -38,6 +38,15 @@ public static class WeddingDesk
 		private WeddingItem? _editing;
 		private bool _loading;
 
+		// 혼수준비부: 살 것 / 산 것 두 칸 (PC와 같음, 화면 열려 있는 동안 유지)
+		private bool IsDowry => _book == WeddingBooks.Dowry;
+		private string _tab = WeddingLogic.ToBuyTab;
+		private bool IsToBuyTab => _tab == WeddingLogic.ToBuyTab;
+		private readonly ContentView _tabHost = new() { Margin = new Thickness(0, 0, 0, 6) };
+		private View _statusFilterBox = null!;
+		/// <summary>새 항목 상태: 혼수는 '살 것' 칸이면 살 것, '산 것' 칸이면 주문함</summary>
+		private string NewStatus => IsDowry && !IsToBuyTab ? Statuses[1] : Statuses[0];
+
 		// 요약
 		private Entry _budget = null!;
 		private readonly Label _budgetLeft = new() { FontSize = 12, TextColor = DK.Sub, Margin = new Thickness(0, 6, 0, 0) };
@@ -79,6 +88,11 @@ public static class WeddingDesk
 		private readonly DatePicker _eDate = new() { FontSize = 13, Format = "yyyy.MM.dd (ddd)", TextColor = DK.Text, VerticalOptions = LayoutOptions.Center };
 		private Editor _eMemo = null!;
 		private View _ePaidField = null!;
+		// 혼수 '살 것': 예산 한 칸만 (주문함·받음이 되면 낸 돈·낼 돈 두 칸) — PC와 같음
+		private Entry _eBudget = null!;
+		private View _eBudgetField = null!, _ePairRow = null!;
+		private bool _filling, _eWasBudgetOnly;
+		private bool EBudgetOnly => WeddingLogic.BudgetOnly(_book, _eStatus?.SelectedItem as string ?? "");
 		private readonly Label _error = new() { FontSize = 12, TextColor = DK.Error, IsVisible = false };
 		private readonly ContentView _deleteHolder = new();
 		private readonly ContentView _saveHolder = new();
@@ -123,19 +137,22 @@ public static class WeddingDesk
 
 			// ── 필터 ──
 			(var catBox, _catPicker) = ComboBox(new[] { "전체" }.Concat(Cats).ToList(), "전체", c => { if (_loading) return; _catFilter = c; Redraw(); }, 160);
-			(var stBox, _statusPicker) = ComboBox(new[] { "전체" }.Concat(Statuses).ToList(), "전체", c => { if (_loading) return; _statusFilter = c; Redraw(); }, 140);
+			// 상태 필터: 혼수는 '산 것' 칸에서만 보이니 주문함·받음만
+			(var stBox, _statusPicker) = ComboBox(new[] { "전체" }.Concat(IsDowry ? Statuses.Skip(1) : Statuses).ToList(), "전체", c => { if (_loading) return; _statusFilter = c; Redraw(); }, 140);
 			var (searchBox, searchEntry) = SearchBox("이름·업체·메모 검색", t => { _search = t; Redraw(); }, width: 200);
 			var clear = DK.LinkButton("필터 초기화", () => { _loading = true; _catPicker.SelectedItem = "전체"; _statusPicker.SelectedItem = "전체"; searchEntry.Text = ""; _loading = false; _catFilter = _statusFilter = "전체"; _search = ""; Redraw(); });
 			// 분류 편집 (이 장부만, PC와 같음)
 			var editCats = DK.LinkButton("분류 편집", () => _ = WeddingCategoryDesk.ShowAsync(_book, AfterCategoriesChanged));
 			ToolTipProperties.SetText(editCats, "이 장부의 분류를 추가·이름 바꾸기·순서·지우기");
 			editCats.VerticalOptions = LayoutOptions.End; editCats.Margin = new Thickness(-4, 0, 4, 8);
-			var filterRow = new HorizontalStackLayout { Spacing = 10, Children = { Labeled("분류", catBox), editCats, Labeled("상태", stBox), Labeled("검색", searchBox), clear } };
+			_statusFilterBox = Labeled("상태", stBox);
+			var filterRow = new HorizontalStackLayout { Spacing = 10, Children = { Labeled("분류", catBox), editCats, _statusFilterBox, Labeled("검색", searchBox), clear } };
 			// 항목 / 한눈에 보기 (PC와 같음)
 			var (mode, _) = DK.Seg(new[] { "항목", "한눈에 보기" }, _overviewMode ? "한눈에 보기" : "항목", v =>
 			{
 				_overviewMode = v == "한눈에 보기";
 				filterRow.IsVisible = !_overviewMode; _listCard.IsVisible = !_overviewMode; _overviewCard.IsVisible = _overviewMode;
+				_tabHost.IsVisible = IsDowry && !_overviewMode;
 				Redraw();
 			});
 			mode.VerticalOptions = LayoutOptions.End;
@@ -151,7 +168,8 @@ public static class WeddingDesk
 			_ovHead.VerticalOptions = LayoutOptions.Center;
 			_overviewCard = DK.Card(new ScrollView { Content = DK.Stack(0, ovHead, _ovBody) }, 16);
 			_listCard.IsVisible = !_overviewMode; _overviewCard.IsVisible = _overviewMode;
-			var left = Rows(("Auto", filterCard), ("*", new Grid { Children = { _listCard, _overviewCard } }));
+			_tabHost.IsVisible = IsDowry && !_overviewMode;
+			var left = Rows(("Auto", filterCard), ("Auto", _tabHost), ("*", new Grid { Children = { _listCard, _overviewCard } }));
 
 			// ── 오른쪽: 편집 ──
 			(var eNameBox, _eName) = TextBox();
@@ -163,7 +181,9 @@ public static class WeddingDesk
 			_ePaid.TextChanged += (_, _) => UpdateMoneyHint();
 			_eRemain.TextChanged += (_, _) => UpdateMoneyHint();
 			(var eCatBox, _eCat) = ComboBox(Cats, Cats[0], c => UpdateIncome());
-			(var eStatusBox, _eStatus) = ComboBox(Statuses, Statuses[0], _ => { });
+			(var eStatusBox, _eStatus) = ComboBox(Statuses, Statuses[0], _ => OnStatusPicked());
+			(var eBudgetBox, _eBudget) = TextBox("", "예: 150만 (모르면 비워 두기)", Keyboard.Numeric, TextAlignment.End);
+			_eBudget.Completed += (_, _) => SaveItem();
 			(var ePaidByBox, _ePaidBy) = ComboBox(WeddingBooks.Payers, "공동", _ => { });
 			_payChoices = WeddingPay.AllChoices(AppState.Store).Select(c => new Opt(c.Key, c.Text, c.Owner, "", c.Group) { Icon = c.Icon }).ToList();
 			_ePay = new GroupPicker { Title = "카드·계좌 선택", FontSize = 13, ItemsSource = _payChoices };
@@ -184,11 +204,14 @@ public static class WeddingDesk
 				? DK.Stack(0, DK.Cols("*,10,*", 0, Fld("상태", eStatusBox), new ContentView(), new ContentView()),
 					DK.Cols("*,10,*", 0, Fld("계약일", DK.Cols("Auto,*", 0, eHasContractRow, DK.Input(_eContract))), new ContentView(), dateField))
 				: DK.Cols("*,10,*", 0, Fld("상태", eStatusBox), new ContentView(), dateField);
+			_eBudgetField = Fld(WeddingLogic.BudgetLabel, eBudgetBox);
+			_ePairRow = DK.Cols("*,10,*", 0, _ePaidField, new ContentView(), DK.Stack(0, _eRemainLabel, eRemainBox));
 			var editor = DK.Stack(0,
 				Fld("분류", eCatBox),
 				Fld("이름", eNameBox),
 				Fld("업체 · 어디서", eVendorBox),
-				DK.Cols("*,10,*", 0, _ePaidField, new ContentView(), DK.Stack(0, _eRemainLabel, eRemainBox)),
+				_eBudgetField,
+				_ePairRow,
 				_eMoneyHint,
 				Fld("누가", ePaidByBox),
 				Fld("결제 (우리 카드·계좌)", DK.Input(_ePay)),
@@ -307,7 +330,10 @@ public static class WeddingDesk
 			if (_overviewCard != null) RedrawOverview();
 			var all = Data.Items.Where(i => i.Book == _book).ToList();
 			var s = _search.Trim();
-			var shown = all.Where(i => _catFilter == "전체" || i.Category == _catFilter)
+			if (IsDowry) DrawTabs();
+			if (_statusFilterBox != null) _statusFilterBox.IsVisible = !IsDowry || !IsToBuyTab;
+			var shown = all.Where(i => !IsDowry || WeddingLogic.InTab(i, _tab))
+				.Where(i => _catFilter == "전체" || i.Category == _catFilter)
 				.Where(i => _statusFilter == "전체" || i.Status == _statusFilter)
 				.Where(i => s == "" || $"{i.Name} {i.Vendor} {i.Memo} {i.Category}".Contains(s, StringComparison.OrdinalIgnoreCase)).ToList();
 			int Ord(string c) { var k = Array.IndexOf(Cats, c); return k < 0 ? 999 : k; }
@@ -321,7 +347,10 @@ public static class WeddingDesk
 				_list.Add(new BoxView { HeightRequest = 1, Color = DK.RowLine });
 				foreach (var i in g.OrderBy(WeddingLogic.SortDate).ThenBy(i => i.CreatedAt)) _list.Add(ItemRow(i));
 			}
-			_empty.Text = all.Count == 0 ? $"아직 항목이 없어요. 오른쪽에서 추가해 보세요 (예: {WeddingLogic.Example(_book)})" : "조건에 맞는 항목이 없어요.";
+			_empty.Text = all.Count == 0 ? $"아직 항목이 없어요. 오른쪽에서 추가해 보세요 (예: {WeddingLogic.Example(_book)})"
+				: IsDowry && IsToBuyTab && !all.Any(WeddingLogic.IsToBuy) ? "살 것이 없어요. 오른쪽에서 살 것을 추가해 보세요."
+				: IsDowry && !IsToBuyTab && all.All(WeddingLogic.IsToBuy) ? "아직 산 것이 없어요. '살 것'의 상태를 누르면 주문함으로 넘어와요."
+				: "조건에 맞는 항목이 없어요.";
 			_empty.IsVisible = shown.Count == 0;
 
 			var t = WeddingLogic.Totals(Data, _book);
@@ -384,9 +413,11 @@ public static class WeddingDesk
 					new Span { Text = i.Memo != "" ? "  📝 " + i.Memo : "" },
 				}
 			};
-			var amount = L(i.Amount > 0 ? (i.IsIncome ? $"+{i.Amount:N0}원" : $"{i.Amount:N0}원") : "", 14, i.IsIncome ? DK.Income : DK.Text, true);
+			// 혼수 '살 것': 금액 자리에 예산만 (PC와 같음)
+			var toBuy = WeddingLogic.IsToBuy(i);
+			var amount = L(toBuy ? WeddingLogic.MoneyLine(i) : i.Amount > 0 ? (i.IsIncome ? $"+{i.Amount:N0}원" : $"{i.Amount:N0}원") : "", 14, i.IsIncome && !toBuy ? DK.Income : DK.Text, true);
 			amount.HorizontalOptions = LayoutOptions.End;
-			var detail = new Label { FontSize = 11, TextColor = DK.Sub, HorizontalOptions = LayoutOptions.End };
+			var detail = new Label { FontSize = 11, TextColor = DK.Sub, HorizontalOptions = LayoutOptions.End, IsVisible = !toBuy };
 			detail.FormattedText = new FormattedString
 			{
 				Spans =
@@ -428,9 +459,11 @@ public static class WeddingDesk
 			_editing = null;
 			_editorTitle.Text = "새 항목";
 			_eCat.SelectedItem = _catFilter != "전체" && Cats.Contains(_catFilter) ? _catFilter : Cats[0];
-			_eName.Text = _eVendor.Text = _eRemain.Text = _ePaid.Text = _eMemo.Text = "";
+			_filling = true;
+			_eName.Text = _eVendor.Text = _eRemain.Text = _ePaid.Text = _eBudget.Text = _eMemo.Text = "";
 			_eName.Placeholder = "예: " + WeddingLogic.Example(_book);
-			_ePaidBy.SelectedItem = "공동"; _eStatus.SelectedItem = Statuses[0];
+			_ePaidBy.SelectedItem = "공동"; _eStatus.SelectedItem = NewStatus;
+			_filling = false;
 			SetPay(null);
 			_eHasDate.IsChecked = false; _eDate.IsEnabled = false; _eDate.Date = DateTime.Today;
 			_eHasContract.IsChecked = false; _eContract.IsEnabled = false; _eContract.Date = DateTime.Today;
@@ -447,9 +480,12 @@ public static class WeddingDesk
 			_editorTitle.Text = "항목 수정";
 			SyncCats();
 			_eCat.SelectedItem = i.Category;
+			_filling = true;
 			_eName.Text = i.Name; _eVendor.Text = i.Vendor;
-			(_ePaid.Text, _eRemain.Text) = WeddingLogic.MoneyInputs(i);
+			if (WeddingLogic.IsToBuy(i)) { _ePaid.Text = _eRemain.Text = ""; _eBudget.Text = WeddingLogic.BudgetInput(i); }
+			else { (_ePaid.Text, _eRemain.Text) = WeddingLogic.MoneyInputs(i); _eBudget.Text = ""; }
 			_ePaidBy.SelectedItem = i.PaidBy; _eStatus.SelectedItem = i.Status;
+			_filling = false;
 			SetPay(i);
 			_eHasDate.IsChecked = i.Date != null; _eDate.IsEnabled = i.Date != null; _eDate.Date = i.Date ?? DateTime.Today;
 			_eHasContract.IsChecked = i.ContractDate != null; _eContract.IsEnabled = i.ContractDate != null; _eContract.Date = i.ContractDate ?? DateTime.Today;
@@ -466,7 +502,52 @@ public static class WeddingDesk
 			if (_ePaidField == null) return;
 			_ePaidField.IsVisible = !IsIncomeNow;
 			_eRemainLabel.Text = WeddingLogic.RemainLabel(IsIncomeNow);
+			UpdateMoneyFields();
+		}
+
+		/// <summary>상태를 고를 때: 살 것이면 예산 한 칸, 주문함·받음이면 낸 돈·낼 돈 두 칸</summary>
+		private void OnStatusPicked()
+		{
+			if (_eBudget == null) return;
+			var now = EBudgetOnly;
+			if (!_filling && IsDowry)
+			{
+				// 살 것 → 주문함·받음: 두 칸이 비었으면 예산을 '앞으로 낼 돈'으로
+				if (_eWasBudgetOnly && !now && string.IsNullOrWhiteSpace(_ePaid.Text) && string.IsNullOrWhiteSpace(_eRemain.Text)) _eRemain.Text = _eBudget.Text;
+				// 주문함·받음 → 살 것: 예산이 비었으면 총액을 예산으로
+				if (!_eWasBudgetOnly && now && string.IsNullOrWhiteSpace(_eBudget.Text))
+				{
+					var total = (Money(_ePaid.Text) ?? 0) + (Money(_eRemain.Text) ?? 0);
+					if (total > 0) _eBudget.Text = $"{total:N0}";
+				}
+			}
+			UpdateMoneyFields();
+		}
+
+		private void UpdateMoneyFields()
+		{
+			if (_eBudgetField == null) return;
+			var b = _eWasBudgetOnly = EBudgetOnly;
+			_eBudgetField.IsVisible = b; _ePairRow.IsVisible = !b;
 			UpdateMoneyHint();
+		}
+
+		/// <summary>살 것 / 산 것 칸 (글자에 개수·예산 합계, 누를 때마다 다시 그림)</summary>
+		private void DrawTabs()
+		{
+			var labels = new[] { WeddingLogic.TabText(Data, WeddingLogic.ToBuyTab), WeddingLogic.TabText(Data, WeddingLogic.BoughtTab) };
+			_tabHost.Content = DK.Seg(labels, IsToBuyTab ? labels[0] : labels[1],
+				v => SetTab(v == labels[0] ? WeddingLogic.ToBuyTab : WeddingLogic.BoughtTab)).View;
+		}
+
+		private void SetTab(string tab)
+		{
+			if (_tab == tab) return;
+			_tab = tab;
+			// 상태 필터는 칸마다 다르니 처음으로
+			_loading = true; _statusPicker.SelectedItem = "전체"; _loading = false; _statusFilter = "전체";
+			if (_editing == null) _eStatus.SelectedItem = NewStatus;   // 새 항목은 지금 칸의 상태로
+			Redraw();
 		}
 
 		private bool IsIncomeNow => WeddingCategories.IsIncome(Data, _book, _eCat.SelectedItem as string ?? "");
@@ -475,7 +556,7 @@ public static class WeddingDesk
 		{
 			if (_eMoneyHint == null) return;
 			_eMoneyHint.Text = WeddingLogic.MoneyHint(IsIncomeNow, Money(_ePaid.Text), Money(_eRemain.Text));
-			_eMoneyHint.IsVisible = _eMoneyHint.Text != "";
+			_eMoneyHint.IsVisible = _eMoneyHint.Text != "" && !EBudgetOnly;
 		}
 
 		private static decimal? Money(string? s) => string.IsNullOrWhiteSpace(s) ? 0 : MoneyText.Parse(s);
@@ -483,13 +564,16 @@ public static class WeddingDesk
 		private void SaveItem()
 		{
 			if (string.IsNullOrWhiteSpace(_eName.Text)) { ShowError($"이름을 적어 주세요 (예: {WeddingLogic.Example(_book)})"); return; }
-			decimal? r = Money(_eRemain.Text), pd = Money(_ePaid.Text);
-			if (r == null || pd == null) { ShowError("금액은 숫자로 적어 주세요 (예: 1500000, 150만)"); return; }
+			var budgetOnly = EBudgetOnly;
+			decimal? r = budgetOnly ? 0 : Money(_eRemain.Text), pd = budgetOnly ? 0 : Money(_ePaid.Text), bg = budgetOnly ? Money(_eBudget.Text) : 0;
+			if (r == null || pd == null || bg == null) { ShowError("금액은 숫자로 적어 주세요 (예: 1500000, 150만)"); return; }
 			var snap = Snapshot();
 			var isNew = _editing == null;
 			var i = _editing ?? new WeddingItem { Book = _book };
 			i.Category = _eCat.SelectedItem as string ?? "기타";
-			i.Name = _eName.Text ?? ""; i.Vendor = _eVendor.Text ?? ""; WeddingLogic.ApplyMoney(i, IsIncomeNow, pd.Value, r.Value);
+			i.Name = _eName.Text ?? ""; i.Vendor = _eVendor.Text ?? "";
+			if (budgetOnly) WeddingLogic.ApplyBudget(i, bg.Value);
+			else WeddingLogic.ApplyMoney(i, IsIncomeNow, pd.Value, r.Value);
 			i.PaidBy = _ePaidBy.SelectedItem as string ?? "공동"; i.Status = _eStatus.SelectedItem as string ?? "";
 			WeddingPay.Apply(i, (_ePay.SelectedItem as Opt)?.Id);
 			i.Date = _eHasDate.IsChecked ? _eDate.Date.Date : null;
