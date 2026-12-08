@@ -388,6 +388,45 @@ namespace HomeManager.Transaction.ViewModels
             EntryTypes.CardPayment => $"{Entry.Amount:N0}원",
             _                   => $"-{Entry.Amount:N0}원",
         };
+
+        // ── 내역 '날짜별' 보기용 ──
+        private CategoryLook.Look? _look;
+        private CategoryLook.Look Look => _look ??= CategoryLook.For(Entry);
+        public string CatText => Look.Text;
+        public string CatFg   => Look.Fg;
+        public string CatBg   => Look.Bg;
+        public bool   HasMemo => !string.IsNullOrWhiteSpace(Entry.Memo);
+        public string MemoLine => HasMemo ? Entry.Memo.Replace("\r", "").Replace("\n", " · ") : "";
+        /// <summary>둘째 줄: 분류 (지출·수입만) — 결제수단은 아이콘과 따로</summary>
+        public string CategoryLine => Entry.Type is EntryTypes.Expense or EntryTypes.Income ? Entry.Category : Entry.Type;
+        /// <summary>금액 아래 작은 글씨: 이체·카드대금은 합계에 안 들어감을 표시</summary>
+        public string TypeMark => Entry.Type switch
+        {
+            EntryTypes.Transfer => "이체", EntryTypes.CardPayment => "카드대금",
+            _ => Entry.Installment > 1 ? $"{Entry.Installment}개월 할부" : IsRecurring ? "고정" : ""
+        };
+        public bool HasTypeMark => TypeMark != "";
+        /// <summary>그날 마지막 줄 (아래 칸 띄우기)</summary>
+        public bool IsLastInDay { get; set; }
+    }
+
+    /// <summary>내역 '날짜별' 보기의 날짜 머리줄</summary>
+    public class HistoryDayHeader
+    {
+        public DateTime Date { get; init; }
+        public decimal Income { get; init; }
+        public decimal Expense { get; init; }
+        public int Count { get; init; }
+        public string DateText => Date.Year == DateTime.Today.Year ? Date.ToString("M월 d일 (ddd)") : Date.ToString("yyyy년 M월 d일 (ddd)");
+        public string WhenText => (DateTime.Today - Date.Date).Days switch { 0 => "오늘", 1 => "어제", _ => "" };
+        public bool HasWhen => WhenText != "";
+        public bool HasIncome => Income > 0;
+        public bool HasExpense => Expense > 0;
+        public string IncomeText => $"+{Income:N0}";
+        public string ExpenseText => $"-{Expense:N0}";
+        public string CountText => $"{Count}건";
+        public bool IsSunday => Date.DayOfWeek == DayOfWeek.Sunday || HomeManager.Core.Helpers.KoreanHolidays.Name(Date) != null;
+        public bool IsSaturday => Date.DayOfWeek == DayOfWeek.Saturday;
     }
 
     /// <summary>막대 그래프 한 줄</summary>

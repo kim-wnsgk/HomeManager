@@ -34,6 +34,23 @@ namespace HomeManager.Transaction.ViewModels
         [ObservableProperty] private decimal _sumCardPayment;
         [ObservableProperty] private int _count;
 
+        // ── 보기: 날짜별(기본, 폰과 같은 모양) / 표 ──
+        public const string DayMode = "날짜별", TableMode = "표";
+        private static string _lastMode = DayMode;   // 프로그램이 켜져 있는 동안 마지막 보기 기억
+        [ObservableProperty] private string _viewMode = _lastMode;
+        public bool IsDayView => ViewMode == DayMode;
+        partial void OnViewModeChanged(string value) { _lastMode = value; OnPropertyChanged(nameof(IsDayView)); }
+        /// <summary>날짜별 보기: 날짜 머리줄(HistoryDayHeader)과 내역 줄(EntryRow)을 차례로</summary>
+        [ObservableProperty] private List<object> _dayItems = new();
+        [RelayCommand] private void EditRow(EntryRow? row) { if (row != null) { Selected = row; Dialogs.EditEntry(row.Entry, null, row.Owner); } }
+        [RelayCommand] private void DuplicateRow(EntryRow? row) { if (row != null) { Selected = row; Duplicate(row); } }
+        [RelayCommand] private void DeleteRow(EntryRow? row)
+        {
+            if (row == null) return;
+            if (MessageBox.Show($"'{row.Description} {row.AmountText}'을(를) 삭제할까요?", "삭제 확인", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            Delete(row);
+        }
+
         partial void OnTypeFilterChanged(string value) => Refresh();
         partial void OnCategoryFilterChanged(string value) => Refresh();
         partial void OnMethodFilterChanged(string value) => Refresh();
@@ -149,6 +166,21 @@ namespace HomeManager.Transaction.ViewModels
             Rows = list.Select(e => new EntryRow(e, Store) { IsChecked = keep.Contains(e) }).ToList();
             foreach (var r in Rows) r.PropertyChanged += OnRowChanged;
             UpdateChecked();
+
+            // 날짜별 보기: 날짜마다 머리줄(그날 수입·지출) + 그날 내역
+            var items = new List<object>(Rows.Count + 40);
+            foreach (var g in Rows.GroupBy(r => r.Date.Date))
+            {
+                var day = g.ToList();
+                items.Add(new HistoryDayHeader
+                {
+                    Date = g.Key, Count = day.Count,
+                    Income = day.Where(r => r.Type == EntryTypes.Income).Sum(r => r.Amount),
+                    Expense = day.Where(r => r.Type == EntryTypes.Expense).Sum(r => r.Amount),
+                });
+                for (int i = 0; i < day.Count; i++) { day[i].IsLastInDay = i == day.Count - 1; items.Add(day[i]); }
+            }
+            DayItems = items;
             SumIncome   = list.Where(e => e.Type == EntryTypes.Income).Sum(e => e.Amount);
             SumExpense  = list.Where(e => e.Type == EntryTypes.Expense).Sum(e => e.Amount);
             SumTransfer = list.Where(e => e.Type == EntryTypes.Transfer).Sum(e => e.Amount);
