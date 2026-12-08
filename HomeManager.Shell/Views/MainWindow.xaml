@@ -136,6 +136,49 @@
                                 </StackPanel>
                             </StackPanel>
                         </Button>
+                        <!-- 앱: 변경 기록 · 설정 (작은 버튼 두 개, 지금 화면이면 파랑) -->
+                        <UniformGrid Columns="2" Margin="0,0,0,8">
+                            <UniformGrid.Resources>
+                                <Style x:Key="AppMini" TargetType="Button">
+                                    <Setter Property="Cursor" Value="Hand"/>
+                                    <Setter Property="Foreground" Value="#C9D3E3"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border x:Name="bd" Background="{TemplateBinding Background}" CornerRadius="8" Padding="8,7">
+                                                    <ContentPresenter HorizontalAlignment="Center"/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="Background" Value="#2EFFFFFF"/></Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </UniformGrid.Resources>
+                            <Grid Margin="0,0,3,0">
+                                <Button Style="{StaticResource AppMini}" Command="{Binding NavigateChangeLogCommand}" Background="{Binding IsChangeLog}"
+                                        ToolTip="누가 언제 무엇을 추가·수정·삭제했는지 (PC·폰·맥 모두)">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="&#xE81C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center"/>
+                                        <TextBlock Text="변경 기록" FontSize="11.5" Margin="5,0,0,0" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <!-- 다른 기기에서 받아 아직 안 본 기록 수 -->
+                                <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-6,-4,0" MinWidth="18" Height="18" CornerRadius="9"
+                                        Background="#E5484D" Padding="5,0" IsHitTestVisible="False"
+                                        Visibility="{Binding UnseenChanges, Converter={StaticResource Vis}}">
+                                    <TextBlock Text="{Binding UnseenChanges}" Foreground="White" FontSize="10" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                            </Grid>
+                            <Button Style="{StaticResource AppMini}" Margin="3,0,0,0" Command="{Binding NavigateAppSettingsCommand}" Background="{Binding IsAppSettings}"
+                                    ToolTip="동기화 · 이 PC 사용자 · 업데이트 · 데이터">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE713;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center"/>
+                                    <TextBlock Text="설정" FontSize="11.5" Margin="5,0,0,0" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                        </UniformGrid>
                         <!-- 동기화 버튼 -->
                         <Button Command="{Binding SyncCommand}" Cursor="Hand" ToolTip="GitHub 비공개 저장소로 두 PC 데이터 합치기 (F5)" Margin="0,0,0,10">
                             <Button.Template>
@@ -183,9 +226,12 @@
                 <!-- 메뉴 (창이 낮으면 스크롤) -->
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
                 <StackPanel>
+                    <!-- 메뉴는 두 묶음만 (한눈에 보이게). 결혼 준비 3개는 하나로 합치고 화면 위쪽 탭으로, 변경 기록·설정은 아래 작은 버튼으로 -->
                     <TextBlock Text="돈 관리" Foreground="#6E7F99" FontSize="11" FontWeight="SemiBold" Margin="22,0,0,6"/>
                     <Button Tag="&#xE825;" Content="가계부" Command="{Binding NavigateTransactionCommand}" Style="{Binding TransactionNavStyle}"/>
                     <Button Tag="&#xE804;" Content="차계부" Command="{Binding NavigateCarCommand}" Style="{Binding CarNavStyle}"/>
+                    <Button Tag="&#xEB51;" Content="결혼 준비" Command="{Binding NavigateWeddingGroupCommand}" Style="{Binding WeddingGroupNavStyle}"
+                            ToolTip="결혼가계부 · 혼수준비부 · 신행부"/>
 
                     <TextBlock Text="생활" Foreground="#6E7F99" FontSize="11" FontWeight="SemiBold" Margin="22,18,0,6"/>
                     <!-- 메모·쇼핑: 메뉴 하나, 안에서 탭 두 개 (폰·맥과 같음) -->
@@ -194,39 +240,16 @@
                     <Button Tag="&#xE787;" Content="일정"        Command="{Binding NavigateScheduleCommand}" Style="{Binding ScheduleNavStyle}"/>
                     <!-- 우리 둘: 부탁 · 사고 싶은 것 상의 · 추억 (내가 할 일 수) -->
                     <Grid>
-                        <Button Tag="&#xEB51;" Content="우리 둘" Command="{Binding NavigateTogetherCommand}" Style="{Binding TogetherNavStyle}" ToolTip="{Binding TogetherTip}"/>
+                        <Button Tag="&#xE716;" Content="우리 둘" Command="{Binding NavigateTogetherCommand}" Style="{Binding TogetherNavStyle}" ToolTip="{Binding TogetherTip}"/>
                         <Border HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,22,0" MinWidth="20" Height="20" CornerRadius="10"
                                 Background="#DB5C8A" Padding="6,0" IsHitTestVisible="False"
                                 Visibility="{Binding TogetherPending, Converter={StaticResource Vis}}">
                             <TextBlock Text="{Binding TogetherPending}" Foreground="White" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                     </Grid>
-
-                    <!-- 결혼 준비 -->
-                    <TextBlock Text="결혼 준비" Foreground="#6E7F99" FontSize="11" FontWeight="SemiBold" Margin="22,18,0,6"/>
-                    <Button Tag="&#xEB51;" Content="결혼가계부" Command="{Binding NavigateWeddingCommand}" CommandParameter="결혼" Style="{Binding WeddingNavStyle}"/>
-                    <Button Tag="&#xE80F;" Content="혼수준비부" Command="{Binding NavigateWeddingCommand}" CommandParameter="혼수" Style="{Binding DowryNavStyle}"/>
-                    <Button Tag="&#xE709;" Content="신행부"     Command="{Binding NavigateWeddingCommand}" CommandParameter="신행" Style="{Binding HoneymoonNavStyle}"/>
-
-                    <!-- 놀이: 우리집 게임 (같은 공유기 안 두 PC가 함께, PC 전용) -->
-                    <TextBlock Text="놀이" Foreground="#6E7F99" FontSize="11" FontWeight="SemiBold" Margin="22,18,0,6"/>
+                    <!-- 우리집 게임 (같은 공유기 안 두 PC가 함께, PC 전용) -->
                     <Button Tag="&#xE7FC;" Content="우리집 게임" Command="{Binding NavigateOurHomeCommand}" Style="{Binding OurHomeNavStyle}"
                             ToolTip="둘이 함께 집을 꾸미고 정원을 키우는 게임 (같은 공유기에 연결된 PC끼리)"/>
-
-                    <!-- 앱 전체: 변경 기록 + 설정(가계부 설정 탭에서 뺀 동기화·이 PC 사용자·업데이트·데이터·로그) — 맥과 같은 순서 -->
-                    <TextBlock Text="앱" Foreground="#6E7F99" FontSize="11" FontWeight="SemiBold" Margin="22,18,0,6"/>
-                    <Grid>
-                        <Button Tag="&#xE81C;" Content="변경 기록" Command="{Binding NavigateChangeLogCommand}" Style="{Binding ChangeLogNavStyle}"
-                                ToolTip="누가 언제 무엇을 추가·수정·삭제했는지 (PC·폰·맥 모두)"/>
-                        <!-- 다른 기기에서 받아 아직 안 본 기록 수 -->
-                        <Border HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,22,0" MinWidth="20" Height="20" CornerRadius="10"
-                                Background="#E5484D" Padding="6,0" IsHitTestVisible="False"
-                                Visibility="{Binding UnseenChanges, Converter={StaticResource Vis}}">
-                            <TextBlock Text="{Binding UnseenChanges}" Foreground="White" FontSize="11" FontWeight="Bold"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                    </Grid>
-                    <Button Tag="&#xE713;" Content="설정"        Command="{Binding NavigateAppSettingsCommand}" Style="{Binding AppSettingsNavStyle}"/>
                 </StackPanel>
                 </ScrollViewer>
             </DockPanel>
@@ -241,6 +264,15 @@
                                  IsChecked="{Binding MemoShopTab, Converter={StaticResource Eq}, ConverterParameter=Memo}"/>
                     <RadioButton Style="{StaticResource SegRadio}" GroupName="memoShop" Content="🛒 쇼핑 리스트"
                                  IsChecked="{Binding MemoShopTab, Converter={StaticResource Eq}, ConverterParameter=Shopping}"/>
+                </StackPanel>
+                <!-- 결혼 준비 탭 -->
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,14" Visibility="{Binding IsWedding, Converter={StaticResource BoolVis}}">
+                    <RadioButton Style="{StaticResource SegRadio}" GroupName="wedding" Content="💍 결혼가계부"
+                                 IsChecked="{Binding WeddingTab, Converter={StaticResource Eq}, ConverterParameter=결혼}"/>
+                    <RadioButton Style="{StaticResource SegRadio}" GroupName="wedding" Content="🛋 혼수준비부"
+                                 IsChecked="{Binding WeddingTab, Converter={StaticResource Eq}, ConverterParameter=혼수}"/>
+                    <RadioButton Style="{StaticResource SegRadio}" GroupName="wedding" Content="✈ 신행부"
+                                 IsChecked="{Binding WeddingTab, Converter={StaticResource Eq}, ConverterParameter=신행}"/>
                 </StackPanel>
                 <ContentControl Content="{Binding CurrentView}" Focusable="False"/>
             </DockPanel>

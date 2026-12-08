@@ -53,6 +53,9 @@ namespace HomeManager.Shell.ViewModels
         public Style ScheduleNavStyle    => NavStyle("Schedule");
         public Style AppSettingsNavStyle => NavStyle("AppSettings");
         public Style ChangeLogNavStyle   => NavStyle("ChangeLog");
+        // 변경 기록·설정은 왼쪽 아래 작은 버튼 (지금 화면이면 파랑)
+        public string IsChangeLog => ActiveMenu == "ChangeLog" ? "#3D63DD" : "#14FFFFFF";
+        public string IsAppSettings => ActiveMenu == "AppSettings" ? "#3D63DD" : "#14FFFFFF";
         public Style OurHomeNavStyle     => NavStyle("OurHome");
         // ── 우리 둘: 부탁 · 사고 싶은 것과 상의 · 추억 ──
         public Style TogetherNavStyle    => NavStyle("Together");
@@ -75,6 +78,17 @@ namespace HomeManager.Shell.ViewModels
         // ── 결혼 준비 (결혼가계부·혼수준비부·신행부) ──
         private readonly Dictionary<string, WeddingViewModel> _wedding = new();
         [RelayCommand] private void NavigateWedding(string book) => Navigate("Wedding:" + book, AppState.Idle);
+        // 왼쪽 메뉴는 '결혼 준비' 하나, 화면 위쪽에서 탭 세 개 (메뉴가 너무 길어서 합침)
+        public bool IsWedding => ActiveMenu.StartsWith("Wedding:");
+        public Style WeddingGroupNavStyle => Application.Current.Resources[IsWedding ? "NavButtonActive" : "NavButton"] as Style ?? new Style();
+        private string _lastWedding = "결혼";
+        /// <summary>위쪽 탭 (결혼 / 혼수 / 신행). 바꾸면 그 장부로</summary>
+        public string WeddingTab
+        {
+            get => IsWedding ? ActiveMenu[8..] : _lastWedding;
+            set { if (value is "결혼" or "혼수" or "신행" && "Wedding:" + value != ActiveMenu) NavigateWedding(value); }
+        }
+        [RelayCommand] private void NavigateWeddingGroup() => NavigateWedding(_lastWedding);
 
         // ── 변경 기록 ──
         private ChangeLogViewModel? _changeLog;
@@ -252,7 +266,9 @@ namespace HomeManager.Shell.ViewModels
             if (menu == "Together") StatusText = "우리 둘";
             OnPropertyChanged(nameof(ChangeLogNavStyle));
             OnPropertyChanged(nameof(WeddingNavStyle)); OnPropertyChanged(nameof(DowryNavStyle)); OnPropertyChanged(nameof(HoneymoonNavStyle));
-            if (menu.StartsWith("Wedding:")) StatusText = HomeManager.Wedding.WeddingBooks.Title(menu[8..]);
+            if (menu.StartsWith("Wedding:")) { StatusText = HomeManager.Wedding.WeddingBooks.Title(menu[8..]); _lastWedding = menu[8..]; }
+            OnPropertyChanged(nameof(IsWedding)); OnPropertyChanged(nameof(WeddingGroupNavStyle)); OnPropertyChanged(nameof(WeddingTab));
+            OnPropertyChanged(nameof(IsChangeLog)); OnPropertyChanged(nameof(IsAppSettings));
             OnPropertyChanged(nameof(MemoNavStyle));
             OnPropertyChanged(nameof(DiaryNavStyle));
             OnPropertyChanged(nameof(ShoppingNavStyle));
