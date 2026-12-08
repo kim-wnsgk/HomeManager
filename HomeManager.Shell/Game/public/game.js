@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 /* global C */
 (() => {
 const $ = s => document.querySelector(s);
@@ -769,13 +769,33 @@ function buildBg() {
   }
   for (const e of C.MAPS.home.exits) drawExitSign(c, e);
 }
-function emoji(ch, x, y, size, alpha = 1) {
-  ctx.globalAlpha = alpha;
-  ctx.font = `${size}px ${EMOJI_FONT}`;
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(ch, x, y);
-  ctx.globalAlpha = 1;
+// 이모지는 글자로 매번 그리면 아주 느려서(특히 돌리거나 많을 때) 한 번 그림으로 만들어 두고 재사용
+const emojiCache = new Map();
+function emojiSprite(ch, size) {
+  const s = Math.max(4, Math.round(size)), key = ch + '|' + s;
+  let sp = emojiCache.get(key);
+  if (sp) return sp;
+  if (emojiCache.size > 800) emojiCache.clear();
+  const k = 2;   // 화면이 커져도 또렷하게 2배로
+  const m = document.createElement('canvas').getContext('2d');
+  m.font = `${s}px ${EMOJI_FONT}`;
+  const w = Math.ceil(Math.max(s, m.measureText(ch).width) + s * 0.4), h = Math.ceil(s * 1.5);
+  const c = document.createElement('canvas'); c.width = w * k; c.height = h * k;
+  const g = c.getContext('2d'); g.scale(k, k);
+  g.font = `${s}px ${EMOJI_FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(ch, w / 2, h / 2);
+  sp = { c, w, h, s };
+  emojiCache.set(key, sp);
+  return sp;
 }
+function emojiOn(c, ch, x, y, size, alpha = 1) {
+  const sp = emojiSprite(ch, size), f = size / sp.s;
+  c.globalAlpha = alpha;
+  c.drawImage(sp.c, x - sp.w * f / 2, y - sp.h * f / 2, sp.w * f, sp.h * f);
+  c.globalAlpha = 1;
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+}
+function emoji(ch, x, y, size, alpha = 1) { emojiOn(ctx, ch, x, y, size, alpha); }
 function drawRug(it, x, y, alpha = 1) {
   ctx.globalAlpha = alpha;
   ctx.fillStyle = it.color; rr(ctx, x * T + 2, y * T + 2, T - 4, T - 4, 8); ctx.fill();
@@ -1006,11 +1026,14 @@ function drawWeather(dt) {
   const w = C.weather(todayKey());
   if (w === 'snow') {
     ctx.fillStyle = 'rgba(255,255,255,.85)';
+    ctx.beginPath();
     for (const f of snow) {
       f.y += f.s * dt; f.w += dt;
       if (f.y > H) { f.y = -4; f.x = Math.random() * W; }
-      ctx.beginPath(); ctx.arc(f.x + Math.sin(f.w) * 6, f.y, f.r, 0, 7); ctx.fill();
+      const x = f.x + Math.sin(f.w) * 6;
+      ctx.moveTo(x + f.r, f.y); ctx.arc(x, f.y, f.r, 0, 7);
     }
+    ctx.fill();
   } else if (w === 'rain') {
     ctx.strokeStyle = 'rgba(200,225,255,.55)'; ctx.lineWidth = 1.2;
     ctx.beginPath();
@@ -1828,6 +1851,8 @@ function startAmbience(scene) {
   } else if (scene === 'rain') {
     noise('bandpass', 2600, 0.35, 0.2); noise('lowpass', 450, 0.5, 0.1);
     timer = setInterval(() => { if (Math.random() < 0.5) blip(1600 + Math.random() * 1600, 0.06, 0.02); }, 300);
+  } else if (scene === 'country') {
+    timer = countryNight(a, master, noise, lfo);
   } else {
     const g = noise('lowpass', 260, 0.5, scene === 'aurora' ? 0.1 : 0.05); lfo(g.gain, 0.06, 0.05);
     const chord = scene === 'aurora' ? [110, 164.8, 220, 329.6] : [130.8, 196, 261.6];
@@ -1835,6 +1860,85 @@ function startAmbience(scene) {
     timer = setInterval(() => { if (Math.random() < 0.55) blip(SCALE[Math.floor(Math.random() * SCALE.length)] * (scene === 'aurora' ? 1 : 2), 2.4, 0.028, 'triangle'); }, 1600);
   }
   amb = { master, nodes, timer, a };
+}
+// 시골 밤 소리: 풀벌레(여치) 울음 + 귀뚜라미 + 논 개구리 + 멀리 소쩍새·부엉이 + 산들바람
+function countryNight(a, master, noise, lfo) {
+  const g0 = noise('lowpass', 320, 0.5, 0.1); lfo(g0.gain, 0.05, 0.06);            // 바람
+  const drone = noise('bandpass', 6200, 9, 0.05); lfo(drone.gain, 31, 0.045);         // 여치 '찌르르르'
+  lfo(drone.gain, 0.09, 0.02);
+  const out = pan => {
+    if (!a.createStereoPanner) return master;
+    const p = a.createStereoPanner(); p.pan.value = pan; p.connect(master); return p;
+  };
+  // 새 소리는 골짜기 메아리처럼
+  const birdBus = a.createGain(); birdBus.connect(master);
+  const dl = a.createDelay(1); dl.delayTime.value = 0.42;
+  const fb = a.createGain(); fb.gain.value = 0.32;
+  const lp = a.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1700;
+  birdBus.connect(dl); dl.connect(lp); lp.connect(fb); fb.connect(dl); lp.connect(master);
+  const tone = (at, f0, f1, len, vol, dest, type = 'sine') => {
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, at); o.frequency.linearRampToValueAtTime(f1, at + len);
+    g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(vol, at + 0.03);
+    g.gain.setValueAtTime(vol, at + len * 0.6); g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+    o.connect(g); g.connect(dest); o.start(at); o.stop(at + len + 0.05);
+  };
+  // 귀뚜라미 '귀뚤귀뚤': 짧은 맥박 여러 번
+  const chirp = (at, f, n, pan, vol) => {
+    const o = a.createOscillator(), g = a.createGain();
+    o.frequency.value = f; g.gain.setValueAtTime(0, at);
+    for (let k = 0; k < n; k++) {
+      const on = at + k * 0.048;
+      g.gain.setValueAtTime(0, on); g.gain.linearRampToValueAtTime(vol, on + 0.007); g.gain.linearRampToValueAtTime(0, on + 0.032);
+    }
+    o.connect(g); g.connect(out(pan)); o.start(at); o.stop(at + n * 0.048 + 0.05);
+  };
+  // 개구리 '개굴개굴'
+  const frog = (at, f, pan, vol) => {
+    const o = a.createOscillator(), fl = a.createBiquadFilter(), g = a.createGain();
+    o.type = 'square'; o.frequency.value = f;
+    fl.type = 'bandpass'; fl.frequency.value = f * 2.2; fl.Q.value = 3;
+    g.gain.setValueAtTime(0, at);
+    const reps = 3 + Math.floor(Math.random() * 3);
+    for (let r = 0; r < reps; r++) for (let k = 0; k < 2; k++) {
+      const on = at + r * 0.3 + k * 0.1;
+      g.gain.setValueAtTime(0, on); g.gain.linearRampToValueAtTime(vol, on + 0.012); g.gain.linearRampToValueAtTime(0, on + 0.065);
+      o.frequency.setValueAtTime(f * (k ? 0.85 : 1), on);
+    }
+    o.connect(fl); fl.connect(g); g.connect(out(pan)); o.start(at); o.stop(at + reps * 0.3 + 0.1);
+  };
+  const crickets = [0, 1, 2, 3].map(i => ({ f: 4300 + i * 260 + Math.random() * 120, pan: [-0.7, 0.6, -0.2, 0.3][i], per: 0.55 + Math.random() * 0.4, n: 3 + (i % 2), vol: 0.04 + Math.random() * 0.03, next: a.currentTime + Math.random(), rest: 0 }));
+  const bird = { next: a.currentTime + 4, left: 0 };
+  let frogNext = a.currentTime + 2, owlNext = a.currentTime + 25 + Math.random() * 20;
+  return setInterval(() => {
+    const now = a.currentTime, ahead = now + 0.35;
+    for (const c of crickets) {
+      while (c.next < ahead) {
+        if (c.rest > now) { c.next = c.rest; break; }
+        chirp(c.next, c.f, c.n, c.pan, c.vol);
+        c.next += c.per * (0.92 + Math.random() * 0.16);
+        if (Math.random() < 0.03) c.rest = c.next + 2 + Math.random() * 5;
+      }
+    }
+    if (frogNext < ahead) {
+      const k = 1 + Math.floor(Math.random() * 3);
+      for (let i = 0; i < k; i++) frog(frogNext + i * 0.17, 420 + Math.random() * 260, Math.random() * 1.6 - 0.8, 0.04 + Math.random() * 0.03);
+      frogNext += 3 + Math.random() * 6;
+    }
+    // 소쩍새 '소쩍—소쩍' 몇 번 울고 한동안 쉼
+    if (bird.next < ahead) {
+      if (bird.left > 0) {
+        tone(bird.next, 1260, 1210, 0.14, 0.09, birdBus);
+        tone(bird.next + 0.25, 1110, 1060, 0.26, 0.1, birdBus);
+        bird.left--; bird.next += 2.1 + Math.random() * 0.4;
+      } else { bird.left = 4 + Math.floor(Math.random() * 5); bird.next += 10 + Math.random() * 18; }
+    }
+    // 아주 가끔 부엉이 '부-엉'
+    if (owlNext < ahead) {
+      tone(owlNext, 400, 380, 0.3, 0.1, birdBus); tone(owlNext + 0.45, 360, 330, 0.55, 0.1, birdBus);
+      owlNext += 40 + Math.random() * 40;
+    }
+  }, 100);
 }
 function stopAmbience() {
   if (!amb) return;
@@ -2020,13 +2124,13 @@ function sceneAurora(c, t, dt) {
     { base: 0.16, amp: 30, col: [190, 110, 255], h: 80, sp: 0.09, ph: 4 },
   ];
   for (const b of bands) {
-    for (let x = 0; x <= W; x += 4) {
+    for (let x = 0; x <= W; x += 7) {
       const y0 = H * b.base + Math.sin(x * 0.0045 + t * b.sp + b.ph) * b.amp + Math.sin(x * 0.012 - t * b.sp * 1.7) * b.amp * 0.4;
       const hh = b.h * (0.7 + 0.3 * Math.sin(x * 0.02 + t * 0.6 + b.ph));
       const a = Math.max(0, 0.1 + 0.08 * Math.sin(x * 0.03 + t * 0.9 + b.ph) + 0.05 * Math.sin(x * 0.007 - t * 0.4));
       const gr = c.createLinearGradient(0, y0, 0, y0 + hh);
       gr.addColorStop(0, `rgba(${b.col},0)`); gr.addColorStop(0.25, `rgba(${b.col},${a})`); gr.addColorStop(1, `rgba(${b.col},0)`);
-      c.fillStyle = gr; c.fillRect(x, y0, 4, hh);
+      c.fillStyle = gr; c.fillRect(x, y0, 7, hh);
     }
   }
   c.globalCompositeOperation = 'source-over';
@@ -2054,9 +2158,99 @@ function sceneAurora(c, t, dt) {
   for (let i = cflakes.length - 1; i >= 0; i--) { const f = cflakes[i]; f.y += f.s * dt; f.w += dt; if (f.y > H) { cflakes.splice(i, 1); continue; } c.beginPath(); c.arc(f.x + Math.sin(f.w) * 8, f.y, f.r, 0, 7); c.fill(); }
   return { cx: W * 0.42, seatY: H * 0.9, gap: 160, wish: true };
 }
+const BUGS = Array.from({ length: 26 }, (_, i) => ({ x: rand(i * 4.7) * W, y: H * 0.5 + rand(i * 6.3) * H * 0.35, p: rand(i * 2.9) * 6 }));
+function sceneCountry(c, t, dt) {
+  const fy = H * 0.58;
+  let g = c.createLinearGradient(0, 0, 0, fy);
+  g.addColorStop(0, '#040920'); g.addColorStop(0.7, '#121d47'); g.addColorStop(1, '#27315f');
+  c.fillStyle = g; c.fillRect(0, 0, W, fy + 2);
+  starField(c, t, 180, H * 0.45, 0.9);
+  // 보름달
+  const mx = W * 0.78, my = H * 0.15;
+  g = c.createRadialGradient(mx, my, 20, mx, my, 150); g.addColorStop(0, 'rgba(255,240,200,.28)'); g.addColorStop(1, 'rgba(255,240,200,0)');
+  c.fillStyle = g; c.fillRect(mx - 150, my - 150, 300, 300);
+  c.fillStyle = '#fff4d2'; c.beginPath(); c.arc(mx, my, 26, 0, 7); c.fill();
+  c.fillStyle = 'rgba(220,205,160,.35)'; c.beginPath(); c.arc(mx - 8, my - 5, 6, 0, 7); c.arc(mx + 9, my + 7, 4, 0, 7); c.fill();
+  // 달 앞을 지나는 얇은 구름
+  c.fillStyle = 'rgba(160,170,210,.14)';
+  for (let i = 0; i < 3; i++) { const x = ((i * 330 + t * 5) % (W + 300)) - 150, y = 70 + i * 34; c.beginPath(); c.ellipse(x, y, 110, 9, 0, 0, 7); c.fill(); }
+  // 먼 산
+  hills(c, H * 0.5, 30, '#1a2147', 2); hills(c, H * 0.56, 18, '#131a37', 5);
+  // 물 댄 논 + 달그림자
+  g = c.createLinearGradient(0, fy, 0, H * 0.8); g.addColorStop(0, '#22305c'); g.addColorStop(1, '#0e1630');
+  c.fillStyle = g; c.fillRect(0, fy, W, H * 0.8 - fy);
+  for (let i = 0; i < 11; i++) {
+    const y = fy + 6 + i * 8, w = 46 - i * 2.5 + Math.sin(t * 2 + i) * 7;
+    c.fillStyle = `rgba(255,240,200,${0.34 - i * 0.025})`; c.fillRect(mx - w / 2 + Math.sin(t * 1.4 + i * 1.3) * 3, y, w, 1.6);
+  }
+  c.fillStyle = '#121a2c';                       // 논두렁
+  c.fillRect(0, fy + 34, W, 5); c.fillRect(0, fy + 82, W, 6);
+  c.strokeStyle = '#2d4a3c'; c.lineWidth = 1.5;   // 모
+  c.beginPath();
+  for (let r = 0; r < 6; r++) {
+    const y = fy + 14 + r * 15, hgt = 5 + r * 1.6;
+    for (let x = (r % 2) * 12 + 6; x < W; x += 24) {
+      const sw = Math.sin(t * 0.9 + x * 0.05 + r) * 1.5;
+      c.moveTo(x, y); c.lineTo(x - 2 + sw, y - hgt); c.moveTo(x, y); c.lineTo(x + 2 + sw, y - hgt);
+    }
+  }
+  c.stroke();
+  // 시골집 (창문에 불)
+  const hx = W * 0.12, hy = fy + 6;
+  g = c.createRadialGradient(hx + 20, hy - 22, 0, hx + 20, hy - 22, 120); g.addColorStop(0, 'rgba(255,200,110,.3)'); g.addColorStop(1, 'rgba(255,200,110,0)');
+  c.fillStyle = g; c.fillRect(hx - 110, hy - 140, 260, 240);
+  c.fillStyle = '#21180f'; c.fillRect(hx - 60, hy - 46, 140, 46);
+  c.fillStyle = '#ffcf7a'; c.fillRect(hx + 6, hy - 36, 28, 20);
+  c.fillStyle = '#21180f'; c.fillRect(hx + 19, hy - 36, 2, 20); c.fillRect(hx + 6, hy - 27, 28, 2);
+  c.fillStyle = '#151524'; c.beginPath();           // 기와지붕 (끝이 살짝 들림)
+  c.moveTo(hx - 86, hy - 58); c.quadraticCurveTo(hx + 10, hy - 40, hx + 106, hy - 58);
+  c.lineTo(hx + 72, hy - 82); c.lineTo(hx - 52, hy - 82); c.closePath(); c.fill();
+  // 감나무
+  c.fillStyle = '#0c1220'; c.fillRect(hx + 132, hy - 70, 6, 72);
+  c.beginPath(); c.arc(hx + 135, hy - 86, 34, 0, 7); c.arc(hx + 112, hy - 72, 22, 0, 7); c.arc(hx + 160, hy - 70, 22, 0, 7); c.fill();
+  c.fillStyle = '#e8873a';
+  for (const [dx, dy] of [[-14, -96], [10, -78], [22, -94], [-26, -70], [30, -68]]) { c.beginPath(); c.arc(hx + 135 + dx, hy + dy, 3.4, 0, 7); c.fill(); }
+  // 전봇대 + 전깃줄
+  const px = W * 0.4;
+  c.strokeStyle = '#0b0f1c'; c.lineWidth = 5; c.beginPath(); c.moveTo(px, fy + 10); c.lineTo(px, fy - 150); c.stroke();
+  c.lineWidth = 3; c.beginPath(); c.moveTo(px - 18, fy - 138); c.lineTo(px + 18, fy - 138); c.stroke();
+  c.strokeStyle = 'rgba(10,14,26,.8)'; c.lineWidth = 1;
+  for (const s of [-16, 16]) {
+    c.beginPath(); c.moveTo(-10, fy - 120 + s * 0.3); c.quadraticCurveTo(px / 2, fy - 100, px + s, fy - 138);
+    c.quadraticCurveTo((px + W) / 2, fy - 112, W + 10, fy - 128 + s * 0.3); c.stroke();
+  }
+  // 반딧불이
+  c.globalCompositeOperation = 'lighter';
+  for (const b of BUGS) {
+    const x = (b.x + Math.sin(t * 0.35 + b.p) * 50 + W) % W, y = b.y + Math.cos(t * 0.27 + b.p * 2) * 26;
+    const s = Math.max(0, Math.sin(t * 1.6 + b.p * 3));
+    if (s < 0.05) continue;
+    g = c.createRadialGradient(x, y, 0, x, y, 9); g.addColorStop(0, `rgba(210,255,120,${0.75 * s})`); g.addColorStop(1, 'rgba(210,255,120,0)');
+    c.fillStyle = g; c.fillRect(x - 9, y - 9, 18, 18);
+  }
+  c.globalCompositeOperation = 'source-over';
+  // 앞마당 풀밭
+  c.fillStyle = '#0b120e'; c.fillRect(0, H * 0.8, W, H * 0.2);
+  c.strokeStyle = '#0b120e'; c.lineWidth = 2; c.beginPath();
+  for (let x = 0; x < W; x += 7) { const h = 10 + rand(x) * 16, sw = Math.sin(t * 1.1 + x * 0.03) * 3; c.moveTo(x, H * 0.8 + 1); c.quadraticCurveTo(x + sw * 0.5, H * 0.8 - h / 2, x + sw, H * 0.8 - h); }
+  c.stroke();
+  // 평상 + 수박 + 모기향
+  const cx = W / 2, seat = Math.min(H * 0.86, H - 140), py = seat + 22;
+  c.fillStyle = '#4a3222'; c.fillRect(cx - 214, py + 14, 10, 46); c.fillRect(cx + 204, py + 14, 10, 46); c.fillRect(cx - 6, py + 14, 10, 40);
+  c.fillStyle = '#7a5538'; rr(c, cx - 230, py, 460, 16, 4); c.fill();
+  c.fillStyle = '#5f412b'; for (let x = cx - 222; x < cx + 226; x += 28) c.fillRect(x, py + 2, 2, 12);
+  emoji2(c, '🍉', cx, py - 6, 26, 1);
+  const kx = cx + 196, ky = py - 6;
+  emoji2(c, '🌀', kx, ky, 18, 0.9);
+  for (let k = 0; k < 2; k++) {
+    c.strokeStyle = `rgba(220,220,235,${0.22 - k * 0.08})`; c.lineWidth = 1.5; c.beginPath();
+    for (let y = 0; y < 50; y += 2) c.lineTo(kx + Math.sin(y / 7 + t * 1.3 + k * 2) * (3 + y / 10), ky - 10 - y);
+    c.stroke();
+  }
+  return { cx, seatY: seat, gap: 150 };
+}
 function emoji2(c, ch, x, y, size, alpha) {
-  c.globalAlpha = alpha; c.font = `${size}px ${EMOJI_FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.fillText(ch, x, y); c.globalAlpha = 1;
+  emojiOn(c, ch, x, y, size, alpha);
 }
 // 고마움 등불: 최근 것들이 천천히 떠오름
 function drawLanterns(c, t) {
@@ -2093,7 +2287,7 @@ function drawChill(tMs) {
   const t = tMs / 1000;
   const dt = lastChill ? Math.min(0.05, t - lastChill) : 0.016; lastChill = t;
   const c = cctx;
-  const fn = { fire: sceneFire, sea: sceneSea, rain: sceneRain, stars: sceneStars, aurora: sceneAurora }[chillScene];
+  const fn = { fire: sceneFire, sea: sceneSea, rain: sceneRain, stars: sceneStars, aurora: sceneAurora, country: sceneCountry }[chillScene];
   const lay = fn(c, t, dt);
   if (chillScene !== 'rain') drawLanterns(c, t);
   // 둘이 나란히 앉은 모습 (2배 크기)

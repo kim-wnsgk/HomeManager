@@ -264,6 +264,7 @@
       rain: { name: '빗소리', icon: '🌧️', desc: '비 오는 창가에서' },
       stars: { name: '별멍', icon: '✨', desc: '별이 쏟아지는 언덕에서' },
       aurora: { name: '오로라', icon: '🌌', desc: '눈 덮인 밤, 오로라 아래에서' },
+      country: { name: '시골멍', icon: '🌾', desc: '풀벌레 우는 시골 평상에서' },
     },
     CHILL_LOVE_CAP: 20,
   };
