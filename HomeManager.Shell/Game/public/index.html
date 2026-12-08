@@ -16,6 +16,7 @@
   <div class="pill" title="둘이 같은 날 동시에 접속한 날 수">💕 함께한 날 <b id="days">0</b>일</div>
   <div class="pill" id="ddayPill" title="기념일 ('우리' 탭에서 정해요)"></div>
   <div class="pill" id="weatherPill"></div>
+  <div class="pill map" id="mapPill" title="지금 있는 곳 (지도 끝 팻말로 걸어가면 다른 곳으로 가요)"></div>
   <div id="online"></div>
   <div class="spacer"></div>
   <div id="conn" class="pill">연결 중…</div>
@@ -45,7 +46,9 @@
       <button data-tab="storage">🧺 창고·요리</button>
       <button data-tab="shop">🛒 상점</button>
       <button data-tab="deco">🛋️ 꾸미기</button>
+      <button data-tab="pets">🐾 펫</button>
       <button data-tab="us">💗 우리 <span id="usBadge" class="badge"></span></button>
+      <button data-tab="diary">📔 일기</button>
       <button data-tab="letters">💌 편지 <span id="letterBadge" class="badge"></span></button>
       <button data-tab="album">📸 앨범</button>
       <button data-tab="talk">💬 대화</button>
@@ -93,8 +96,19 @@
       <div id="floorColors" class="swatches"></div>
     </section>
 
+    <section id="tab-pets" class="tab">
+      <p class="tip">펫 가까이 가서 <kbd>Space</kbd> 쓰다듬기, <kbd>F</kbd> 밥 주기. 좋아하는 먹이를 주면 더 친해져요.<br>
+        🦮 <b>산책 가기</b>를 누르면 마을·바닷가·숲까지 따라와요. 같이 걸으면 친밀도가 올라요.<br>
+        하트가 늘면 액세서리가 열리고, 밥을 주면 더 좋은 선물을 물어 와요.</p>
+      <div id="petList"></div>
+      <h3>🐾 가족 데려오기</h3>
+      <div id="adopt" class="cards"></div>
+    </section>
+
     <section id="tab-us" class="tab">
       <div id="loveCard" class="lovecard"></div>
+      <h3>📔 오늘의 기분</h3>
+      <div id="moods"></div>
       <p class="tip">💗 애정은 함께 물 주기, 편지, 함께 먹기, 가까이 붙어 있기(1분마다), 동물 돌보기, 미션으로 올라요. 레벨이 오르면 상점에 특별한 물건이 열려요.</p>
       <h3>📋 오늘의 미션 <span class="muted small">(둘이 함께 채워요)</span></h3>
       <div id="quests"></div>
@@ -113,6 +127,31 @@
       <div id="bucket"></div>
       <h3>🏆 업적</h3>
       <div id="achv" class="achv"></div>
+    </section>
+
+    <section id="tab-diary" class="tab">
+      <div id="diaryOff" class="hide">
+        <p class="tip">📔 일기장은 <b>HomeManager 앱의 '우리집 게임'</b>에서 열면 앱의 일기와 연결돼요.<br>
+          여기서 쓴 일기는 HomeManager 일기장에 그대로 저장되고, 동기화로 상대 기기에서도 보여요.</p>
+      </div>
+      <div id="diaryOn" class="hide">
+        <div class="dtop"><b id="dWho"></b><span id="dStreak" class="muted small"></span></div>
+        <input id="dTitle" maxlength="60" placeholder="제목 (없어도 돼요)">
+        <div class="label">오늘 기분</div>
+        <div id="dMoods" class="moods"></div>
+        <div class="label">날씨</div>
+        <div id="dWeather" class="dweather"></div>
+        <textarea id="dBody" rows="7" maxlength="5000"></textarea>
+        <button id="dSave" class="primary">📔 일기 저장</button>
+        <div id="dStatus" class="muted small"></div>
+        <p class="muted small">처음 쓰면 +20코인 💗. 글은 게임 서버가 아니라 이 PC의 HomeManager 일기장에 저장돼요.</p>
+        <h3><button id="dPrev" class="link">◀</button> <span id="dMonth"></span> 기분 <button id="dNext" class="link">▶</button> <span class="muted small">왼쪽 점 남편 · 오른쪽 점 아내</span></h3>
+        <div id="dCal" class="dcal"></div>
+        <h3>💭 지난 해 오늘</h3>
+        <div id="dMem"></div>
+        <h3>📖 최근 일기</h3>
+        <div id="dList"></div>
+      </div>
     </section>
 
     <section id="tab-letters" class="tab">
@@ -156,7 +195,7 @@
     <div id="accPick" class="acc"></div>
     <canvas id="preview" width="120" height="110"></canvas>
     <button id="enterBtn" class="primary">들어가기</button>
-    <p class="muted small">방향키/WASD 이동 · Space 행동 · F 비료·먹이 · Enter 말하기 · 1~7 감정표현 · P 사진</p>
+    <p class="muted small">방향키/WASD 이동 · Space 행동 · F 비료·먹이 · Enter 말하기 · 1~8 감정표현 · P 사진<br>지도 끝 팻말로 걸어가면 🌲숲 · ⛲마을 · 🏖️바닷가로 가요</p>
   </div>
 </div>
 

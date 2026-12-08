@@ -33,6 +33,7 @@ function fresh() {
     quests: { date: '', list: [], bonus: false },
     photos: [], anniv: { met: '', wedding: '' }, annivDone: {},
     bucket: [], petFed: {},
+    visited: { home: 1 }, forage: {}, shells: { date: '', taken: [] }, wishDay: {}, diaryDay: { date: '', by: {} },
     nextId: C.START.placed.length + 1, lastTick: Date.now(),
   };
 }
@@ -105,8 +106,43 @@ function pushChat(msg) {
 const today = () => C.dateKey(Date.now());
 function names() { return new Set([...players.values()].map(p => p.name)); }
 function partnerNear(p, dist) {
-  for (const o of players.values()) if (o.name !== p.name && Math.hypot(o.x - p.x, o.y - p.y) <= dist) return o;
+  for (const o of players.values()) if (o.name !== p.name && (o.map || 'home') === (p.map || 'home') && Math.hypot(o.x - p.x, o.y - p.y) <= dist) return o;
   return null;
+}
+// 그 지도의 그 물건 가까이에 있는지
+function nearProp(p, map, kind) {
+  if ((p.map || 'home') !== map) return null;
+  const pr = C.MAPS[map].props.find(o => o.kind === kind);
+  if (!pr) return null;
+  const cx = pr.x + (pr.w || 1) / 2, cy = pr.y + (pr.h || 1) / 2;
+  return Math.hypot(cx - p.x, cy - p.y) <= (pr.r || 1.45) + 0.6 ? pr : null;
+}
+const findPet = id => state.pets.find(x => x.id === Number(id));
+// 펫 친밀도 올리기 (하루에 오를 수 있는 양이 정해진 것은 src별로)
+function petFr(pet, n, src, cap) {
+  if (cap) {
+    if (!pet.day || pet.day.date !== today()) pet.day = { date: today() };
+    const used = pet.day[src] || 0;
+    n = Math.min(n, cap - used);
+    if (n <= 0) return 0;
+    pet.day[src] = used + n;
+  }
+  const before = C.petLevel(pet.fr);
+  pet.fr = (pet.fr || 0) + n;
+  const after = C.petLevel(pet.fr);
+  if (after > before) {
+    const info = C.PETS[pet.kind] || {};
+    const text = `🐾 ${josa(petName(pet), '과', '와')} 더 친해졌어요! 친밀도 ${'❤️'.repeat(after)}` + (C.PET_ACC.some(a => a.lv === after && a.icon) ? ` · 새 액세서리 ${C.PET_ACC.find(a => a.lv === after).icon}` : '');
+    sysChat(text); notice(text);
+    if (info) checkAchievements();
+  }
+  return n;
+}
+const petName = pet => pet.name || (C.PETS[pet.kind] || {}).name || '친구';
+function weightedPick(entries) {
+  let r = Math.random() * entries.reduce((a, [, w]) => a + w, 0);
+  for (const [k, w] of entries) { r -= w; if (r <= 0) return k; }
+  return entries[0][0];
 }
 
 // ---------- 애정·미션·업적 ----------
@@ -204,7 +240,7 @@ setInterval(() => {
   let near = false;
   for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
     const a = list[i], b = list[j];
-    if (a.name !== b.name && Math.hypot(a.x - b.x, a.y - b.y) <= 1.3) near = true;
+    if (a.name !== b.name && (a.map || 'home') === (b.map || 'home') && Math.hypot(a.x - b.x, a.y - b.y) <= 1.3) near = true;
   }
   state.holdSec = near ? (state.holdSec || 0) + 1 : 0;
   if (state.holdSec >= 60) {
@@ -212,6 +248,21 @@ setInterval(() => {
     if (addLove(1, 'hand', 30)) { broadcastState(); save(); }
   }
 }, 1000);
+
+// 펫 산책: 데리고 다니며 1분 동안 걸으면 친밀도 +1 (펫마다 하루 10까지)
+setInterval(() => {
+  let changed = false;
+  for (const pet of state.pets) {
+    if (!pet.follow) continue;
+    const p = [...players.values()].find(o => o.name === pet.follow);
+    if (!p) continue;
+    if (!(Date.now() - (p.lastMoveAt || 0) < 60 * 1000)) continue;
+    bump('walk');
+    if (petFr(pet, 1, 'walk', 10)) changed = true;
+    changed = true;
+  }
+  if (changed) { broadcastState(); save(); }
+}, 60 * 1000);
 
 // ---------- 정원 성장 ----------
 setInterval(() => {
@@ -262,8 +313,16 @@ const ACTIONS = {
     p.y = clamp(y, 0.3, C.ROWS - 0.3);
     p.dir = b.dir === 'l' ? 'l' : 'r';
     p.moving = !!b.moving;
+    if (p.moving) p.lastMoveAt = Date.now();
     p.fishing = !!b.fishing;
     dirtyPlayers = true;
+    const map = C.MAPS[b.map] ? b.map : 'home';
+    if (map !== (p.map || 'home')) {
+      p.map = map;
+      const m = C.MAPS[map];
+      for (const [opid, res] of streams) if (opid !== p.pid && players.get(opid) && players.get(opid).name !== p.name) send(res, 'notice', { text: `${m.icon} ${p.name}님이 ${m.name}에 갔어요` });
+      if (!state.visited[map]) { state.visited[map] = Date.now(); checkAchievements(); broadcastState(); save(); }
+    }
     return { quiet: true };
   },
   emote(p, b) {
@@ -342,11 +401,9 @@ const ACTIONS = {
   },
   // 낚시: 입질 → 서버가 물고기를 정함 → 끌어올리기 성공하면 창고로
   bite(p) {
-    if (!C.nearPond(p.x, p.y)) return '연못 가까이 가야 해요';
-    const list = Object.entries(C.FISH);
-    let r = Math.random() * list.reduce((a, [, f]) => a + f.w, 0);
-    let key = list[0][0];
-    for (const [k, f] of list) { r -= f.w; if (r <= 0) { key = k; break; } }
+    const where = C.waterAt(p.map, p.x, p.y);
+    if (!where) return '물가 가까이 가야 해요';
+    const key = weightedPick(Object.entries(C.FISH).filter(([, f]) => f.where === where).map(([k, f]) => [k, f.w]));
     p.pendingFish = key; p.pendingAt = Date.now();
     return { quiet: true, data: { w: C.FISH[key].w } };
   },
@@ -356,9 +413,15 @@ const ACTIONS = {
     if (!key || Date.now() - p.pendingAt > 20000) return '놓쳤어요';
     if (!b.ok) return { quiet: true };
     const f = C.FISH[key];
-    give(state.storage, key);
     state.fishCaught[key] = (state.fishCaught[key] || 0) + 1;
     bump('fish');
+    if (f.release) {
+      addLove(3, 'dolphin', 9);
+      const t = `🐬 ${p.name}님 앞에 돌고래가 나타나 인사했어요! (도감 등록 · 💗+3)`;
+      sysChat(t); notice(t, p.pid);
+      return { msg: t, data: { icon: f.icon, key } };
+    }
+    give(state.storage, key);
     if (key === 'ring') { const t = `💍 ${p.name}님이 연못에서 반짝이는 반지를 낚았어요!`; sysChat(t); notice(t, p.pid); }
     return { msg: `${f.icon} ${josa(f.name, '을', '를')} 낚았어요! 창고에 넣었어요`, data: { icon: f.icon, key } };
   },
@@ -375,7 +438,7 @@ const ACTIONS = {
     const all = !!b.all;
     let price, map, label;
     if (b.what === 'dish') { const r = C.RECIPES[b.key]; if (!r) return '없는 요리예요'; price = r.sell; map = state.dishes; label = r; }
-    else { const g = C.SEEDS[b.key] || C.FISH[b.key]; if (!g) return '팔 수 없는 물건이에요'; price = g.sell; map = state.storage; label = g; }
+    else { const g = C.SEEDS[b.key] || C.FISH[b.key] || C.FORAGE[b.key]; if (!g) return '팔 수 없는 물건이에요'; price = g.sell; map = state.storage; label = g; }
     const n = all ? (map[b.key] || 0) : 1;
     if (!n || !take(map, b.key, n)) return '창고에 없어요';
     state.coins += price * n;
@@ -397,33 +460,197 @@ const ACTIONS = {
     return { msg: text };
   },
   pet(p, b) {
-    const pet = state.pets.find(x => x.id === Number(b.id));
+    const pet = findPet(b.id);
     if (!pet) return '없는 친구예요';
+    const info = C.PETS[pet.kind] || {};
     p.emote = '🥰'; p.emoteAt = Date.now(); dirtyPlayers = true;
+    pet.happyAt = Date.now();
     addLove(1, 'pet', 10);
+    petFr(pet, 1, 'pet', 5);
     bump('pet');
+    return { msg: `${info.icon} ${petName(pet)}: "${info.sound || '♪'}"` };
   },
   feed(p, b) {
-    const pet = state.pets.find(x => x.id === Number(b.id));
+    const pet = findPet(b.id);
     if (!pet) return '없는 친구예요';
     const info = C.PETS[pet.kind];
-    if (state.petFed[pet.id] === today()) return `${josa(info.name, '은', '는')} 오늘 이미 배불러요`;
-    const crops = Object.keys(state.storage).filter(k => C.SEEDS[k]).sort((a, b2) => C.SEEDS[a].sell - C.SEEDS[b2].sell);
-    if (!crops.length) return '먹일 작물이 창고에 없어요';
-    const food = crops[0];
+    if (state.petFed[pet.id] === today()) return `${josa(petName(pet), '은', '는')} 오늘 이미 배불러요`;
+    // 좋아하는 먹이 먼저, 없으면 작물 (싼 것부터)
+    const cats = {
+      crop: k => C.SEEDS[k],
+      fish: k => C.FISH[k] && C.FISH[k].sell > 1,
+      forage: k => C.FORAGE[k] && !C.SHELL_W[k],
+    };
+    const pickFrom = test => Object.keys(state.storage).filter(k => state.storage[k] > 0 && test(k)).sort((a, b2) => C.goodInfo(a).sell - C.goodInfo(b2).sell)[0];
+    const liked = pickFrom(cats[info.likes] || cats.crop);
+    const food = liked || pickFrom(cats.crop) || pickFrom(cats.forage) || pickFrom(cats.fish);
+    if (!food) return '먹일 것이 창고에 없어요 (작물·물고기·열매)';
     take(state.storage, food);
     state.petFed[pet.id] = today();
+    pet.fedAt = Date.now(); pet.happyAt = Date.now();
     addLove(2);
+    petFr(pet, liked ? 5 : 3);
     bump('feed');
+    // 친할수록 좋은 선물
+    const lv = C.petLevel(pet.fr);
     let gift;
-    if (Math.random() < 0.5) {
-      const c = 10 + Math.floor(Math.random() * 31);
+    const r = Math.random();
+    if (lv >= 3 && r < 0.15 + lv * 0.03) {
+      const k = C.PET_RARE_GIFTS[Math.floor(Math.random() * C.PET_RARE_GIFTS.length)];
+      give(state.inventory, k); gift = `✨ ${C.ITEMS[k].icon} ${C.ITEMS[k].name}`;
+    } else if (r < 0.6) {
+      const c = 10 + lv * 6 + Math.floor(Math.random() * 31);
       state.coins += c; gift = `🪙 ${c}코인`;
     } else {
       const k = C.PET_GIFTS[Math.floor(Math.random() * C.PET_GIFTS.length)];
       give(state.inventory, k); gift = `${C.ITEMS[k].icon} ${C.ITEMS[k].name}`;
     }
-    return { msg: `${info.icon} ${C.SEEDS[food].icon} 냠냠! 고맙다고 선물을 물어 왔어요: ${gift}` };
+    const g = C.goodInfo(food);
+    return { msg: `${info.icon} ${g.icon} 냠냠!${liked ? ' 제일 좋아하는 먹이예요 💕' : ''} 고맙다고 선물을 물어 왔어요: ${gift}` };
+  },
+  treat(p, b) {
+    const pet = findPet(b.id);
+    if (!pet) return '없는 친구예요';
+    if (pet.treatDay === today()) return `${josa(petName(pet), '은', '는')} 오늘 간식을 이미 먹었어요`;
+    if (!take(state.storage, 'treat')) return '간식이 없어요. 상점에서 🦴 펫 간식을 사 오세요';
+    pet.treatDay = today(); pet.happyAt = Date.now();
+    petFr(pet, 5);
+    return { msg: `🦴 ${petName(pet)}: "${(C.PETS[pet.kind] || {}).sound || '♪'}" 간식 최고! (친밀도 +5)` };
+  },
+  play(p, b) {
+    const pet = findPet(b.id);
+    if (!pet) return '없는 친구예요';
+    const left = (pet.playAt || 0) + C.PET_PLAY_MS - Date.now();
+    if (left > 0) return `${josa(petName(pet), '은', '는')} 지금 쉬는 중이에요 (${Math.ceil(left / 60000)}분 뒤에 다시)`;
+    pet.playAt = Date.now(); pet.happyAt = Date.now();
+    petFr(pet, 3);
+    addLove(1, 'pet', 10);
+    bump('play');
+    const toys = ['🎾', '🧶', '🪀', '🥏'];
+    return { msg: `${toys[pet.id % toys.length]} ${josa(petName(pet), '과', '와')} 신나게 놀았어요! (친밀도 +3)`, data: { toy: toys[pet.id % toys.length] } };
+  },
+  walk(p, b) {
+    const pet = findPet(b.id);
+    if (!pet) return '없는 친구예요';
+    if (pet.follow === p.name) { pet.follow = ''; return { msg: `🏡 ${josa(petName(pet), '이', '가')} 집으로 돌아갔어요` }; }
+    for (const o of state.pets) if (o.follow === p.name) o.follow = '';   // 한 번에 한 마리
+    pet.follow = p.name;
+    return { msg: `🦮 ${josa(petName(pet), '이', '가')} 따라와요! 같이 걸으면 친해져요` };
+  },
+  petName(p, b) {
+    const pet = findPet(b.id);
+    if (!pet) return '없는 친구예요';
+    const name = String(b.name || '').trim().slice(0, 10);
+    pet.name = name;
+    return { msg: name ? `${(C.PETS[pet.kind] || {}).icon} 이제 이름은 '${name}'이에요` : '이름을 지웠어요' };
+  },
+  petAcc(p, b) {
+    const pet = findPet(b.id);
+    if (!pet) return '없는 친구예요';
+    const a = C.PET_ACC.find(x => x.icon === b.acc);
+    if (!a) return '없는 액세서리예요';
+    if (C.petLevel(pet.fr) < a.lv) return `친밀도 하트 ${a.lv}개부터 쓸 수 있어요`;
+    pet.acc = a.icon;
+  },
+  // 숲에서 채집 (3시간마다 다시 열림)
+  forage(p, b) {
+    if ((p.map || 'home') !== 'forest') return '숲에서만 할 수 있어요';
+    const i = Number(b.idx), spot = C.MAPS.forest.forage[i];
+    if (!spot) return '없는 자리예요';
+    if (Math.hypot(spot.x + 0.5 - p.x, spot.y + 0.5 - p.y) > 2) return '더 가까이 가야 해요';
+    const slot = C.forageSlot(Date.now());
+    if (state.forage[i] === slot) return '이미 따 갔어요. 조금 뒤에 다시 열려요';
+    state.forage[i] = slot;
+    const n = Math.random() < 0.25 ? 2 : 1;
+    give(state.storage, spot.k, n);
+    bump('forage');
+    const g = C.FORAGE[spot.k];
+    return { msg: `${g.icon} ${g.name} ${n}개를 땄어요! 창고에 넣었어요`, data: { icon: g.icon } };
+  },
+  // 바닷가 조개 줍기 (날마다 새로)
+  shell(p, b) {
+    if ((p.map || 'home') !== 'beach') return '바닷가에서만 할 수 있어요';
+    const i = Number(b.idx), spots = C.shellSpots(today()), spot = spots[i];
+    if (!spot) return '없는 자리예요';
+    if (Math.hypot(spot.x + 0.5 - p.x, spot.y + 0.5 - p.y) > 2) return '더 가까이 가야 해요';
+    if (state.shells.date !== today()) state.shells = { date: today(), taken: [] };
+    if (state.shells.taken.includes(i)) return '누가 벌써 주워 갔어요';
+    state.shells.taken.push(i);
+    const k = weightedPick(Object.entries(C.SHELL_W));
+    give(state.storage, k);
+    bump('shell');
+    const g = C.FORAGE[k];
+    return { msg: `${g.icon} ${josa(g.name, '을', '를')} 주웠어요!`, data: { icon: g.icon } };
+  },
+  // 마을 분수에 소원 빌기 (하루 한 번, 5코인)
+  wish(p) {
+    if (!nearProp(p, 'town', 'wish')) return '분수 가까이 가야 해요';
+    if (state.wishDay[p.name] === today()) return '소원은 하루에 한 번만 빌 수 있어요. 내일 또 와요';
+    if (state.coins < 5) return '동전 5코인이 필요해요';
+    state.coins -= 5;
+    state.wishDay[p.name] = today();
+    bump('wish');
+    const r = Math.random();
+    let got;
+    if (r < 0.4) { const c = 20 + Math.floor(Math.random() * 41); state.coins += c; got = `🪙 ${c}코인이 쏟아졌어요`; }
+    else if (r < 0.65) { const k = C.PET_GIFTS.concat(['lantern', 'star', 'vase'])[Math.floor(Math.random() * 10)]; give(state.inventory, k); got = `${C.ITEMS[k].icon} ${josa(C.ITEMS[k].name, '을', '를')} 받았어요`; }
+    else if (r < 0.85) { addLove(6); got = '💗 마음이 따뜻해졌어요 (애정 +6)'; }
+    else { give(state.storage, 'fert', 2); give(state.storage, 'treat', 1); got = '🧪 비료 2개와 🦴 간식을 받았어요'; }
+    return { msg: `⛲ 동전을 던지고 소원을 빌었어요… ✨ ${got}`, data: { icon: '✨' } };
+  },
+  // 마을 카페 데이트 (둘이 같이)
+  cafe(p) {
+    if (!nearProp(p, 'town', 'cafe')) return '카페 앞으로 가야 해요';
+    const o = partnerNear(p, 3);
+    if (!o) return '☕ 카페 데이트는 둘이 함께 와야 해요 (상대를 데려오세요)';
+    if (state.coins < 10) return '커피 두 잔에 10코인이 필요해요';
+    state.coins -= 10;
+    const now = Date.now();
+    p.emote = '☕'; p.emoteAt = now; o.emote = '☕'; o.emoteAt = now; dirtyPlayers = true;
+    const got = addLove(6, 'cafe', 12);
+    bump('cafe');
+    const text = `☕ ${p.name}님과 ${o.name}님이 카페에서 데이트했어요${got ? ` 💗+${got}` : ' (오늘 애정은 다 받았어요)'}`;
+    sysChat(text); notice(text, p.pid);
+    return { msg: text };
+  },
+  // 숲 모닥불 앞에서 도란도란
+  campfire(p) {
+    if (!nearProp(p, 'forest', 'campfire')) return '모닥불 가까이 가야 해요';
+    const o = partnerNear(p, 3.5);
+    if (!o) return '🔥 따뜻해요. 둘이 같이 앉으면 더 좋을 거예요';
+    const now = Date.now();
+    p.emote = '🥰'; p.emoteAt = now; o.emote = '🥰'; o.emoteAt = now; dirtyPlayers = true;
+    const got = addLove(4, 'campfire', 12);
+    if (!got) return { msg: '🔥 모닥불이 타닥타닥… (오늘 애정은 다 받았어요)' };
+    const text = `🔥 ${p.name}님과 ${o.name}님이 모닥불 앞에서 도란도란 💗+${got}`;
+    sysChat(text); notice(text, p.pid);
+    return { msg: text };
+  },
+  // 시장: 오늘의 특가 물건을 두 배로
+  market(p) {
+    if (!nearProp(p, 'town', 'market')) return '시장 앞으로 가야 해요';
+    const key = C.marketDeal(today()), g = C.goodInfo(key);
+    const n = state.storage[key] || 0;
+    if (!n) return `오늘 시장은 ${g.icon} ${josa(g.name, '을', '를')} ${C.MARKET_MULT}배로 사요. 창고에 없어요`;
+    take(state.storage, key, n);
+    const coins = g.sell * C.MARKET_MULT * n;
+    state.coins += coins;
+    return { msg: `🏪 ${g.icon} ${g.name} ${n}개를 ${C.MARKET_MULT}배로 팔았어요 +${coins}코인` };
+  },
+  // 일기를 쓴 뒤 (글은 HomeManager 일기장에 저장되고, 게임에는 기분만)
+  diary(p, b) {
+    const mood = C.moodOf(b.mood);
+    if (!mood) return '없는 기분이에요';
+    if (state.diaryDay.date !== today()) state.diaryDay = { date: today(), by: {} };
+    const first = !state.diaryDay.by[p.name];
+    state.diaryDay.by[p.name] = mood.name;
+    if (!first) return { msg: '📔 일기를 고쳤어요' };
+    state.coins += 20;
+    const got = addLove(5, 'diary', 10);
+    bump('diary');
+    const text = `📔 ${p.name}님이 오늘 일기를 썼어요 · 기분 ${mood.icon} ${mood.name}`;
+    sysChat(text); notice(text, p.pid);
+    return { msg: `📔 일기 저장! +20코인${got ? ` 💗+${got}` : ''}` };
   },
   buy(p, b) {
     const tool = C.TOOLS[b.kind];
@@ -444,12 +671,14 @@ const ACTIONS = {
   adopt(p, b) {
     const pet = C.PETS[b.kind];
     if (!pet) return '없는 친구예요';
-    if (state.pets.length >= 8) return '친구는 8마리까지만 키울 수 있어요';
+    if (state.pets.length >= 10) return '친구는 10마리까지만 키울 수 있어요';
+    if (pet.lv && C.loveLevel(state.love) + 1 < pet.lv) return `애정 레벨 ${pet.lv}부터 데려올 수 있어요`;
     if (state.coins < pet.price) return `코인이 부족해요 (${pet.price}코인 필요)`;
     state.coins -= pet.price;
-    state.pets.push({ id: state.nextId++, kind: b.kind, at: Date.now() });
+    const name = String(b.name || '').trim().slice(0, 10);
+    state.pets.push({ id: state.nextId++, kind: b.kind, at: Date.now(), name, fr: 0, acc: '' });
     checkAchievements();
-    return { msg: `${pet.icon} ${josa(pet.name, '이', '가')} 가족이 되었어요!` };
+    return { msg: `${pet.icon} ${josa(name || pet.name, '이', '가')} 가족이 되었어요! 🐾 펫 탭에서 돌봐 주세요` };
   },
   place(p, b) {
     const kind = String(b.kind || '');
@@ -544,6 +773,7 @@ const server = http.createServer((req, res) => {
     const color = C.PLAYER_COLORS.includes(url.searchParams.get('color')) ? url.searchParams.get('color') : C.PLAYER_COLORS[0];
     const acc = C.ACCESSORIES.includes(url.searchParams.get('acc')) ? url.searchParams.get('acc') : '';
     const x = Number(url.searchParams.get('x')), y = Number(url.searchParams.get('y'));
+    const map = C.MAPS[url.searchParams.get('map')] ? url.searchParams.get('map') : 'home';
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
     res.write('retry: 2000\n\n');
     const old = streams.get(pid);
@@ -551,7 +781,7 @@ const server = http.createServer((req, res) => {
     streams.set(pid, res);
     const wasHere = names().has(name);
     players.set(pid, {
-      pid, name, color, acc,
+      pid, name, color, acc, map,
       x: isFinite(x) && x > 0 ? x : C.SPAWN.x, y: isFinite(y) && y > 0 ? y : C.SPAWN.y,
       dir: 'r', moving: false, fishing: false, emote: '', emoteAt: 0, say: '', sayAt: 0,
     });

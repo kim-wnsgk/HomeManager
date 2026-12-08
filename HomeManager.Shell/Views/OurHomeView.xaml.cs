@@ -1,5 +1,6 @@
 using HomeManager.Core.Infrastructure.Logging;
 using HomeManager.Core.Services;
+using HomeManager.Shell.Services;
 using HomeManager.Shell.ViewModels;
 using Microsoft.Web.WebView2.Core;
 using System.ComponentModel;
@@ -53,7 +54,21 @@ namespace HomeManager.Shell.Views
                 e.Handled = true;
                 try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri) { UseShellExecute = true }); } catch { }
             };
+            // 게임 안 일기장 ↔ HomeManager 일기 (게임 페이지가 보낸 요청에만 답함)
+            Web.CoreWebView2.WebMessageReceived += (_, e) =>
+            {
+                var game = _vm?.GameUrl;
+                if (string.IsNullOrEmpty(game) || !SameOrigin(e.Source, game)) return;
+                string reply;
+                try { reply = OurHomeDiaryBridge.Handle(e.WebMessageAsJson); }
+                catch (Exception ex) { AppLog.Error("우리집 일기 연결 실패", ex); return; }
+                if (reply != "") Web.CoreWebView2.PostWebMessageAsJson(reply);
+            };
         }
+
+        private static bool SameOrigin(string a, string b) =>
+            Uri.TryCreate(a, UriKind.Absolute, out var x) && Uri.TryCreate(b, UriKind.Absolute, out var y)
+            && string.Equals(x.GetLeftPart(UriPartial.Authority), y.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase);
 
         private async Task NavigateAsync(string? url)
         {

@@ -11,8 +11,10 @@
     PLOTS: [[14, 2], [16, 2], [18, 2], [14, 4], [16, 4], [18, 4], [14, 6], [16, 6], [18, 6]],
     TREE: { x: 19, y: 10 },
     MAILBOX: { x: 8, y: 11 },
+    DESK: { x: 10, y: 8 },  // 집 안 일기장 책상 (HomeManager 일기와 연결)
     POND: [[2, 11], [3, 11], [2, 12], [3, 12], [4, 12]],
     POND_CENTER: { x: 3.2, y: 12 },
+    FORAGE_SLOT: 3 * HOUR,  // 숲 열매가 다시 열리는 간격
 
     WET_MS: 3 * HOUR,      // 물 준 뒤 촉촉한 시간
     COOP_BONUS: 1.5,       // 둘 다 물을 주면 성장 속도
@@ -39,18 +41,37 @@
       rose: { name: '장미', icon: '🌹', cost: 50, sell: 250, grow: 8 * HOUR },
     },
 
-    // 연못 낚시. w = 잘 잡히는 정도(클수록 흔함)
+    // 낚시. w = 잘 잡히는 정도(클수록 흔함), where = pond(우리집 연못) / sea(바닷가)
     FISH: {
-      crucian: { name: '붕어', icon: '🐟', w: 40, sell: 8 },
-      shrimp: { name: '새우', icon: '🦐', w: 22, sell: 12 },
-      tropical: { name: '열대어', icon: '🐠', w: 14, sell: 20 },
-      crab: { name: '게', icon: '🦀', w: 10, sell: 28 },
-      puffer: { name: '복어', icon: '🐡', w: 6, sell: 45 },
-      boot: { name: '헌 장화', icon: '👢', w: 4, sell: 1 },
-      octopus: { name: '문어', icon: '🐙', w: 3, sell: 80 },
-      turtle: { name: '거북이', icon: '🐢', w: 1.5, sell: 150 },
-      ring: { name: '반짝이는 반지', icon: '💍', w: 0.5, sell: 500 },
+      crucian: { name: '붕어', icon: '🐟', w: 40, sell: 8, where: 'pond' },
+      shrimp: { name: '새우', icon: '🦐', w: 22, sell: 12, where: 'pond' },
+      tropical: { name: '열대어', icon: '🐠', w: 14, sell: 20, where: 'pond' },
+      crab: { name: '게', icon: '🦀', w: 10, sell: 28, where: 'pond' },
+      puffer: { name: '복어', icon: '🐡', w: 6, sell: 45, where: 'pond' },
+      boot: { name: '헌 장화', icon: '👢', w: 4, sell: 1, where: 'pond' },
+      octopus: { name: '문어', icon: '🐙', w: 3, sell: 80, where: 'pond' },
+      turtle: { name: '거북이', icon: '🐢', w: 1.5, sell: 150, where: 'pond' },
+      ring: { name: '반짝이는 반지', icon: '💍', w: 0.5, sell: 500, where: 'pond' },
+      mackerel: { name: '고등어', icon: '🐟', w: 40, sell: 12, where: 'sea' },
+      squid: { name: '오징어', icon: '🦑', w: 22, sell: 25, where: 'sea' },
+      can: { name: '빈 깡통', icon: '🥫', w: 6, sell: 1, where: 'sea' },
+      lobster: { name: '랍스터', icon: '🦞', w: 8, sell: 70, where: 'sea' },
+      dolphin: { name: '돌고래 인사', icon: '🐬', w: 3, sell: 0, where: 'sea', release: true },
+      shark: { name: '상어', icon: '🦈', w: 1.2, sell: 320, where: 'sea' },
+      gem: { name: '바다 보석', icon: '💎', w: 0.4, sell: 700, where: 'sea' },
     },
+
+    // 숲·바닷가에서 줍는 것
+    FORAGE: {
+      berry: { name: '블루베리', icon: '🫐', sell: 9 },
+      mushroom: { name: '숲 버섯', icon: '🍄', sell: 14 },
+      acorn: { name: '도토리', icon: '🌰', sell: 6 },
+      herb: { name: '허브', icon: '🌿', sell: 11 },
+      shell: { name: '조개껍데기', icon: '🐚', sell: 15 },
+      coral: { name: '산호', icon: '🪸', sell: 40 },
+      oyster: { name: '진주 굴', icon: '🦪', sell: 90 },
+    },
+    SHELL_W: { shell: 70, coral: 22, oyster: 8 },
 
     // 요리: 창고의 작물·물고기로 만듦. love = 함께 먹으면 오르는 애정
     RECIPES: {
@@ -64,6 +85,12 @@
       sushi: { name: '초밥', icon: '🍣', need: { crucian: 2, shrimp: 1 }, sell: 60, love: 6 },
       stew: { name: '해물탕', icon: '🍲', need: { crab: 1, octopus: 1, shrimp: 1 }, sell: 220, love: 10 },
       bouquet: { name: '장미 꽃다발', icon: '💐', need: { rose: 3 }, sell: 900, love: 30 },
+      jam: { name: '블루베리 잼', icon: '🍯', need: { berry: 3 }, sell: 50, love: 5 },
+      creamsoup: { name: '버섯 수프', icon: '🥘', need: { mushroom: 2, herb: 1 }, sell: 95, love: 7 },
+      muk: { name: '도토리묵', icon: '🍮', need: { acorn: 4 }, sell: 60, love: 5 },
+      herbtea: { name: '허브차', icon: '🍵', need: { herb: 2 }, sell: 45, love: 6 },
+      squidbbq: { name: '오징어 구이', icon: '🍢', need: { squid: 2 }, sell: 85, love: 6 },
+      seabento: { name: '바다 도시락', icon: '🍱', need: { mackerel: 1, lobster: 1, carrot: 1 }, sell: 270, love: 12 },
     },
 
     // 애정 레벨 (둘이 함께 한 일로 오름). 높은 레벨이 되면 특별한 물건을 살 수 있음
@@ -129,17 +156,31 @@
     // 창고에 들어가는 소모품
     TOOLS: {
       fert: { name: '비료', icon: '🧪', price: 15, desc: '자라는 중인 밭에 주면 30% 바로 자라요' },
+      treat: { name: '펫 간식', icon: '🦴', price: 12, desc: '펫에게 주면 친밀도 +5 (펫마다 하루 1번)' },
     },
 
+    // 펫. likes = 좋아하는 먹이(crop 작물 / fish 물고기 / forage 숲 열매), lv = 필요한 애정 레벨
     PETS: {
-      cat: { name: '고양이', icon: '🐈', price: 100, home: 'in' },
-      hamster: { name: '햄스터', icon: '🐹', price: 50, home: 'in' },
-      dog: { name: '강아지', icon: '🐕', price: 120, home: 'out' },
-      rabbit: { name: '토끼', icon: '🐇', price: 80, home: 'out' },
-      chick: { name: '병아리', icon: '🐥', price: 40, home: 'out' },
-      duck: { name: '오리', icon: '🦆', price: 70, home: 'out' },
+      cat: { name: '치즈냥이', icon: '🐈', price: 100, home: 'in', likes: 'fish', sound: '야옹~' },
+      blackcat: { name: '까만 고양이', icon: '🐈‍⬛', price: 120, home: 'in', likes: 'fish', sound: '냐앙' },
+      dog: { name: '강아지', icon: '🐕', price: 120, home: 'out', likes: 'crop', sound: '멍멍!' },
+      poodle: { name: '푸들', icon: '🐩', price: 150, home: 'in', likes: 'crop', sound: '왈왈' },
+      hamster: { name: '햄스터', icon: '🐹', price: 50, home: 'in', likes: 'forage', sound: '찍찍' },
+      rabbit: { name: '토끼', icon: '🐇', price: 80, home: 'out', likes: 'crop', sound: '깡총' },
+      chick: { name: '병아리', icon: '🐥', price: 40, home: 'out', likes: 'forage', sound: '삐약' },
+      duck: { name: '오리', icon: '🦆', price: 70, home: 'out', likes: 'fish', sound: '꽥꽥' },
+      penguin: { name: '펭귄', icon: '🐧', price: 220, home: 'out', likes: 'fish', sound: '뀨', lv: 3 },
+      fox: { name: '여우', icon: '🦊', price: 260, home: 'out', likes: 'forage', sound: '캥', lv: 4 },
+      panda: { name: '판다', icon: '🐼', price: 420, home: 'out', likes: 'forage', sound: '냠냠', lv: 5 },
+      unicorn: { name: '유니콘', icon: '🦄', price: 800, home: 'out', likes: 'crop', sound: '히잉~', lv: 6 },
     },
     PET_GIFTS: ['tulip', 'mushroom', 'rock', 'gift', 'balloon', 'coffee', 'cactus'],
+    PET_RARE_GIFTS: ['teddy', 'lantern', 'vase', 'star', 'guitar', 'telescope'],
+    // 친밀도 단계 (하트 0~5)
+    PET_LEVELS: [0, 10, 30, 60, 100, 160],
+    // 펫 액세서리: lv = 필요한 친밀도 하트 수
+    PET_ACC: [{ icon: '', lv: 0 }, { icon: '🎀', lv: 1 }, { icon: '🌸', lv: 2 }, { icon: '🧣', lv: 3 }, { icon: '🎩', lv: 4 }, { icon: '👑', lv: 5 }],
+    PET_PLAY_MS: 30 * MIN,   // 놀아주기 쉬는 시간
 
     QUESTS: [
       { k: 'water', n: 3, text: '밭에 물 3번 주기' },
@@ -155,6 +196,13 @@
       { k: 'eat', n: 1, text: '함께 음식 먹기' },
       { k: 'photo', n: 1, text: '기념사진 찍기' },
       { k: 'feed', n: 1, text: '동물에게 먹이 주기' },
+      { k: 'walk', n: 3, text: '펫과 3분 산책하기' },
+      { k: 'play', n: 1, text: '펫과 놀아 주기' },
+      { k: 'forage', n: 3, text: '숲에서 3번 채집하기' },
+      { k: 'shell', n: 2, text: '바닷가에서 조개 2개 줍기' },
+      { k: 'wish', n: 1, text: '마을 분수에 소원 빌기' },
+      { k: 'cafe', n: 1, text: '마을 카페에서 데이트하기' },
+      { k: 'diary', n: 1, text: '오늘 일기 쓰기 (📔 책상)' },
     ],
     QUEST_REWARD: { coins: 15, love: 5, allBonus: 20 },
 
@@ -164,7 +212,18 @@
       { id: 'fish1', name: '첫 입질', icon: '🎣', stat: 'fish', n: 1, reward: 10 },
       { id: 'fish30', name: '낚시왕', icon: '🐟', stat: 'fish', n: 30, reward: 80 },
       { id: 'dex5', name: '물고기 5종 발견', icon: '📖', stat: 'dex', n: 5, reward: 50 },
-      { id: 'dexall', name: '물고기 도감 완성', icon: '🏆', stat: 'dex', n: 9, reward: 300 },
+      { id: 'dexall', name: '물고기 도감 완성', icon: '🏆', stat: 'dex', n: 16, reward: 500 },
+      { id: 'sea1', name: '바다의 사나이', icon: '🌊', stat: 'seafish', n: 10, reward: 60 },
+      { id: 'walk30', name: '산책 30분', icon: '🦮', stat: 'walk', n: 30, reward: 60 },
+      { id: 'petbff', name: '단짝 친구', icon: '🐾', stat: 'petmax', n: 5, reward: 150 },
+      { id: 'pets3', name: '북적북적 가족', icon: '🏠', stat: 'pets', n: 3, reward: 60 },
+      { id: 'forage30', name: '숲의 요정', icon: '🧚', stat: 'forage', n: 30, reward: 80 },
+      { id: 'shell20', name: '조개 수집가', icon: '🐚', stat: 'shell', n: 20, reward: 80 },
+      { id: 'explore', name: '동네 한 바퀴', icon: '🗺️', stat: 'visited', n: 4, reward: 40 },
+      { id: 'wish10', name: '소원 10번', icon: '⛲', stat: 'wish', n: 10, reward: 70 },
+      { id: 'cafe5', name: '단골 카페', icon: '☕', stat: 'cafe', n: 5, reward: 60 },
+      { id: 'diary7', name: '일기 7번', icon: '📔', stat: 'diary', n: 7, reward: 70 },
+      { id: 'diary30', name: '기록하는 부부', icon: '📚', stat: 'diary', n: 30, reward: 200 },
       { id: 'ring', name: '반지를 찾았다!', icon: '💍', stat: 'ring', n: 1, reward: 100 },
       { id: 'cook1', name: '첫 요리', icon: '🍳', stat: 'cook', n: 1, reward: 10 },
       { id: 'cook20', name: '우리집 셰프', icon: '🧑‍🍳', stat: 'cook', n: 20, reward: 100 },
@@ -185,8 +244,106 @@
     FLOOR_COLORS: ['#d8b48a', '#c49a6c', '#e8d3b8', '#b88a5e', '#efe6dd', '#a7c4bc', '#9e7b65', '#d9c2e0'],
     PLAYER_COLORS: ['#ff8fab', '#6ca0f6', '#7dcf8a', '#f6b25c', '#b18cf0', '#5cc8c8'],
     ACCESSORIES: ['', '🎀', '👑', '🌸', '🧢', '🎩'],
-    EMOTES: ['❤️', '😊', '😂', '😴', '👋', '🥰', '😋'],
+    EMOTES: ['❤️', '😊', '😂', '😴', '👋', '🥰', '😋', '🤗'],
+    MOODS: [
+      { name: '최고', icon: '🥰', color: '#E5484D' }, { name: '좋음', icon: '😊', color: '#F0A500' },
+      { name: '보통', icon: '🙂', color: '#12A26B' }, { name: '별로', icon: '😕', color: '#3D63DD' },
+      { name: '힘듦', icon: '😢', color: '#6B7280' },
+    ],
+    DIARY_WEATHERS: ['맑음', '흐림', '비', '눈', '바람'],
   };
+
+  // ---------- 지도 (우리집 · 마을 · 바닷가 · 숲) ----------
+  // exits: 그 칸에 들어서면 다른 지도로 (sx, sy = 도착 위치)
+  // props: 지도에 놓인 것. block = 못 지나감, kind = 상호작용, r = 상호작용 거리, light = 밤에 불빛
+  C.MAPS = {
+    home: {
+      name: '우리집', icon: '🏡',
+      exits: [
+        { x: 21, y: 11, to: 'town', sx: 1.5, sy: 11.5, arrow: '➡' },
+        { x: 12, y: 0, to: 'forest', sx: 12.5, sy: 12.5, arrow: '⬆' },
+      ],
+      props: [],
+    },
+    town: {
+      name: '마을 광장', icon: '⛲',
+      exits: [
+        { x: 0, y: 11, to: 'home', sx: 20.5, sy: 11.5, arrow: '⬅' },
+        { x: 11, y: 13, to: 'beach', sx: 11.5, sy: 1.5, arrow: '⬇' },
+      ],
+      buildings: [
+        { x0: 1, y0: 0, x1: 5, y1: 2, name: '카페 달콤', roof: '#d9776f', wall: '#fff3e6', icon: '☕' },
+        { x0: 16, y0: 0, x1: 20, y1: 2, name: '시장', roof: '#5f9e6e', wall: '#fffbe8', icon: '🏪' },
+      ],
+      props: [
+        { x: 10, y: 6, w: 2, h: 2, icon: '⛲', size: 64, block: true, kind: 'wish', r: 2.1 },
+        { x: 3, y: 3, icon: '☕', size: 0, kind: 'cafe', r: 1.6 },
+        { x: 18, y: 3, icon: '🏪', size: 0, kind: 'market', r: 1.6 },
+        { x: 7, y: 3, icon: '📋', size: 30, block: true, kind: 'board' },
+        { x: 15, y: 9, icon: '💒', size: 40, kind: 'photozone', r: 1.2 },
+        { x: 1, y: 5, icon: '🌳', size: 44, block: true }, { x: 1, y: 8, icon: '🌳', size: 44, block: true },
+        { x: 20, y: 5, icon: '🌳', size: 44, block: true }, { x: 20, y: 9, icon: '🌳', size: 44, block: true },
+        { x: 5, y: 12, icon: '🌳', size: 44, block: true }, { x: 17, y: 12, icon: '🌳', size: 44, block: true },
+        { x: 8, y: 9, icon: '🪑', size: 26 }, { x: 13, y: 9, icon: '🪑', size: 26 },
+        { x: 5, y: 4, icon: '🏮', size: 24, light: 1 }, { x: 16, y: 4, icon: '🏮', size: 24, light: 1 },
+        { x: 5, y: 10, icon: '🏮', size: 24, light: 1 }, { x: 16, y: 10, icon: '🏮', size: 24, light: 1 },
+        { x: 8, y: 5, icon: '🌷', size: 20 }, { x: 13, y: 5, icon: '🌷', size: 20 }, { x: 8, y: 8, icon: '🌼', size: 20 },
+        { x: 13, y: 8, icon: '🌼', size: 20 }, { x: 3, y: 9, icon: '🌻', size: 22 }, { x: 19, y: 7, icon: '🌻', size: 22 },
+      ],
+    },
+    beach: {
+      name: '바닷가', icon: '🏖️',
+      exits: [{ x: 11, y: 0, to: 'town', sx: 11.5, sy: 12.5, arrow: '⬆' }],
+      seaY: 10, // 이 줄부터 바다
+      props: [
+        { x: 2, y: 2, icon: '🌴', size: 50, block: true }, { x: 16, y: 1, icon: '🌴', size: 50, block: true },
+        { x: 19, y: 3, icon: '🌴', size: 50, block: true }, { x: 4, y: 7, icon: '🌴', size: 46, block: true },
+        { x: 7, y: 5, icon: '⛱️', size: 40 }, { x: 14, y: 6, icon: '🏰', size: 30, block: true },
+        { x: 20, y: 8, icon: '🪨', size: 30, block: true }, { x: 9, y: 4, icon: '🏐', size: 18 },
+        { x: 17, y: 7, icon: '🛟', size: 22 }, { x: 1, y: 6, icon: '🦩', size: 30 },
+      ],
+    },
+    forest: {
+      name: '숲', icon: '🌲',
+      exits: [{ x: 12, y: 13, to: 'home', sx: 12.5, sy: 1.5, arrow: '⬇' }],
+      props: [
+        { x: 11, y: 5, icon: '🔥', size: 34, block: true, kind: 'campfire', r: 1.9, light: 1.3 },
+        { x: 9, y: 5, icon: '🪵', size: 24 }, { x: 13, y: 5, icon: '🪵', size: 24 },
+        { x: 6, y: 6, icon: '⛺', size: 50, block: true },
+        { x: 16, y: 7, icon: '🍄', size: 18 }, { x: 4, y: 4, icon: '🌼', size: 18 }, { x: 15, y: 2, icon: '🌸', size: 18 },
+      ],
+      // 채집 자리 (3시간마다 다시 열림)
+      forage: [
+        { x: 3, y: 3, k: 'berry' }, { x: 8, y: 2, k: 'mushroom' }, { x: 17, y: 3, k: 'acorn' }, { x: 19, y: 9, k: 'herb' },
+        { x: 6, y: 9, k: 'mushroom' }, { x: 15, y: 10, k: 'berry' }, { x: 4, y: 11, k: 'herb' }, { x: 18, y: 6, k: 'acorn' },
+        { x: 9, y: 11, k: 'berry' }, { x: 14, y: 4, k: 'herb' },
+      ],
+    },
+  };
+  // 숲 나무 (테두리 + 군데군데)
+  (function () {
+    const f = C.MAPS.forest, taken = new Set(f.forage.map(s => s.x + ',' + s.y).concat(f.props.map(p => p.x + ',' + p.y)));
+    const open = (x, y) => (x === 12 && y >= 7) || (y >= 3 && y <= 8 && x >= 8 && x <= 14) || taken.has(x + ',' + y);
+    for (let y = 0; y < 14; y++) for (let x = 0; x < 22; x++) {
+      const edge = x === 0 || y === 0 || x === 21 || y === 13;
+      const r = C_hash('tree' + x + ',' + y) % 100;
+      if (open(x, y)) continue;
+      if (edge || r < 11) f.props.push({ x, y, icon: r % 3 === 0 ? '🌳' : '🌲', size: 40 + (r % 4) * 4, block: true, tree: true });
+    }
+  })();
+  function C_hash(s) {
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+  // 막힌 칸 미리 계산
+  for (const id in C.MAPS) {
+    const m = C.MAPS[id];
+    m.block = new Set();
+    for (const p of m.props) if (p.block) for (let dy = 0; dy < (p.h || 1); dy++) for (let dx = 0; dx < (p.w || 1); dx++) m.block.add((p.x + dx) + ',' + (p.y + dy));
+    for (const b of m.buildings || []) for (let y = b.y0; y <= b.y1; y++) for (let x = b.x0; x <= b.x1; x++) m.block.add(x + ',' + y);
+  }
+  C.MAP_IDS = Object.keys(C.MAPS);
 
   C.isWall = function (x, y) {
     const h = C.HOUSE;
@@ -200,18 +357,71 @@
   };
   C.isPond = (x, y) => C.POND.some(p => p[0] === x && p[1] === y);
   C.plotAt = (x, y) => C.PLOTS.findIndex(p => p[0] === x && p[1] === y);
-  C.isBlocked = function (x, y) {
+  C.isBlocked = function (x, y, map) {
     if (x < 0 || y < 0 || x >= C.COLS || y >= C.ROWS) return true;
+    if (map && map !== 'home') {
+      const m = C.MAPS[map];
+      if (!m) return true;
+      if (m.seaY && y >= m.seaY) return true;
+      return m.block.has(x + ',' + y);
+    }
     if (C.isWall(x, y) || C.isPond(x, y)) return true;
     if (x === C.TREE.x && y === C.TREE.y) return true;
     if (x === C.MAILBOX.x && y === C.MAILBOX.y) return true;
+    if (x === C.DESK.x && y === C.DESK.y) return true;
     return false;
   };
+  // 우리집 오솔길 (마을·숲으로 이어짐)
   C.isPath = function (x, y) {
-    return (y === 10 && x >= 6 && x <= 18) || (x === 16 && y >= 7 && y <= 10) || (x === 6 && y === 9);
+    return (y === 10 && x >= 6 && x <= 18) || (x === 16 && y >= 7 && y <= 10) || (x === 6 && y === 9)
+      || (y === 11 && x >= 18 && x <= 21) || (x === 12 && y <= 10);
   };
   // 연못 옆(낚시할 수 있는 곳)인지
   C.nearPond = (x, y) => C.POND.some(p => Math.hypot(p[0] + 0.5 - x, p[1] + 0.5 - y) < 1.25);
+  // 그 지도에서 낚시할 수 있는 곳인지 → 'pond' / 'sea' / null
+  C.waterAt = function (map, x, y) {
+    if (!map || map === 'home') return C.nearPond(x, y) ? 'pond' : null;
+    const m = C.MAPS[map];
+    if (m && m.seaY && y >= m.seaY - 1 + 0.15) return 'sea';
+    return null;
+  };
+  // 찌를 던질 곳
+  C.waterSpot = function (map, x, y) {
+    if (!map || map === 'home') {
+      let best = C.POND[0], bd = 99;
+      for (const p of C.POND) { const d = Math.hypot(p[0] + 0.5 - x, p[1] + 0.5 - y); if (d < bd) { bd = d; best = p; } }
+      return { x: best[0] + 0.5, y: best[1] + 0.5 };
+    }
+    return { x, y: C.MAPS[map].seaY + 1.2 };
+  };
+  C.exitAt = function (map, tx, ty) {
+    const m = C.MAPS[map || 'home'];
+    return m ? m.exits.find(e => e.x === tx && e.y === ty) || null : null;
+  };
+  // 오늘 바닷가에 떠밀려 온 조개 자리 (날마다 바뀜)
+  C.shellSpots = function (dateKey) {
+    const out = [];
+    let h = C.hash('shell' + dateKey), guard = 0;
+    while (out.length < 6 && guard++ < 200) {
+      const x = 1 + (h % 20), y = 3 + (Math.floor(h / 20) % 6);
+      h = C.hash(String(h));
+      if (C.isBlocked(x, y, 'beach') || out.some(s => s.x === x && s.y === y) || (x === 11 && y < 3)) continue;
+      out.push({ x, y });
+    }
+    return out;
+  };
+  C.forageSlot = t => Math.floor(t / C.FORAGE_SLOT);
+  // 오늘 시장에서 두 배로 사 주는 것
+  C.marketDeal = function (dateKey) {
+    const list = Object.keys(C.SEEDS).concat(Object.keys(C.FORAGE), ['crucian', 'mackerel', 'squid', 'shrimp']);
+    return list[C.hash('market' + dateKey) % list.length];
+  };
+  C.MARKET_MULT = 2;
+  C.petLevel = function (fr) {
+    let lv = 0;
+    C.PET_LEVELS.forEach((n, i) => { if ((fr || 0) >= n) lv = i; });
+    return lv;
+  };
 
   // 물건을 그 칸에 놓을 수 있으면 null, 안 되면 이유(문자열)
   C.placeError = function (kind, x, y, items) {
@@ -333,13 +543,17 @@
       case 'placed': return state.items.length;
       case 'lovelv': return C.loveLevel(state.love || 0) + 1;
       case 'bucket': return (state.bucket || []).filter(b => b.done).length;
+      case 'seafish': return Object.entries(state.fishCaught || {}).reduce((a, [k, n]) => a + (C.FISH[k] && C.FISH[k].where === 'sea' ? n : 0), 0);
+      case 'petmax': return (state.pets || []).reduce((a, p) => Math.max(a, C.petLevel(p.fr)), 0);
+      case 'visited': return Object.keys(state.visited || {}).length;
       default: return s[stat] || 0;
     }
   };
   // 창고 물건 이름·아이콘
   C.goodInfo = function (key) {
-    return C.SEEDS[key] || C.FISH[key] || C.TOOLS[key] || null;
+    return C.SEEDS[key] || C.FISH[key] || C.FORAGE[key] || C.TOOLS[key] || null;
   };
+  C.moodOf = name => C.MOODS.find(m => m.name === name) || null;
 
   if (typeof module !== 'undefined' && module.exports) module.exports = C;
   else root.C = C;

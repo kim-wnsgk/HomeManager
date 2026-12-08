@@ -17,7 +17,9 @@ try { me = JSON.parse(localStorage.getItem('ourhome.me')); } catch (e) { }
 let pid = sessionStorage.getItem('ourhome.pid');
 if (!pid) { pid = Math.random().toString(36).slice(2) + Date.now().toString(36); sessionStorage.setItem('ourhome.pid', pid); }
 
-const self = { x: C.SPAWN.x, y: C.SPAWN.y, dir: 'r', moving: false };
+const self = { x: C.SPAWN.x, y: C.SPAWN.y, dir: 'r', moving: false, map: 'home' };
+let banner = null;       // 지도 이름 띠 { text, at }
+const followPos = {};    // 산책 중인 펫의 부드러운 위치
 let S = null;            // 서버 상태
 let offset = 0;          // 서버시간 - 내 시간
 let others = [];         // 접속자 목록(서버)
@@ -65,6 +67,7 @@ const SFX = {
   letter: () => beep([988, 1319, 1568]), pet: () => beep([1047, 1319], 'triangle'),
   bite: () => beep([1568, 1568], 'square'), fish: () => beep([523, 784, 1047, 1568, 2093]),
   cook: () => beep([392, 523, 659, 784]), shutter: () => beep([2000, 1200], 'square'),
+  step: () => beep([523, 659, 784], 'triangle'), coin: () => beep([1319, 1760, 2093], 'triangle'),
 };
 // 잔잔한 배경음악 (오르골 느낌)
 const SCALE = [261.6, 293.7, 329.6, 392.0, 440.0, 523.3, 587.3, 659.3, 784.0];
@@ -113,7 +116,7 @@ async function act(type, data = {}) {
 
 function connect() {
   if (es) es.close();
-  const q = new URLSearchParams({ pid, name: me.name, color: me.color, acc: me.acc, x: self.x, y: self.y });
+  const q = new URLSearchParams({ pid, name: me.name, color: me.color, acc: me.acc, x: self.x, y: self.y, map: self.map });
   es = new EventSource('/events?' + q);
   es.addEventListener('state', e => {
     const prevLetters = S ? S.letters.length : -1;
@@ -121,6 +124,7 @@ function connect() {
     S = Object.assign({
       storage: {}, dishes: {}, fishCaught: {}, stats: {}, achv: {}, love: 0, quests: { date: '', list: [] },
       photos: [], anniv: { met: '', wedding: '' }, bucket: [], petFed: {}, harvested: {}, pets: [], letters: [], chat: [],
+      visited: {}, forage: {}, shells: { date: '', taken: [] }, wishDay: {}, diaryDay: { date: '', by: {} },
     }, JSON.parse(e.data));
     offset = S.now - Date.now();
     if (prevLetters >= 0 && S.letters.length > prevLetters) {
@@ -129,7 +133,7 @@ function connect() {
     }
     renderPanels();
   });
-  es.addEventListener('players', e => { others = JSON.parse(e.data); renderOnline(); });
+  es.addEventListener('players', e => { others = JSON.parse(e.data); renderOnline(); if (S) renderPets(); });
   es.addEventListener('notice', e => { toast(JSON.parse(e.data).text); });
   es.onopen = () => { setConn(true); lastSent = ''; };
   es.onerror = () => setConn(false);
@@ -144,15 +148,25 @@ let lastSent = '', lastSendAt = 0;
 function sendMove(force) {
   const t = performance.now();
   const fish = !!fishing;
-  const key = `${self.x.toFixed(2)},${self.y.toFixed(2)},${self.dir},${self.moving},${fish}`;
+  const key = `${self.x.toFixed(2)},${self.y.toFixed(2)},${self.dir},${self.moving},${fish},${self.map}`;
   if (key === lastSent) return;
   if (!force && t - lastSendAt < 70) return;
   lastSent = key; lastSendAt = t;
-  act('move', { x: +self.x.toFixed(3), y: +self.y.toFixed(3), dir: self.dir, moving: self.moving, fishing: fish });
+  act('move', { x: +self.x.toFixed(3), y: +self.y.toFixed(3), dir: self.dir, moving: self.moving, fishing: fish, map: self.map });
 }
 
 // ---------- 지도 계산 ----------
-function blocked(tx, ty) { return C.isBlocked(tx, ty); }
+function blocked(tx, ty) { return C.isBlocked(tx, ty, self.map); }
+const mapOf = p => p.map || 'home';
+function changeMap(ex) {
+  self.map = ex.to; self.x = ex.sx; self.y = ex.sy;
+  path = []; pending = null; fishing = null; keys.clear();
+  const m = C.MAPS[ex.to];
+  banner = { text: `${m.icon} ${m.name}`, at: performance.now() };
+  SFX.step();
+  sendMove(true);
+  renderTop();
+}
 function hits(x, y) {
   const r = 0.26;
   for (const [dx, dy] of [[-r, -0.05], [r, -0.05], [-r, 0.3], [r, 0.3]]) {
@@ -199,31 +213,93 @@ function petTarget(pet, slot) {
   if (home === 'in') return [C.HOUSE.x0 + 1.5 + r1 * (C.HOUSE.x1 - C.HOUSE.x0 - 2.2), C.HOUSE.y0 + 1.6 + r2 * (C.HOUSE.y1 - C.HOUSE.y0 - 2.2)];
   return [12.5 + r1 * 8.5, 8.4 + r2 * 4.6];
 }
+const sleepy = () => { const h = new Date(now()).getHours(); return h >= 23 || h < 6; };
 function petPos(pet) {
+  if (sleepy()) { const a = petTarget(pet, 0); return { x: a[0], y: a[1], moving: false, dir: 'r', sleep: true }; }
   const P = 7000, t = now() + pet.id * 1300;
   const slot = Math.floor(t / P), f = (t % P) / P;
   const a = petTarget(pet, slot - 1), b = petTarget(pet, slot);
   const m = Math.min(1, f / 0.45), e = m * m * (3 - 2 * m);
   return { x: a[0] + (b[0] - a[0]) * e, y: a[1] + (b[1] - a[1]) * e, moving: m < 1, dir: b[0] < a[0] ? 'l' : 'r' };
 }
+// 펫이 지금 어느 지도 어디에 있는지 (산책 중이면 주인을 따라감)
+function followerOf(pet) {
+  if (!pet.follow) return null;
+  if (me && pet.follow === me.name) return self;
+  return others.find(o => o.name === pet.follow && o.pid !== pid) || null;
+}
+function petView(pet) {
+  const f = followerOf(pet);
+  if (f) {
+    const k = pet.id, dir = f.dir === 'l' ? 1 : -1;
+    const tx = f.x + dir * 0.75, ty = f.y + 0.15;
+    const cur = followPos[k] && followPos[k].map === mapOf(f) ? followPos[k] : (followPos[k] = { x: tx, y: ty, map: mapOf(f) });
+    return { x: cur.x, y: cur.y, map: mapOf(f), moving: Math.hypot(tx - cur.x, ty - cur.y) > 0.08, dir: tx < cur.x ? 'l' : 'r', tx, ty, walking: true };
+  }
+  delete followPos[pet.id];
+  return { ...petPos(pet), map: 'home' };
+}
+function stepFollowers(dt) {
+  if (!S) return;
+  for (const pet of S.pets) {
+    const v = followPos[pet.id], f = followerOf(pet);
+    if (!v || !f) continue;
+    const dir = f.dir === 'l' ? 1 : -1;
+    const tx = f.x + dir * 0.75, ty = f.y + 0.15;
+    const k = Math.min(1, dt * 4);
+    v.x += (tx - v.x) * k; v.y += (ty - v.y) * k;
+  }
+}
 
-// 상호작용할 수 있는 것들
+// 동네 친구들 (그림만 — 시간 기반이라 두 컴퓨터에서 같은 곳에 보임)
+const CRITTERS = {
+  home: [{ icon: '🦋', x0: 13, x1: 20, y0: 1, y1: 8, fly: true }],
+  town: [{ icon: '🐦', x0: 6, x1: 16, y0: 4, y1: 11 }, { icon: '🐈', x0: 2, x1: 8, y0: 4, y1: 11, stray: true }, { icon: '🕊️', x0: 9, x1: 14, y0: 8, y1: 11 }],
+  beach: [{ icon: '🦀', x0: 2, x1: 20, y0: 7, y1: 9 }, { icon: '🦀', x0: 5, x1: 18, y0: 6, y1: 9 }, { icon: '🐦', x0: 3, x1: 19, y0: 2, y1: 6, fly: true }],
+  forest: [{ icon: '🐿️', x0: 2, x1: 19, y0: 2, y1: 11 }, { icon: '🦔', x0: 3, x1: 18, y0: 6, y1: 11 }, { icon: '🦋', x0: 4, x1: 18, y0: 2, y1: 10, fly: true }],
+};
+function critterPos(c, i) {
+  const P = c.fly ? 4000 : 9000, t = now() + i * 2711;
+  const slot = Math.floor(t / P), f = (t % P) / P;
+  const at = s => [c.x0 + rand(s * 3.1 + i) * (c.x1 - c.x0), c.y0 + rand(s * 7.7 + i * 5) * (c.y1 - c.y0)];
+  const a = at(slot - 1), b = at(slot);
+  const m = Math.min(1, f / (c.fly ? 0.9 : 0.35)), e = m * m * (3 - 2 * m);
+  return { x: a[0] + (b[0] - a[0]) * e, y: a[1] + (b[1] - a[1]) * e, moving: m < 1, dir: b[0] < a[0] ? 'l' : 'r' };
+}
+
+// 상호작용할 수 있는 것들 (지금 있는 지도 기준)
+function forageReady(i) { return S && S.forage[i] !== C.forageSlot(now()); }
+function shellReady(i) { return S && !(S.shells.date === todayKey() && S.shells.taken.includes(i)); }
 function interactables() {
-  const list = [];
-  C.PLOTS.forEach(([x, y], i) => list.push({ kind: 'plot', i, x: x + 0.5, y: y + 0.5 }));
-  list.push({ kind: 'mail', x: C.MAILBOX.x + 0.5, y: C.MAILBOX.y + 0.5 });
-  list.push({ kind: 'tree', x: C.TREE.x + 0.5, y: C.TREE.y + 0.5 });
-  if (S) for (const pet of S.pets) { if (!C.PETS[pet.kind]) continue; const p = petPos(pet); list.push({ kind: 'pet', pet, x: p.x, y: p.y }); }
+  const list = [], map = self.map;
+  if (map === 'home') {
+    C.PLOTS.forEach(([x, y], i) => list.push({ kind: 'plot', i, x: x + 0.5, y: y + 0.5 }));
+    list.push({ kind: 'mail', x: C.MAILBOX.x + 0.5, y: C.MAILBOX.y + 0.5 });
+    list.push({ kind: 'tree', x: C.TREE.x + 0.5, y: C.TREE.y + 0.5 });
+    list.push({ kind: 'desk', x: C.DESK.x + 0.5, y: C.DESK.y + 0.5 });
+  } else {
+    for (const p of C.MAPS[map].props) if (p.kind) list.push({ kind: p.kind, x: p.x + (p.w || 1) / 2, y: p.y + (p.h || 1) / 2, r: p.r });
+    if (map === 'forest') C.MAPS.forest.forage.forEach((s, i) => { if (forageReady(i)) list.push({ kind: 'forage', idx: i, k: s.k, x: s.x + 0.5, y: s.y + 0.5 }); });
+    if (map === 'beach') C.shellSpots(todayKey()).forEach((s, i) => { if (shellReady(i)) list.push({ kind: 'shell', idx: i, x: s.x + 0.5, y: s.y + 0.5 }); });
+    (CRITTERS[map] || []).forEach((c, i) => { if (c.stray) { const p = critterPos(c, i); list.push({ kind: 'stray', x: p.x, y: p.y }); } });
+  }
+  if (S) for (const pet of S.pets) {
+    if (!C.PETS[pet.kind]) continue;
+    const v = petView(pet);
+    if (v.map === map) list.push({ kind: 'pet', pet, x: v.x, y: v.y });
+  }
   return list;
 }
 function nearest() {
-  let best = null, bd = 1.45;
+  // 나를 따라오는 펫은 늘 옆에 있으니, 다른 게 가까이 없을 때만
+  let best = null, bs = 1, pet = null;
   for (const it of interactables()) {
-    const d = Math.hypot(it.x - self.x, it.y - self.y);
-    if (d < bd) { bd = d; best = it; }
+    const r = it.r || 1.45, d = Math.hypot(it.x - self.x, it.y - self.y) / r;
+    if (it.kind === 'pet' && it.pet.follow === me.name) { if (d < 1) pet = it; continue; }
+    if (d < bs) { bs = d; best = it; }
   }
-  if (!best && C.nearPond(self.x, self.y)) best = { kind: 'pond', x: C.POND_CENTER.x, y: C.POND_CENTER.y };
-  return best;
+  if (!best && C.waterAt(self.map, self.x, self.y)) { const w = C.waterSpot(self.map, self.x, self.y); best = { kind: 'pond', x: w.x, y: w.y }; }
+  return best || pet;
 }
 const fertCount = () => (S && S.storage.fert) || 0;
 function describe(it) {
@@ -236,11 +312,21 @@ function describe(it) {
   if (!it || !S) return '';
   if (it.kind === 'mail') return '[Space] 💌 편지함 열기';
   if (it.kind === 'tree') return `[Space] 🌳 우리 나무 보기 (함께한 날 ${S.days.length}일)`;
-  if (it.kind === 'pond') return '[Space] 🎣 낚시하기';
+  if (it.kind === 'pond') return self.map === 'beach' ? '[Space] 🎣 바다 낚시하기' : '[Space] 🎣 낚시하기';
+  if (it.kind === 'desk') return '[Space] 📔 일기장 열기';
+  if (it.kind === 'wish') return S.wishDay[me.name] === todayKey() ? '⛲ 오늘 소원은 빌었어요. 내일 또 와요' : '[Space] ⛲ 동전(5코인) 던지고 소원 빌기';
+  if (it.kind === 'cafe') return '[Space] ☕ 카페 데이트 (둘이 함께 · 10코인)';
+  if (it.kind === 'market') { const g = C.goodInfo(C.marketDeal(todayKey())); return `[Space] 🏪 오늘의 특가: ${g.icon} ${g.name} ${C.MARKET_MULT}배로 팔기 (창고 ${S.storage[C.marketDeal(todayKey())] || 0}개)`; }
+  if (it.kind === 'board') return '[Space] 📋 마을 게시판 (오늘의 미션)';
+  if (it.kind === 'photozone') return '[Space] 💒 포토존에서 기념사진 찍기';
+  if (it.kind === 'campfire') return '[Space] 🔥 모닥불 앞에 앉기 (둘이 함께)';
+  if (it.kind === 'forage') { const g = C.FORAGE[it.k]; return `[Space] ${g.icon} ${g.name} 따기`; }
+  if (it.kind === 'shell') return '[Space] ✨ 반짝이는 것 줍기';
+  if (it.kind === 'stray') return '[Space] 🐈 길냥이 쓰다듬기';
   if (it.kind === 'pet') {
     const info = C.PETS[it.pet.kind];
     const fed = S.petFed[it.pet.id] === todayKey();
-    return `[Space] ${info.icon} 쓰다듬기 · ` + (fed ? '오늘은 배불러요' : '[F] 먹이 주기 (창고 작물)');
+    return `[Space] ${info.icon} ${petLabel(it.pet)} 쓰다듬기 · ` + (fed ? '오늘은 배불러요' : '[F] 먹이 주기') + ' · 🐾 펫 탭에서 놀아주기·산책';
   }
   const pl = S.plots[it.i];
   if (!pl) { const s = C.SEEDS[selSeed]; return `[Space] ${s.icon} ${s.name} 심기 (${s.cost}코인)`; }
@@ -263,6 +349,20 @@ async function interact(it) {
     return;
   }
   if (it.kind === 'pond') { startFishing(); return; }
+  if (it.kind === 'desk') { setTab('diary'); return; }
+  if (it.kind === 'board') { setTab('us'); return; }
+  if (it.kind === 'photozone') { takePhoto(); return; }
+  if (it.kind === 'stray') { burst(it.x, it.y - 0.6, '💕', 4); SFX.pet(); toast('🐈 냐아~ 길냥이가 골골송을 불러요'); return; }
+  if (['wish', 'cafe', 'campfire', 'market'].includes(it.kind)) {
+    const r = await act(it.kind);
+    if (r) { SFX.coin(); burst(it.x, it.y - 0.8, it.kind === 'wish' ? '✨' : it.kind === 'market' ? '🪙' : '💗', 7); }
+    return;
+  }
+  if (it.kind === 'forage' || it.kind === 'shell') {
+    const r = await act(it.kind, { idx: it.idx });
+    if (r) { SFX.harvest(); burst(it.x, it.y - 0.3, r.data.icon, 4); }
+    return;
+  }
   if (it.kind === 'pet') {
     burst(it.x, it.y - 0.6, '💕', 5); SFX.pet();
     act('pet', { id: it.pet.id });
@@ -290,15 +390,10 @@ async function secondary(it) {
 }
 
 // ---------- 낚시 ----------
-function bobberSpot() {
-  let best = C.POND[0], bd = 99;
-  for (const p of C.POND) { const d = Math.hypot(p[0] + 0.5 - self.x, p[1] + 0.5 - self.y); if (d < bd) { bd = d; best = p; } }
-  return { x: best[0] + 0.5, y: best[1] + 0.5 };
-}
 function startFishing() {
   path = []; pending = null;
-  const b = bobberSpot();
-  self.dir = b.x < self.x ? 'l' : 'r';
+  const b = C.waterSpot(self.map, self.x, self.y);
+  if (b.x !== self.x) self.dir = b.x < self.x ? 'l' : 'r';
   fishing = { phase: 'wait', until: performance.now() + 1500 + Math.random() * 3500, bx: b.x, by: b.y };
   beep([660], 'triangle');
 }
@@ -353,7 +448,8 @@ async function takePhoto() {
   c.fillStyle = '#7a5a50'; c.font = `bold 18px ${UI_FONT}`; c.textBaseline = 'middle';
   const names = [...new Set(others.map(p => p.name))].join(' ♥ ') || me.name;
   const d = new Date(now());
-  c.textAlign = 'left'; c.fillText(`🏡 우리집 · ${names}`, 16, H + 22);
+  const mp = C.MAPS[self.map];
+  c.textAlign = 'left'; c.fillText(`${mp.icon} ${mp.name} · ${names}`, 16, H + 22);
   c.textAlign = 'right'; c.fillText(`${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()} ${d.toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' })}`, W - 16, H + 22);
   try {
     const r = await fetch('/photo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pid, data: pc.toDataURL('image/jpeg', 0.88) }) });
@@ -412,7 +508,7 @@ cv.addEventListener('click', async e => {
   if (!S) return;
   const t = canvasTile(e);
   if (fishing) { fishingPress(); return; }
-  if (tab === 'deco') {
+  if (tab === 'deco' && self.map === 'home') {
     if (selItem) {
       if (await act('place', { kind: selItem, x: t.x, y: t.y })) {
         SFX.place();
@@ -424,10 +520,11 @@ cv.addEventListener('click', async e => {
     const top = at.find(o => (C.ITEMS[o.kind] || {}).layer !== 'rug') || at[0];
     if (top) { if (await act('pickup', { id: top.id })) SFX.place(); return; }
   }
-  // 연못을 누르면 낚시
-  if (C.isPond(t.x, t.y)) {
-    if (C.nearPond(self.x, self.y)) { startFishing(); return; }
-    const p = findPath(t.x + 0.5, t.y + 0.5, 1.2);
+  // 연못·바다를 누르면 낚시
+  const seaY = (C.MAPS[self.map] || {}).seaY;
+  if ((self.map === 'home' && C.isPond(t.x, t.y)) || (seaY && t.y >= seaY)) {
+    if (C.waterAt(self.map, self.x, self.y)) { startFishing(); return; }
+    const p = seaY ? findPath(t.x + 0.5, seaY - 0.5, 0.6) : findPath(t.x + 0.5, t.y + 0.5, 1.2);
     if (p) { path = p; pending = { kind: 'pond' }; }
     return;
   }
@@ -438,11 +535,15 @@ cv.addEventListener('click', async e => {
     if (d < bd) { bd = d; target = it; }
   }
   if (target) {
-    if (Math.hypot(target.x - self.x, target.y - self.y) < 1.45) { interact(target); return; }
-    const p = findPath(target.x, target.y, 1.2);
+    const r = target.r || 1.45;
+    if (Math.hypot(target.x - self.x, target.y - self.y) < r) { interact(target); return; }
+    const p = findPath(target.x, target.y, Math.min(1.2, r - 0.2) + (target.r ? 0.4 : 0));
     if (p) { path = p; pending = target; }
     return;
   }
+  // 지도 끝 출구를 누르면 그곳으로
+  const ex = C.exitAt(self.map, t.x, t.y);
+  if (ex) { const p = findPath(t.x + 0.5, t.y + 0.5, 0.1); if (p) { path = p; pending = null; } return; }
   if (blocked(t.x, t.y)) return;
   const p = findPath(t.x + 0.5, t.y + 0.5, 0.1);
   if (p) { path = p; pending = null; }
@@ -465,7 +566,7 @@ function update(dt) {
     else { vx = dx / d; vy = dy / d; if (d < SPEED * dt) { vx *= d / (SPEED * dt); vy *= d / (SPEED * dt); } }
     if (!path.length && pending) {
       const it = pending; pending = null;
-      if (it.kind === 'pond') { if (C.nearPond(self.x, self.y)) startFishing(); }
+      if (it.kind === 'pond') { if (C.waterAt(self.map, self.x, self.y)) startFishing(); }
       else interact(it);
     }
   }
@@ -476,6 +577,12 @@ function update(dt) {
     if (vx < -0.1) self.dir = 'l'; else if (vx > 0.1) self.dir = 'r';
   }
   self.moving = !!(vx || vy);
+  // 지도 끝 출구에 닿으면 다른 곳으로
+  if (self.moving) {
+    const ex = C.exitAt(self.map, Math.floor(self.x), Math.floor(self.y));
+    if (ex) changeMap(ex);
+  }
+  stepFollowers(dt);
   updateFishing();
   if (S) sendMove(!self.moving);
 
@@ -498,7 +605,7 @@ function frame(t) {
       heartAt = t;
       for (const o of others) {
         if (o.pid === pid || o.name === me.name) continue;
-        if (Math.hypot(o.x - self.x, o.y - self.y) <= 1.3)
+        if (mapOf(o) === self.map && Math.hypot(o.x - self.x, o.y - self.y) <= 1.3)
           particles.push({ x: (o.x + self.x) / 2 + (Math.random() - 0.5) * 0.4, y: Math.min(o.y, self.y) - 0.9, vx: 0, vy: -0.5, life: 1.3, emoji: '💗', float: true });
       }
     }
@@ -521,6 +628,72 @@ function frame(t) {
 
 // ---------- 그리기 ----------
 let bg = null, bgKey = '';
+const mapBgs = {};
+// 마을·바닷가·숲 바탕 (한 번만 그려 둠)
+function mapBg(id) {
+  if (mapBgs[id]) return mapBgs[id];
+  const cvs = document.createElement('canvas'); cvs.width = W; cvs.height = H;
+  const c = cvs.getContext('2d'), m = C.MAPS[id];
+  const tile = (x, y, a, b) => { c.fillStyle = (x + y) % 2 ? a : b; c.fillRect(x * T, y * T, T, T); };
+  const tuft = (x, y, col) => { const r = rand(x * 31 + y * 17); if (r < 0.35) { c.fillStyle = col; c.fillRect(x * T + r * 30 + 4, y * T + rand(x + y * 7) * 28 + 6, 3, 6); c.fillRect(x * T + r * 30 + 8, y * T + rand(x + y * 7) * 28 + 8, 3, 4); } };
+  const stone = (x, y) => {
+    c.fillStyle = (x + y) % 2 ? '#e9e2d6' : '#e2d9cb'; c.fillRect(x * T, y * T, T, T);
+    c.strokeStyle = '#cfc4b3'; c.lineWidth = 1; c.strokeRect(x * T + 0.5, y * T + 0.5, T / 2, T / 2); c.strokeRect(x * T + T / 2 + 0.5, y * T + T / 2 + 0.5, T / 2 - 1, T / 2 - 1);
+  };
+  const pathTile = (x, y, col, dot) => { c.fillStyle = col; rr(c, x * T + 2, y * T + 2, T - 4, T - 4, 9); c.fill(); c.fillStyle = dot; c.beginPath(); c.arc(x * T + 13, y * T + 14, 3, 0, 7); c.arc(x * T + 27, y * T + 26, 2.5, 0, 7); c.fill(); };
+  if (id === 'town') {
+    for (let y = 0; y < C.ROWS; y++) for (let x = 0; x < C.COLS; x++) { tile(x, y, '#a3db92', '#9ad489'); tuft(x, y, '#86c475'); }
+    for (let y = 3; y <= 11; y++) for (let x = 4; x <= 17; x++) stone(x, y);
+    for (let x = 0; x <= 4; x++) pathTile(x, 11, '#ecd9b4', '#dcc69c');
+    for (let y = 11; y <= 13; y++) pathTile(11, y, '#ecd9b4', '#dcc69c');
+    // 광장 둥근 무늬
+    c.strokeStyle = 'rgba(180,160,130,.45)'; c.lineWidth = 3; c.beginPath(); c.arc(11 * T, 7 * T, 3.2 * T, 0, 7); c.stroke();
+    for (const b of m.buildings) {
+      const x = b.x0 * T, y = b.y0 * T, w = (b.x1 - b.x0 + 1) * T, h = (b.y1 - b.y0 + 1) * T;
+      c.fillStyle = b.wall; rr(c, x + 4, y + 14, w - 8, h - 14, 6); c.fill();
+      c.strokeStyle = shade(b.roof.length === 7 ? b.roof : '#999999', -30); c.lineWidth = 2; c.stroke();
+      c.fillStyle = b.roof; rr(c, x, y, w, 26, 8); c.fill();
+      for (let i = 0; i < w; i += 16) { c.fillStyle = i / 16 % 2 ? '#fff' : b.roof; c.fillRect(x + i + 2, y + 26, 14, 10); }
+      // 창문·문
+      c.fillStyle = '#bfe3f5'; rr(c, x + 14, y + 52, 30, 24, 4); c.fill(); rr(c, x + w - 44, y + 52, 30, 24, 4); c.fill();
+      c.fillStyle = '#8a5a3a'; rr(c, x + w / 2 - 14, y + h - 40, 28, 40, 4); c.fill();
+      c.font = `22px ${EMOJI_FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(b.icon, x + w / 2, y + 44);
+      c.fillStyle = '#fff'; c.font = `bold 12px ${UI_FONT}`; c.fillText(b.name, x + w / 2, y + 13);
+    }
+  } else if (id === 'beach') {
+    for (let y = 0; y < C.ROWS; y++) for (let x = 0; x < C.COLS; x++) {
+      tile(x, y, '#f6e2b3', '#f2dca9');
+      const r = rand(x * 13 + y * 29); if (r < 0.3) { c.fillStyle = '#e8cf95'; c.beginPath(); c.arc(x * T + r * 36 + 2, y * T + rand(x * 3 + y) * 36 + 2, 1.6, 0, 7); c.fill(); }
+    }
+    // 나무 산책로
+    for (let y = 0; y <= 2; y++) { c.fillStyle = '#c99a6b'; c.fillRect(11 * T + 4, y * T, T - 8, T); c.fillStyle = '#a97a4f'; for (let k = 0; k < 4; k++) c.fillRect(11 * T + 4, y * T + k * 10 + 4, T - 8, 2); }
+    // 바다
+    const sy = m.seaY * T;
+    const g = c.createLinearGradient(0, sy, 0, H); g.addColorStop(0, '#7fd0ea'); g.addColorStop(1, '#3a97c9');
+    c.fillStyle = g; c.fillRect(0, sy - 6, W, H - sy + 6);
+    c.fillStyle = '#e9d39c'; c.fillRect(0, sy - 14, W, 8);
+  } else if (id === 'forest') {
+    for (let y = 0; y < C.ROWS; y++) for (let x = 0; x < C.COLS; x++) { tile(x, y, '#7fbf72', '#78b86b'); tuft(x, y, '#64a659'); }
+    for (let y = 7; y <= 13; y++) pathTile(12, y, '#d9c29a', '#c4ab80');
+    c.fillStyle = 'rgba(210,190,140,.55)'; c.beginPath(); c.ellipse(11.5 * T, 5.6 * T, 3.6 * T, 2.4 * T, 0, 0, 7); c.fill();
+  }
+  // 출구 팻말
+  for (const e of m.exits) drawExitSign(c, e);
+  return (mapBgs[id] = cvs);
+}
+function drawExitSign(c, e) {
+  const to = C.MAPS[e.to], cx = e.x * T + T / 2, cy = e.y * T + T / 2;
+  const label = `${e.arrow} ${to.icon} ${to.name}`;
+  c.font = `bold 11px ${UI_FONT}`;
+  const w = c.measureText(label).width + 22;
+  let bx = cx - w / 2, by = cy - 11;
+  if (e.x === 0) bx = 2; else if (e.x === C.COLS - 1) bx = W - w - 2;
+  if (e.y === 0) by = 4; else if (e.y === C.ROWS - 1) by = H - 26;
+  c.fillStyle = 'rgba(255,248,236,.92)'; rr(c, bx, by, w, 22, 11); c.fill();
+  c.strokeStyle = '#d8bfa0'; c.lineWidth = 1; c.stroke();
+  c.fillStyle = '#7a5a40'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.font = `bold 11px ${UI_FONT}, ${EMOJI_FONT}`; c.fillText(label, bx + w / 2, by + 11.5);
+}
 function shade(hex, amt) {
   const n = parseInt(hex.slice(1), 16);
   const f = c => Math.max(0, Math.min(255, Math.round(c + amt)));
@@ -586,6 +759,7 @@ function buildBg() {
       c.fillStyle = shade(wall, -30); c.fillRect(x * T + 3, y * T + 3, T - 6, T - 6);
     }
   }
+  for (const e of C.MAPS.home.exits) drawExitSign(c, e);
 }
 function emoji(ch, x, y, size, alpha = 1) {
   ctx.globalAlpha = alpha;
@@ -672,11 +846,7 @@ function drawRod(p, t, f) {
   const tipX = x + dir * 22, tipY = y - 30;
   ctx.strokeStyle = '#8a5a3a'; ctx.lineWidth = 2.5;
   ctx.beginPath(); ctx.moveTo(x + dir * 6, y - 2); ctx.lineTo(tipX, tipY); ctx.stroke();
-  const spot = f ? { x: f.bx, y: f.by } : (() => {
-    let best = C.POND[0], bd = 99;
-    for (const q of C.POND) { const d = Math.hypot(q[0] + 0.5 - p.x, q[1] + 0.5 - p.y); if (d < bd) { bd = d; best = q; } }
-    return { x: best[0] + 0.5, y: best[1] + 0.5 };
-  })();
+  const spot = f ? { x: f.bx, y: f.by } : C.waterSpot(mapOf(p), p.x, p.y);
   const biting = f && f.phase === 'bite';
   const bob = biting ? Math.sin(t * 40) * 3 + 3 : Math.sin(t * 3) * 1.5;
   const bx = spot.x * T, by = spot.y * T + bob;
@@ -764,8 +934,15 @@ function darkness() {
   else a = 0.5;
   const w = C.weather(todayKey());
   if (w === 'rain') a += 0.12; else if (w === 'cloudy') a += 0.06;
-  return Math.min(0.6, a);
+  if (self.map === 'forest') a += 0.1;  // 숲 그늘
+  return Math.min(0.62, a);
 }
+// 지금 지도의 불빛 [x, y, 세기]
+function lights() {
+  if (self.map === 'home') return S.items.filter(o => C.ITEMS[o.kind] && C.ITEMS[o.kind].light).map(o => [o.x * T + T / 2, o.y * T + T / 2, C.ITEMS[o.kind].light]);
+  return C.MAPS[self.map].props.filter(p => p.light).map(p => [p.x * T + (p.w || 1) * T / 2, p.y * T + (p.h || 1) * T / 2, p.light]);
+}
+const fireflies = Array.from({ length: 22 }, (_, i) => ({ x: rand(i * 3.3) * W, y: rand(i * 7.1) * H, p: rand(i * 1.9) * 6 }));
 let lightCv = null;
 function drawNight(people) {
   const a = darkness();
@@ -781,19 +958,41 @@ function drawNight(people) {
     g.addColorStop(0, `rgba(0,0,0,${s})`); g.addColorStop(1, 'rgba(0,0,0,0)');
     l.fillStyle = g; l.beginPath(); l.arc(x, y, r, 0, 7); l.fill();
   };
-  for (const o of S.items) { const it = C.ITEMS[o.kind]; if (it && it.light) glow(o.x * T + T / 2, o.y * T + T / 2, 110 * it.light, 0.95); }
+  const ls = lights();
+  for (const [x, y, s] of ls) glow(x, y, 110 * s, 0.95);
   for (const p of people) glow(p.x * T, p.y * T, 55, 0.5);
   ctx.drawImage(lightCv, 0, 0);
   // 불빛 색
   ctx.globalCompositeOperation = 'lighter';
-  for (const o of S.items) {
-    const it = C.ITEMS[o.kind]; if (!it || !it.light) continue;
-    const x = o.x * T + T / 2, y = o.y * T + T / 2, r = 70 * it.light;
+  for (const [x, y, s] of ls) {
+    const r = 70 * s;
     const g = ctx.createRadialGradient(x, y, 0, x, y, r);
     g.addColorStop(0, `rgba(255,190,90,${Math.min(0.3, 0.5 * a)})`); g.addColorStop(1, 'rgba(255,190,90,0)');
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
   }
+  // 숲 반딧불이
+  if (self.map === 'forest' && a > 0.25) {
+    const tt = performance.now() / 1000;
+    for (const f of fireflies) {
+      const x = (f.x + Math.sin(tt * 0.4 + f.p) * 40) % W, y = (f.y + Math.cos(tt * 0.3 + f.p) * 30) % H;
+      const s = (Math.sin(tt * 2 + f.p) + 1) / 2;
+      ctx.fillStyle = `rgba(220,255,120,${0.25 + s * 0.6})`; ctx.beginPath(); ctx.arc(x, y, 2 + s * 1.5, 0, 7); ctx.fill();
+    }
+  }
   ctx.globalCompositeOperation = 'source-over';
+}
+function drawBanner() {
+  if (!banner) return;
+  const k = (performance.now() - banner.at) / 1800;
+  if (k >= 1) { banner = null; return; }
+  const a = k < 0.15 ? k / 0.15 : k > 0.75 ? (1 - k) / 0.25 : 1;
+  ctx.globalAlpha = a;
+  ctx.font = `bold 26px ${UI_FONT}, ${EMOJI_FONT}`;
+  const w = ctx.measureText(banner.text).width + 50;
+  ctx.fillStyle = 'rgba(255,250,245,.92)'; rr(ctx, W / 2 - w / 2, 40, w, 50, 25); ctx.fill();
+  ctx.fillStyle = '#7a5a50'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(banner.text, W / 2, 66);
+  ctx.globalAlpha = 1;
 }
 function drawWeather(dt) {
   const w = C.weather(todayKey());
@@ -816,40 +1015,118 @@ function drawWeather(dt) {
   }
 }
 
+function drawPet(pet, v, t) {
+  const info = C.PETS[pet.kind];
+  const n = now();
+  const playing = pet.playAt && n - pet.playAt < 2500;
+  const hop = playing ? Math.abs(Math.sin(t * 9)) * 14 : v.moving ? Math.abs(Math.sin(t * 10 + pet.id)) * 4 : 0;
+  const x = v.x * T, y = v.y * T;
+  ctx.globalAlpha = 0.18; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(x, y + 10, 9, 3, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+  ctx.save(); ctx.translate(x, y - hop); if (v.dir === 'r') ctx.scale(-1, 1);
+  if (v.sleep) ctx.rotate(-0.25);
+  emoji(info.icon, 0, 0, 24); ctx.restore();
+  if (pet.acc) emoji(pet.acc, x + (v.dir === 'r' ? 6 : -6), y - 14 - hop, 12);
+  if (v.sleep) emoji('💤', x + 12, y - 16 - Math.sin(t * 2) * 3, 12);
+  else if (playing) emoji(['🎾', '🧶', '🪀', '🥏'][pet.id % 4], x + Math.sin(t * 6) * 18, y - 26 - Math.abs(Math.cos(t * 6)) * 12, 14);
+  else if (pet.happyAt && n - pet.happyAt < 2500) emoji('💕', x, y - 24 - (n - pet.happyAt) / 200, 13);
+  else if (S.petFed[pet.id] !== todayKey() && Math.sin(t * 1.3 + pet.id) > 0.7) {
+    ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.beginPath(); ctx.arc(x + 12, y - 22, 10, 0, 7); ctx.fill();
+    emoji('🍚', x + 12, y - 22, 11);
+  }
+  // 이름
+  if (pet.name) {
+    ctx.font = `bold 10px ${UI_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const w = ctx.measureText(pet.name).width + 10;
+    ctx.fillStyle = 'rgba(255,255,255,.75)'; rr(ctx, x - w / 2, y + 13, w, 13, 6); ctx.fill();
+    ctx.fillStyle = '#7a5a40'; ctx.fillText(pet.name, x, y + 20);
+  }
+}
+function drawDesk() {
+  const x = C.DESK.x * T + T / 2, y = C.DESK.y * T + T / 2;
+  ctx.fillStyle = '#b07a4f'; rr(ctx, x - 17, y - 6, 34, 18, 4); ctx.fill();
+  ctx.fillStyle = '#8a5a3a'; ctx.fillRect(x - 15, y + 12, 4, 6); ctx.fillRect(x + 11, y + 12, 4, 6);
+  emoji('📔', x - 4, y - 8, 20); emoji('🖊️', x + 10, y - 6, 12);
+  const mine = S.diaryDay && S.diaryDay.date === todayKey() && S.diaryDay.by[me.name];
+  if (!mine) emoji('✨', x + 14, y - 18 + Math.sin(performance.now() / 300) * 2, 11);
+}
+function drawProp(p, t) {
+  if (!p.size) return;
+  const cx = p.x * T + (p.w || 1) * T / 2, by = p.y * T + (p.h || 1) * T - 4;
+  if (p.block) { ctx.globalAlpha = 0.16; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(cx, by - 2, p.size * 0.38, p.size * 0.12, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+  const sway = p.tree ? Math.sin(t * 1.1 + p.x) * 0.03 : 0;
+  ctx.save(); ctx.translate(cx, by); ctx.rotate(sway);
+  emoji(p.icon, 0, -p.size / 2 + 4, p.size);
+  ctx.restore();
+  if (p.kind === 'wish') for (let k = 0; k < 3; k++) emoji('💧', cx + Math.sin(t * 2 + k * 2) * 22, by - 50 - Math.abs(Math.sin(t * 3 + k)) * 14, 10, 0.8);
+  if (p.kind === 'campfire') emoji('✨', cx + Math.sin(t * 5) * 8, by - 40 - (t * 30 % 20), 10, 0.7);
+}
 let lastDraw = 0;
 function draw(t) {
   const dt = lastDraw ? Math.min(0.05, t - lastDraw) : 0; lastDraw = t;
-  buildBg();
-  ctx.drawImage(bg, 0, 0);
-  for (const o of S.items) if (C.ITEMS[o.kind] && C.ITEMS[o.kind].layer !== 'furn') drawItem(o);
-  C.PLOTS.forEach((_, i) => drawPlot(i, t));
+  const map = self.map, home = map === 'home';
+  if (home) { buildBg(); ctx.drawImage(bg, 0, 0); }
+  else ctx.drawImage(mapBg(map), 0, 0);
+  if (home) {
+    for (const o of S.items) if (C.ITEMS[o.kind] && C.ITEMS[o.kind].layer !== 'furn') drawItem(o);
+    C.PLOTS.forEach((_, i) => drawPlot(i, t));
+  }
+  if (map === 'beach') {
+    // 파도
+    const sy = C.MAPS.beach.seaY * T;
+    ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let x = 0; x <= W; x += 8) ctx.lineTo(x, sy - 4 + Math.sin(x / 40 + t * 2) * 3 + Math.sin(t * 1.3) * 3);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 2;
+    for (let k = 0; k < 3; k++) { ctx.beginPath(); for (let x = 0; x <= W; x += 10) ctx.lineTo(x, sy + 34 + k * 40 + Math.sin(x / 55 + t * 1.5 + k) * 4); ctx.stroke(); }
+    C.shellSpots(todayKey()).forEach((s, i) => {
+      if (!shellReady(i)) return;
+      emoji('🐚', s.x * T + T / 2, s.y * T + T / 2 + 4, 18);
+      if (Math.sin(t * 3 + i * 1.7) > 0.5) emoji('✨', s.x * T + T - 8, s.y * T + 10, 10);
+    });
+  }
+  if (map === 'forest') {
+    C.MAPS.forest.forage.forEach((s, i) => {
+      const x = s.x * T + T / 2, y = s.y * T + T / 2;
+      emoji('🌿', x, y + 4, forageReady(i) ? 30 : 20, forageReady(i) ? 1 : 0.5);
+      if (forageReady(i)) { emoji(C.FORAGE[s.k].icon, x + 3, y - 2 + Math.sin(t * 2 + i) * 1.5, 16); }
+    });
+  }
 
   // 깊이 순서대로 (y가 작은 것부터)
-  const people = others.filter(p => p.pid !== pid).map(p => ({ ...p, isMe: false }));
+  const people = others.filter(p => p.pid !== pid && mapOf(p) === map).map(p => ({ ...p, isMe: false }));
   const mine = { ...self, name: me.name, color: me.color, acc: me.acc, isMe: true, fishing: !!fishing };
   const srv = others.find(p => p.pid === pid);
   if (srv) Object.assign(mine, { say: srv.say, sayAt: srv.sayAt, emote: srv.emote, emoteAt: srv.emoteAt });
   people.push(mine);
   const sprites = [];
-  for (const o of S.items) if (C.ITEMS[o.kind] && C.ITEMS[o.kind].layer === 'furn') sprites.push({ y: o.y + 0.9, d: () => drawItem(o) });
+  if (home) {
+    for (const o of S.items) if (C.ITEMS[o.kind] && C.ITEMS[o.kind].layer === 'furn') sprites.push({ y: o.y + 0.9, d: () => drawItem(o) });
+    sprites.push({ y: C.TREE.y + 0.95, d: () => drawTree(t) });
+    sprites.push({ y: C.MAILBOX.y + 0.9, d: () => drawMailbox(t) });
+    sprites.push({ y: C.DESK.y + 0.9, d: () => drawDesk() });
+  } else {
+    for (const p of C.MAPS[map].props) sprites.push({ y: p.y + (p.h || 1) - 0.1, d: () => drawProp(p, t) });
+  }
   for (const p of people) sprites.push({ y: p.y + 0.3, d: () => { drawCharacter(p, t, p.isMe); if (p.fishing) drawRod(p, t, p.isMe ? fishing : null); } });
   for (const pet of S.pets) {
-    const info = C.PETS[pet.kind];
-    if (!info) continue;
-    const pp = petPos(pet);
-    sprites.push({ y: pp.y + 0.2, d: () => {
-      const hop = pp.moving ? Math.abs(Math.sin(t * 10 + pet.id)) * 4 : 0;
-      ctx.globalAlpha = 0.18; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(pp.x * T, pp.y * T + 10, 9, 3, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
-      ctx.save(); ctx.translate(pp.x * T, pp.y * T - hop); if (pp.dir === 'r') ctx.scale(-1, 1);
-      emoji(info.icon, 0, 0, 24); ctx.restore();
-    } });
+    if (!C.PETS[pet.kind]) continue;
+    const v = petView(pet);
+    if (v.map !== map) continue;
+    sprites.push({ y: v.y + 0.2, d: () => drawPet(pet, v, t) });
   }
-  sprites.push({ y: C.TREE.y + 0.95, d: () => drawTree(t) });
-  sprites.push({ y: C.MAILBOX.y + 0.9, d: () => drawMailbox(t) });
+  (CRITTERS[map] || []).forEach((c, i) => {
+    const p = critterPos(c, i);
+    sprites.push({ y: c.fly ? 99 : p.y, d: () => {
+      const hop = p.moving ? Math.abs(Math.sin(t * (c.fly ? 16 : 12) + i)) * (c.fly ? 6 : 3) : 0;
+      ctx.save(); ctx.translate(p.x * T, p.y * T - hop - (c.fly ? 10 : 0)); if (p.dir === 'r') ctx.scale(-1, 1);
+      emoji(c.icon, 0, 0, c.fly ? 16 : 20); ctx.restore();
+    } });
+  });
   sprites.sort((a, b) => a.y - b.y).forEach(s => s.d());
 
   // 꾸미기 미리보기
-  if (tab === 'deco' && hover) {
+  if (home && tab === 'deco' && hover) {
     if (selItem) {
       const err = C.placeError(selItem, hover.x, hover.y, S.items);
       ctx.fillStyle = err ? 'rgba(255,80,80,.25)' : 'rgba(120,220,140,.3)';
@@ -868,6 +1145,7 @@ function draw(t) {
   }
   drawNight(people);
   drawWeather(dt);
+  drawBanner();
   if (fishing && fishing.phase === 'reel') drawReel(fishing);
   for (const p of particles) {
     const a = Math.max(0, Math.min(1, p.life));
@@ -901,7 +1179,7 @@ function renderPanels() {
   $('#days').textContent = S.days.length;
   annivNow = C.annivToday(S.anniv, now());
   renderTop(); renderSeeds(); renderPlots(); renderStorage(); renderShop(); renderInventory(); renderSwatches();
-  renderUs(); renderLetters(); renderAlbum(); renderChat();
+  renderPets(); renderUs(); renderLetters(); renderAlbum(); renderChat(); renderDiaryGame();
 }
 function renderTop() {
   const lvIdx = C.loveLevel(S.love), lv = C.LOVE_LEVELS[lvIdx], next = C.LOVE_LEVELS[lvIdx + 1];
@@ -919,6 +1197,9 @@ function renderTop() {
   if (wed != null) parts.push(wed < 1 ? `💍 D-${1 - wed}` : wed === 1 ? '💍 결혼식 날!' : `💍 결혼 ${wed}일째`);
   if (annivNow.length) parts.unshift('🎉 ' + annivNow.map(a => a.text).join(' · '));
   $('#ddayPill').textContent = parts.join(' · ');
+  $('#ddayPill').style.display = parts.length ? '' : 'none';
+  const mp = C.MAPS[self.map];
+  $('#mapPill').textContent = `${mp.icon} ${mp.name}`;
 }
 function renderSeeds() {
   renderIf('seeds', `${S.coins}|${selSeed}`, box => {
@@ -993,10 +1274,10 @@ function renderStorage() {
   renderIf('dex', JSON.stringify(S.fishCaught), box => {
     box.innerHTML = '';
     for (const [k, f] of Object.entries(C.FISH)) {
-      const n = S.fishCaught[k] || 0;
+      const n = S.fishCaught[k] || 0, where = f.where === 'sea' ? '🌊 바다' : '🪷 연못';
       box.appendChild(el('div', 'cardbtn', n
-        ? `<span class="ic">${f.icon}</span>${f.name}<span class="sub">${n}마리</span>`
-        : `<span class="ic" style="filter:grayscale(1) brightness(0);opacity:.25">${f.icon}</span>???<span class="sub">아직 못 잡음</span>`));
+        ? `<span class="ic">${f.icon}</span>${f.name}<span class="sub">${f.release ? `${n}번 만남` : `${n}마리`} · ${where}</span>`
+        : `<span class="ic" style="filter:grayscale(1) brightness(0);opacity:.25">${f.icon}</span>???<span class="sub">${where}</span>`));
     }
   });
 }
@@ -1034,15 +1315,77 @@ function renderShop() {
       }
       sec.appendChild(grid); box.appendChild(sec);
     }
-    const sec = el('div', 'shopcat', '<h3>가족 입양 🐾</h3>');
-    const grid = el('div', 'cards');
-    for (const [k, p] of Object.entries(C.PETS)) {
-      const b = el('button', 'cardbtn', `<span class="ic">${p.icon}</span>${p.name}<span class="sub">${p.price}🪙 · ${p.home === 'in' ? '집 안' : '마당'}</span>`);
-      b.disabled = S.coins < p.price;
-      b.onclick = async () => { if (await act('adopt', { kind: k })) SFX.buy(); };
-      grid.appendChild(b);
+    box.appendChild(el('p', 'muted small', '🐾 펫 입양은 <b>펫</b> 탭에서 해요'));
+  });
+}
+const petLabel = pet => pet.name || (C.PETS[pet.kind] || {}).name || '친구';
+function hearts(lv) { return '❤️'.repeat(lv) + '🤍'.repeat(5 - lv); }
+function renderPets() {
+  const n = now();
+  const key = JSON.stringify(S.pets) + JSON.stringify(S.petFed) + S.coins + '|' + (S.storage.treat || 0) + '|' + loveLv() + '|' + Math.floor(n / 30000) + '|' + others.map(o => o.name + mapOf(o)).join();
+  renderIf('petList', key, box => {
+    box.innerHTML = '';
+    if (!S.pets.length) box.innerHTML = '<p class="muted small">아직 펫이 없어요. 아래에서 가족을 데려와요 🐾</p>';
+    for (const pet of S.pets) {
+      const info = C.PETS[pet.kind];
+      if (!info) continue;
+      const lv = C.petLevel(pet.fr), next = C.PET_LEVELS[lv + 1];
+      const pct = next ? Math.floor(((pet.fr || 0) - C.PET_LEVELS[lv]) / (next - C.PET_LEVELS[lv]) * 100) : 100;
+      const fed = S.petFed[pet.id] === todayKey();
+      const treated = pet.treatDay === todayKey();
+      const playLeft = (pet.playAt || 0) + C.PET_PLAY_MS - n;
+      const likes = { fish: '🐟 물고기', crop: '🥕 작물', forage: '🫐 숲 열매' }[info.likes] || '🥕 작물';
+      const v = petView(pet), where = v.walking ? `🦮 ${esc(pet.follow)}님과 ${C.MAPS[v.map].icon} ${C.MAPS[v.map].name} 산책 중` : (sleepy() ? '💤 자는 중' : (info.home === 'in' ? '🏠 집 안' : '🌿 마당'));
+      const card = el('div', 'petcard');
+      card.innerHTML = `<div class="pethead"><span class="peticon">${info.icon}${pet.acc ? `<i>${pet.acc}</i>` : ''}</span>
+        <div class="petname"><b>${esc(petLabel(pet))}</b> <button class="link" data-a="rename">✏️</button><br>
+        <span class="muted small">${esc(info.name)} · 좋아하는 것 ${likes}</span></div></div>
+        <div class="small">${hearts(lv)} <span class="muted">친밀도 ${pet.fr || 0}${next ? ` · 다음 하트까지 ${next - (pet.fr || 0)}` : ' · 단짝!'}</span></div>
+        <div class="bar"><i style="width:${pct}%"></i></div>
+        <div class="small muted">${fed ? '😋 오늘 밥 먹었어요' : '🍚 배고파요'} · ${where}</div>
+        <div class="petbtns">
+          <button data-a="feed" ${fed ? 'disabled' : ''}>🍚 밥 주기</button>
+          <button data-a="treat" ${treated || !(S.storage.treat > 0) ? 'disabled' : ''} title="상점에서 🦴 간식을 사요">🦴 간식 (${S.storage.treat || 0})</button>
+          <button data-a="play" ${playLeft > 0 ? 'disabled' : ''}>🎾 ${playLeft > 0 ? `${Math.ceil(playLeft / 60000)}분 뒤` : '놀아 주기'}</button>
+          <button data-a="walk" class="${pet.follow === me.name ? 'on' : ''}">${pet.follow === me.name ? '🏡 집에 보내기' : '🦮 산책 가기'}</button>
+        </div>
+        <div class="petacc">${C.PET_ACC.map(a => `<button data-acc="${a.icon}" class="${(pet.acc || '') === a.icon ? 'sel' : ''}" ${lv < a.lv ? `disabled title="하트 ${a.lv}개부터"` : ''}>${a.icon || '✕'}</button>`).join('')}</div>`;
+      card.querySelectorAll('button[data-a]').forEach(b => {
+        b.onclick = async () => {
+          const a = b.dataset.a;
+          if (a === 'rename') {
+            const name = prompt(`${info.icon} 이름을 지어 주세요 (10자까지)`, pet.name || '');
+            if (name != null) act('petName', { id: pet.id, name });
+            return;
+          }
+          const r = await act(a, { id: pet.id });
+          if (!r) return;
+          const vv = petView(pet);
+          if (a === 'feed') { SFX.harvest(); burst(vv.x, vv.y - 0.5, '🎁', 4); }
+          else if (a === 'treat') { SFX.pet(); burst(vv.x, vv.y - 0.5, '🦴', 4); }
+          else if (a === 'play') { SFX.pet(); burst(vv.x, vv.y - 0.5, r.data.toy, 5); }
+          else if (a === 'walk') SFX.step();
+        };
+      });
+      card.querySelectorAll('button[data-acc]').forEach(b => { b.onclick = () => act('petAcc', { id: pet.id, acc: b.dataset.acc }); });
+      box.appendChild(card);
     }
-    sec.appendChild(grid); box.appendChild(sec);
+  });
+  renderIf('adopt', `${S.coins}|${loveLv()}|${S.pets.length}`, box => {
+    box.innerHTML = '';
+    const lvNow = loveLv();
+    for (const [k, p] of Object.entries(C.PETS)) {
+      const locked = p.lv && lvNow < p.lv;
+      const b = el('button', 'cardbtn', `${locked ? `<span class="locked">🔒Lv${p.lv}</span>` : ''}<span class="ic">${p.icon}</span>${p.name}<span class="sub">${p.price}🪙 · ${p.home === 'in' ? '집 안' : '마당'}</span>`);
+      b.disabled = locked || S.coins < p.price;
+      if (locked) b.title = `애정 레벨 ${p.lv}부터 데려올 수 있어요`;
+      b.onclick = async () => {
+        const name = prompt(`${p.icon} ${p.name}의 이름을 지어 주세요 (비워 두면 '${p.name}')`, '');
+        if (name == null) return;
+        if (await act('adopt', { kind: k, name })) SFX.buy();
+      };
+      box.appendChild(b);
+    }
   });
 }
 function renderInventory() {
@@ -1084,6 +1427,11 @@ function renderUs() {
       <div class="muted small">애정 ${S.love}${next ? ` · 다음 '${next.name}'까지 ${next.at - S.love}` : ' · 최고 레벨이에요!'}</div>
       <div class="bar"><i style="width:${pct}%"></i></div>`;
   });
+  const dd = S.diaryDay && S.diaryDay.date === todayKey() ? S.diaryDay.by : {};
+  const ppl = [...new Set([me.name, ...others.map(o => o.name), ...Object.keys(dd)])];
+  const moodHtml = ppl.map(nm => { const m = C.moodOf(dd[nm]); return `<span class="moodchip">${esc(nm)} ${m ? `${m.icon} ${m.name}` : '<span class="muted">아직 일기 안 씀</span>'}</span>`; }).join('')
+    + (Object.values(dd).includes('힘듦') ? '<div class="small" style="margin-top:4px">😢 오늘 힘든 하루였대요. 가까이 가서 🤗(8번 키) 안아 주세요</div>' : '');
+  renderIf('moods', moodHtml, b => { b.innerHTML = moodHtml; });
   const q = questsNow();
   const left = q.list.filter(x => !x.done).length;
   const badge = $('#usBadge');
@@ -1186,8 +1534,8 @@ function renderChat() {
 }
 function renderOnline() {
   const names = new Map();
-  for (const p of others) names.set(p.name, p.color);
-  const html = [...names].map(([n, c]) => `<span style="background:${esc(c)}">● ${esc(n)}</span>`).join('');
+  for (const p of others) names.set(p.name, [p.color, (C.MAPS[mapOf(p)] || C.MAPS.home).icon]);
+  const html = [...names].map(([n, [c, ic]]) => `<span style="background:${esc(c)}" title="지금 있는 곳">● ${esc(n)} ${ic}</span>`).join('');
   renderIf('online', html, b => { b.innerHTML = html; });
 }
 function setTab(t) {
@@ -1196,6 +1544,7 @@ function setTab(t) {
   document.querySelectorAll('.tab').forEach(s => s.classList.toggle('on', s.id === 'tab-' + t));
   if (t !== 'deco') { selItem = null; renderInventory(); }
   if (S) { renderLetters(); renderUs(); }
+  if (t === 'diary') loadDiary();
 }
 document.querySelectorAll('#tabs button').forEach(b => { b.onclick = () => setTab(b.dataset.tab); });
 $('#letterSend').onclick = async () => {
@@ -1221,8 +1570,116 @@ $('#musicBtn').onclick = () => setMusic(!musicOn);
 $('#musicBtn').style.opacity = musicOn ? 1 : 0.45;
 setInterval(() => {
   $('#clock').textContent = new Date(now()).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
-  if (S) { renderPlots(); renderTop(); }
+  if (S) { renderPlots(); renderTop(); renderPets(); }
 }, 1000);
+
+// ---------- 일기 (HomeManager 앱의 일기장과 연결) ----------
+// 앱(WebView2) 안에서 열렸을 때만 연결됨. 글은 이 PC의 HomeManager 일기장(diary.json)에 저장되고 동기화로 상대 기기에도 가요.
+const bridge = window.chrome && window.chrome.webview;
+let reqId = 0;
+const waits = new Map();
+if (bridge) bridge.addEventListener('message', e => {
+  const m = e.data;
+  const w = m && waits.get(m.id);
+  if (w) { waits.delete(m.id); w(m); }
+});
+function host(type, data = {}) {
+  return new Promise(res => {
+    const id = ++reqId;
+    waits.set(id, res);
+    bridge.postMessage({ id, type, ...data });
+    setTimeout(() => { if (waits.has(id)) { waits.delete(id); res({ ok: false, error: '앱이 응답하지 않아요' }); } }, 6000);
+  });
+}
+let diary = null;          // 앱에서 받은 일기 정보
+let dMood = '', dWeather = '', dDirty = false, diaryMonth = '';
+function gameWeatherToDiary() {
+  return { sunny: '맑음', cloudy: '흐림', rain: '비', snow: '눈' }[C.weather(todayKey())] || '';
+}
+async function loadDiary() {
+  if (!bridge) return;
+  const d = new Date(now());
+  diaryMonth = diaryMonth || `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const r = await host('diary.get', { month: diaryMonth });
+  if (!r.ok) { $('#dStatus').textContent = r.error || '일기를 읽지 못했어요'; return; }
+  diary = r;
+  if (!dDirty) {
+    const t = r.today || {};
+    $('#dTitle').value = t.title || '';
+    $('#dBody').value = t.body || '';
+    dMood = t.mood || ''; dWeather = t.weather || gameWeatherToDiary();
+  }
+  renderDiaryApp();
+}
+function renderDiaryGame() {
+  // 게임 쪽 정보(오늘 쓴 사람)만 — 앱 정보는 renderDiaryApp
+  if (!bridge) { $('#diaryOff').classList.remove('hide'); $('#diaryOn').classList.add('hide'); return; }
+  $('#diaryOff').classList.add('hide'); $('#diaryOn').classList.remove('hide');
+}
+function renderDiaryApp() {
+  if (!diary) return;
+  $('#dWho').textContent = `${diary.me}의 일기 · ${diary.todayText}`;
+  $('#dStreak').textContent = diary.streak || '';
+  $('#dBody').placeholder = diary.prompt || '오늘 있었던 일을 적어 보세요';
+  const mb = $('#dMoods'); mb.innerHTML = '';
+  for (const m of C.MOODS) {
+    const b = el('button', m.name === dMood ? 'sel' : '', `${m.icon}<span>${m.name}</span>`);
+    b.style.setProperty('--mc', m.color);
+    b.onclick = () => { dMood = m.name; dDirty = true; renderDiaryApp(); };
+    mb.appendChild(b);
+  }
+  const wb = $('#dWeather'); wb.innerHTML = '';
+  for (const w of C.DIARY_WEATHERS) {
+    const b = el('button', w === dWeather ? 'sel' : '', w);
+    b.onclick = () => { dWeather = dWeather === w ? '' : w; dDirty = true; renderDiaryApp(); };
+    wb.appendChild(b);
+  }
+  // 이번 달 기분 달력
+  const [yy, mm] = diaryMonth.split('-').map(Number);
+  $('#dMonth').textContent = `${yy}년 ${mm}월`;
+  const first = new Date(yy, mm - 1, 1).getDay(), days = new Date(yy, mm, 0).getDate();
+  const byDay = {};
+  for (const x of diary.month || []) (byDay[x.day] = byDay[x.day] || {})[x.author] = x.mood;
+  let html = ['일', '월', '화', '수', '목', '금', '토'].map(d => `<b>${d}</b>`).join('');
+  for (let i = 0; i < first; i++) html += '<span></span>';
+  const todayD = new Date(now());
+  for (let d = 1; d <= days; d++) {
+    const e = byDay[d] || {};
+    const dot = a => { const m = C.moodOf(e[a]); return `<i style="background:${m ? m.color : '#eee'}" title="${a} ${m ? m.name : '없음'}"></i>`; };
+    const isToday = todayD.getFullYear() === yy && todayD.getMonth() + 1 === mm && todayD.getDate() === d;
+    html += `<span class="${isToday ? 'today' : ''}">${d}<em>${dot('남편')}${dot('아내')}</em></span>`;
+  }
+  $('#dCal').innerHTML = html;
+  $('#dMem').innerHTML = (diary.memories || []).length
+    ? diary.memories.map(x => `<div class="dentry"><div class="dhead">${esc(x.label)} ${C.moodOf(x.mood) ? C.moodOf(x.mood).icon : ''}</div>${x.title ? `<b>${esc(x.title)}</b><br>` : ''}${esc(x.body)}</div>`).join('')
+    : '<p class="muted small">작년 오늘의 일기는 없어요</p>';
+  $('#dList').innerHTML = (diary.recent || []).length
+    ? diary.recent.map(x => `<div class="dentry ${x.author === diary.me ? 'mine' : ''}"><div class="dhead">${esc(x.date)} · ${esc(x.author)} ${C.moodOf(x.mood) ? C.moodOf(x.mood).icon + ' ' + x.mood : ''}${x.weather ? ' · ' + esc(x.weather) : ''}</div>${x.title ? `<b>${esc(x.title)}</b><br>` : ''}${esc(x.body)}</div>`).join('')
+    : '<p class="muted small">아직 일기가 없어요</p>';
+}
+async function saveDiary() {
+  if (!bridge) return;
+  const title = $('#dTitle').value.trim(), body = $('#dBody').value;
+  if (!dMood) { toast('오늘 기분을 골라 주세요', true); return; }
+  if (!body.trim() && !title) { toast('한 줄이라도 적어 주세요 ✍️', true); return; }
+  $('#dSave').disabled = true;
+  const r = await host('diary.save', { title, body, mood: dMood, weather: dWeather });
+  $('#dSave').disabled = false;
+  if (!r.ok) { toast(r.error || '저장하지 못했어요', true); return; }
+  dDirty = false;
+  $('#dStatus').textContent = `${r.savedAt} 저장됨 · HomeManager 일기장에도 들어갔어요`;
+  SFX.letter();
+  burst(self.x, self.y - 1, '📔', 5);
+  if (S) await act('diary', { mood: dMood });
+  loadDiary();
+}
+if (bridge) {
+  $('#dSave').onclick = saveDiary;
+  for (const id of ['dTitle', 'dBody']) $('#' + id).addEventListener('input', () => { dDirty = true; });
+  $('#dPrev').onclick = () => { const [y, m] = diaryMonth.split('-').map(Number); const d = new Date(y, m - 2, 1); diaryMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; loadDiary(); };
+  $('#dNext').onclick = () => { const [y, m] = diaryMonth.split('-').map(Number); const d = new Date(y, m, 1); diaryMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; loadDiary(); };
+  setInterval(() => { if (tab === 'diary' && !dDirty) loadDiary(); }, 60000);
+}
 
 // ---------- 입장 ----------
 const pick = { color: (me && me.color) || C.PLAYER_COLORS[0], acc: (me && me.acc) || '' };
