@@ -85,7 +85,10 @@ public static class ChangeLogPage
 					Pad(Hint("저장할 때마다 자동으로 남고, 동기화하면 PC·폰·맥의 기록이 모두 모여요."), 16, 12, 24))
 			}
 		};
-		ChangeLog.Changed += () => MainThread.BeginInvokeOnMainThread(Refresh);
+		// 보이는 동안만 받기 (닫힌 화면이 정적 이벤트에 붙어 남지 않게)
+		void OnLog() => MainThread.BeginInvokeOnMainThread(Refresh);
+		page.Appearing += (_, _) => ChangeLog.Changed += OnLog;
+		page.Disappearing += (_, _) => ChangeLog.Changed -= OnLog;
 		return page;
 	}
 

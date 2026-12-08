@@ -15,6 +15,8 @@ namespace HomeManager.Core.Services
     {
         public static event Action<string>? Saved;
         public static void RaiseSaved(string file) { try { Saved?.Invoke(file); } catch { } }
+        /// <summary>LifeStore 저장 폴더 기억 (모든 LifeStore가 같이 씀)</summary>
+        internal static string? FolderCache;
     }
 
     public class LifeStore<T> where T : new()
@@ -34,10 +36,17 @@ namespace HomeManager.Core.Services
 
         public LifeStore(string fileName) { _fileName = fileName; Load(); }
 
-        /// <summary>가계부와 같은 저장 폴더 (ledger_location.txt 를 따름)</summary>
-        public static string Folder
+        // 폴더 기억은 LifeStoreEvents에 (제네릭 클래스의 static은 형식마다 따로라서)
+        /// <summary>저장 폴더를 바꿨을 때 (LedgerStore.ChangeDataFolder) 다시 읽게</summary>
+        public static void ResetFolder() => LifeStoreEvents.FolderCache = null;
+        /// <summary>읽기 실패 상태 — 이때 저장하면 옛(.bak)·빈 내용으로 덮어써서 동기화가 상대 기기 것까지 지움</summary>
+        private bool _loadFailed;
+        private bool _hasData;
+
+        /// <summary>가계부와 같은 저장 폴더 (ledger_location.txt 를 따름). 매번 파일을 읽지 않게 기억</summary>
+        public static string Folder => LifeStoreEvents.FolderCache ??= ReadFolder();
+        private static string ReadFolder()
         {
-            get
             {
                 try
                 {
@@ -67,16 +76,21 @@ namespace HomeManager.Core.Services
                     File.Copy(old, FilePath);
                 if (File.Exists(FilePath))
                 {
-                    Data = JsonSerializer.Deserialize<T>(File.ReadAllText(FilePath), Opts) ?? new T();
+                    var fresh = JsonSerializer.Deserialize<T>(File.ReadAllText(FilePath), Opts) ?? new T();
+                    // 다시 읽을 때는 객체는 그대로 두고 값만 바꿈 (화면이 붙든 항목의 수정·삭제가 사라지지 않게)
+                    if (_hasData) HomeManager.Core.Helpers.ObjectSync.CopyInto(Data!, fresh); else Data = fresh;
+                    _hasData = true;
                     _lastWrite = File.GetLastWriteTimeUtc(FilePath);
                 }
                 else Data = new T();
                 _savedJson = JsonSerializer.Serialize(Data, Opts);
-                LastError = null;
+                LastError = null; _loadFailed = false;
             }
             catch (Exception ex)
             {
                 LastError = $"{_fileName} 읽기 실패: {ex.Message}";
+                _loadFailed = true;
+                try { _lastWrite = File.GetLastWriteTimeUtc(FilePath); } catch { }
                 AppLog.Error($"{_fileName} 읽기 실패", ex);
                 try { if (File.Exists(FilePath + ".bak")) Data = JsonSerializer.Deserialize<T>(File.ReadAllText(FilePath + ".bak"), Opts) ?? new T(); }
                 catch { Data = new T(); }
@@ -85,6 +99,7 @@ namespace HomeManager.Core.Services
 
         public void Save(string label)
         {
+            if (_loadFailed) { LastError = $"{_fileName}을(를) 읽지 못해서 저장하지 않았어요"; AppLog.Warn($"{_fileName} 읽기 실패 상태라 저장 안 함: {label}"); return; }
             try
             {
                 Directory.CreateDirectory(_folder);
@@ -92,7 +107,10 @@ namespace HomeManager.Core.Services
                 var json = JsonSerializer.Serialize(Data, Opts);
                 if (File.Exists(FilePath))
                 {
-                    before = File.ReadAllText(FilePath);
+                    var unchangedOnDisk = _savedJson != null && File.GetLastWriteTimeUtc(FilePath) == _lastWrite;
+                    // 바뀐 게 없으면 쓰지 않음 (일기 자동 저장 등이 같은 내용을 되풀이해 쓰지 않게)
+                    if (unchangedOnDisk && json == _savedJson) { LifeStoreEvents.RaiseSaved(_fileName); return; }
+                    before = unchangedOnDisk ? _savedJson : File.ReadAllText(FilePath);
                     // 저장 직전에 파일이 다른 곳(동기화·다른 기기)에서 바뀌었으면, 내가 바꾼 것만 그 위에 합침
                     // (안 그러면 받아 온 변경을 되돌리고, 변경 기록에 남의 수정이 내 수정처럼 중복으로 남음)
                     if (_savedJson != null && File.GetLastWriteTimeUtc(FilePath) != _lastWrite)

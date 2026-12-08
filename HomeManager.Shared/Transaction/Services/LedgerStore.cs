@@ -42,6 +42,17 @@ namespace HomeManager.Transaction.Services
         private readonly List<(string label, string json)> _undo = new();
         private readonly List<(string label, string json)> _redo = new();
         private const int MaxHistory = 50;
+        /// <summary>되돌리기에 쌓아 두는 글자 수 한도 (내역이 많으면 한 장이 수 MB → 50장이면 수백 MB라서 크기로도 자름)</summary>
+        private const long MaxHistoryChars = 40_000_000;
+        private long _undoChars;
+        /// <summary>파일을 읽지 못한 상태 — 이때는 저장하지 않음 (옛·빈 데이터로 덮어써서 동기화가 상대 기기 내역을 지우는 일 방지)</summary>
+        private bool _loadFailed;
+        private void PushUndo(string label, string json)
+        {
+            _undo.Add((label, json)); _undoChars += json.Length;
+            while (_undo.Count > 1 && (_undo.Count > MaxHistory || _undoChars > MaxHistoryChars)) { _undoChars -= _undo[0].json.Length; _undo.RemoveAt(0); }
+        }
+        private void ClearHistory() { _undo.Clear(); _redo.Clear(); _undoChars = 0; }
         public bool CanUndo => _undo.Count > 0;
         public bool CanRedo => _redo.Count > 0;
         public string? UndoLabel => _undo.Count > 0 ? _undo[^1].label : null;
@@ -70,16 +81,21 @@ namespace HomeManager.Transaction.Services
                 Directory.CreateDirectory(DataFolder);
                 if (File.Exists(FilePath))
                 {
-                    Data = JsonSerializer.Deserialize<LedgerData>(File.ReadAllText(FilePath), Opts) ?? new LedgerData();
+                    SetData(JsonSerializer.Deserialize<LedgerData>(File.ReadAllText(FilePath), Opts) ?? new LedgerData());
                     _lastWrite = File.GetLastWriteTimeUtc(FilePath); Version++;
                 }
                 else Data = new LedgerData();
                 LastError = null;
+                _loadFailed = false;
             }
             catch (Exception ex)
             {
                 LastError = $"가계부 파일을 읽지 못했습니다: {ex.Message}";
                 AppLog.Error("가계부 파일 읽기 실패", ex);
+                // 읽지 못한 파일을 옛 내용(.bak)이나 빈 내용으로 덮어쓰면, 동기화가 '지운 것'으로 보고 상대 기기 내역까지 지움 → 저장을 막음.
+                // 파일이 고쳐지면(동기화로 새로 받거나 백업 복원) 다시 읽으면서 풀림. 20초마다 같은 실패를 되풀이하지 않게 시각은 기억
+                _loadFailed = true;
+                try { _lastWrite = File.GetLastWriteTimeUtc(FilePath); } catch { }
                 // 손상된 경우 .bak 시도
                 try
                 {
@@ -91,7 +107,8 @@ namespace HomeManager.Transaction.Services
             }
 
             _savedJson = Serialize(Data);
-            _undo.Clear(); _redo.Clear(); LastActionLabel = null;
+            _undo.Clear(); _redo.Clear(); _undoChars = 0; LastActionLabel = null;
+            if (_loadFailed) { HistoryChanged?.Invoke(this, EventArgs.Empty); return; }   // 정리·자동 기록(저장)은 제대로 읽었을 때만
 
             bool fixedUp = false;
             foreach (var c in new[] { "주유비", "차량정비", "주차/통행료" })
@@ -164,6 +181,8 @@ namespace HomeManager.Transaction.Services
                             // 객체는 그대로 두고 값만 바꿈 (화면이 붙든 항목의 수정이 사라지지 않게)
                             if (JsonSerializer.Deserialize<LedgerData>(merged!.ToJsonString(), Opts) is { } m) HomeManager.Core.Helpers.ObjectSync.CopyInto(Data, m);
                             json = Serialize(Data);
+                            // 쌓인 되돌리기는 받아 온 변경이 없는 옛 상태 → 되돌리면 받아 온 것이 지워지므로 비움
+                            ClearHistory();
                             AppLog.Info($"저장 전에 다른 곳에서 바뀐 내용을 먼저 합침 ({label})");
                         }
                         _savedJson = diskJson;   // 되돌리기·변경 기록의 기준 = 지금 파일에 있던 것
@@ -173,8 +192,7 @@ namespace HomeManager.Transaction.Services
             }
             if (undoable && _savedJson != null && _savedJson != json)
             {
-                _undo.Add((label, _savedJson));
-                if (_undo.Count > MaxHistory) _undo.RemoveAt(0);
+                PushUndo(label, _savedJson);
                 _redo.Clear();
                 LastActionLabel = label;
             }
@@ -188,6 +206,12 @@ namespace HomeManager.Transaction.Services
         private void WriteFile(string json, string label)
         {
             var before = _savedJson;
+            if (_loadFailed)
+            {
+                LastError = "가계부 파일을 읽지 못해서 저장하지 않았어요. 동기화하거나 백업을 복원한 뒤 다시 해 주세요.";
+                AppLog.Warn($"읽기 실패 상태라 저장 안 함: {label}");
+                return;
+            }
             try
             {
                 Directory.CreateDirectory(DataFolder);
@@ -215,8 +239,9 @@ namespace HomeManager.Transaction.Services
         public string? Undo()
         {
             if (_undo.Count == 0 || _savedJson == null) return null;
+            if (ChangedOnDisk()) return null;   // 다른 곳에서 바뀜 → 다시 읽고(되돌리기 비워짐) 옛 상태로 덮어쓰지 않음
             var (label, json) = _undo[^1];
-            _undo.RemoveAt(_undo.Count - 1);
+            _undo.RemoveAt(_undo.Count - 1); _undoChars -= json.Length;
             _redo.Add((label, _savedJson));
             Restore(json, $"되돌리기: {label}");
             AppLog.Info($"되돌리기: {label}");
@@ -226,17 +251,35 @@ namespace HomeManager.Transaction.Services
         public string? Redo()
         {
             if (_redo.Count == 0 || _savedJson == null) return null;
+            if (ChangedOnDisk()) return null;
             var (label, json) = _redo[^1];
             _redo.RemoveAt(_redo.Count - 1);
-            _undo.Add((label, _savedJson));
+            PushUndo(label, _savedJson);
             Restore(json, $"다시 하기: {label}");
             AppLog.Info($"다시 하기: {label}");
             return label;
         }
 
+        private bool ChangedOnDisk()
+        {
+            try { return File.Exists(FilePath) && File.GetLastWriteTimeUtc(FilePath) != _lastWrite && ReloadIfChanged(); }
+            catch { return false; }
+        }
+
+        /// <summary>
+        /// 다시 읽은 데이터 넣기: 처음이 아니면 객체는 그대로 두고 값만 바꿈 (Id로 맞춤).
+        /// 화면·편집 창이 붙든 내역이 옛 객체가 되면, 그 뒤 수정·삭제가 저장되지 않고 사라지기 때문
+        /// </summary>
+        private void SetData(LedgerData fresh)
+        {
+            if (_hasData) HomeManager.Core.Helpers.ObjectSync.CopyInto(Data, fresh);
+            else { Data = fresh; _hasData = true; }
+        }
+        private bool _hasData;
+
         private void Restore(string json, string label)
         {
-            Data = JsonSerializer.Deserialize<LedgerData>(json, Opts) ?? new LedgerData();
+            SetData(JsonSerializer.Deserialize<LedgerData>(json, Opts) ?? new LedgerData());
             WriteFile(json, label);
             LastActionLabel = null;
             HistoryChanged?.Invoke(this, EventArgs.Empty);
@@ -265,6 +308,7 @@ namespace HomeManager.Transaction.Services
             if (copyCurrent && !File.Exists(target))
                 File.WriteAllText(target, Serialize(Data));
             File.WriteAllText(LocationFile, folder);
+            HomeManager.Core.Services.LifeStore<object>.ResetFolder();
             AppLog.Info($"저장 위치 변경: {folder}");
             DataFolder = folder;
             Load();
@@ -588,8 +632,22 @@ namespace HomeManager.Transaction.Services
             return p;
         }
 
-        public LedgerEntry? ImmediatePaymentOf(string entryId) =>
-            string.IsNullOrEmpty(entryId) ? null : Data.Entries.FirstOrDefault(e => e.Type == EntryTypes.CardPayment && e.PaidForEntryId == entryId);
+        public LedgerEntry? ImmediatePaymentOf(string entryId)
+        {
+            if (string.IsNullOrEmpty(entryId)) return null;
+            // 목록 줄마다 불려서(내역 수 × 내역 수) 느렸음 → 즉시결제 목록을 데이터 버전마다 한 번만 만듦
+            var key = (Version, Data.Entries.Count);
+            if (_immediate == null || _immediateKey != key)
+            {
+                _immediate = new Dictionary<string, LedgerEntry>();
+                foreach (var e in Data.Entries)
+                    if (e.Type == EntryTypes.CardPayment && !string.IsNullOrEmpty(e.PaidForEntryId)) _immediate.TryAdd(e.PaidForEntryId, e);
+                _immediateKey = key;
+            }
+            return _immediate.TryGetValue(entryId, out var p) ? p : null;
+        }
+        private Dictionary<string, LedgerEntry>? _immediate;
+        private (int, int) _immediateKey;
 
         /// <summary>오늘 기준 다음 결제 (아직 안 낸 것)</summary>
         public CardBill NextBill(CardInfo c)

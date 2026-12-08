@@ -81,7 +81,10 @@ public static class ChangeLogDesk
 		}
 
 		page = new DK.DPage("변경 기록", Refresh) { Content = root };
-		ChangeLog.Changed += () => MainThread.BeginInvokeOnMainThread(Refresh);
+		// 보이는 동안만 다시 그리기 (숨어 있을 때 저장마다 200줄 표를 새로 그리지 않게)
+		void OnLog() => MainThread.BeginInvokeOnMainThread(Refresh);
+		page.Appearing += (_, _) => ChangeLog.Changed += OnLog;
+		page.Disappearing += (_, _) => ChangeLog.Changed -= OnLog;
 		return page;
 	}
 

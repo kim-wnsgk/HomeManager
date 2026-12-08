@@ -282,17 +282,26 @@ public partial class EntryEditorVM : ObservableObject
 	{
 		if (_original == null) return;
 		if (!await Shell.Current.DisplayAlert("삭제", $"'{EntryWriter.Label(_original)}' 내역을 지울까요?\n(지운 뒤에도 되돌리기로 살릴 수 있어요)", "지우기", "취소")) return;
-		EntryWriter.Delete(Store, _original);
-		AppState.Save($"삭제: {EntryWriter.Label(_original)}");
+		var cur = Current();
+		if (cur == null) { CloseRequested?.Invoke(); return; }   // 동기화로 이미 지워짐
+		EntryWriter.Delete(Store, cur);
+		AppState.Save($"삭제: {EntryWriter.Label(cur)}");
 		CloseRequested?.Invoke();
 	}
+
+	/// <summary>고치는 내역을 지금 가계부 데이터에서 Id로 찾음 (다시 읽혔을 수 있어서)</summary>
+	private LedgerEntry? Current() => _original == null ? null
+		: Store.Data.Entries.Contains(_original) ? _original : Store.Data.Entries.FirstOrDefault(x => x.Id == _original.Id);
 
 	private bool Apply()
 	{
 		var input = Input;
 		if (EntryWriter.Validate(input) is { } err) { Error = err; return false; }
 		bool isNew = _original == null;
-		var e = EntryWriter.Apply(Store, _original, input, BeforeSave);
+		// 편집 중에 동기화로 가계부를 다시 읽었으면 _original은 옛 객체 → Id로 지금 데이터에서 다시 찾기 (안 그러면 수정이 저장 안 됨)
+		var cur = Current();
+		if (!isNew && cur == null) { Error = "다른 기기에서 이 내역이 지워졌어요. 닫고 다시 적어 주세요."; return false; }
+		var e = EntryWriter.Apply(Store, cur, input, BeforeSave);
 		BeforeSave = null; _recurringId = "";
 		if (IsExpense) { _lastMethod = Method; if (ShowCard) _lastCardId = Card?.Id ?? ""; }
 		AppState.Save($"{(isNew ? "추가" : "수정")}: {EntryWriter.Label(e)}");

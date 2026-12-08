@@ -7,17 +7,20 @@ namespace HomeManager.Transaction.Views
 {
     public partial class LedgerView : UserControl
     {
+        private Window? _win;
+
         public LedgerView()
         {
             InitializeComponent();
+            // 창을 기억해 두고 떼기 (Unloaded 때는 이미 창에서 빠져 GetWindow가 null → 예전엔 안 떼져서 화면이 쌓였음)
             Loaded += (_, _) =>
             {
-                var w = Window.GetWindow(this);
-                if (w == null) return;
-                w.PreviewKeyDown -= OnKey;
-                w.PreviewKeyDown += OnKey;
+                _win = Window.GetWindow(this);
+                if (_win == null) return;
+                _win.PreviewKeyDown -= OnKey;
+                _win.PreviewKeyDown += OnKey;
             };
-            Unloaded += (_, _) => { var w = Window.GetWindow(this); if (w != null) w.PreviewKeyDown -= OnKey; };
+            Unloaded += (_, _) => { if (_win != null) _win.PreviewKeyDown -= OnKey; _win = null; };
         }
 
         private void OnKey(object sender, KeyEventArgs e)

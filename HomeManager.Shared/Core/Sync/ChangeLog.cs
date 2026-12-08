@@ -56,6 +56,8 @@ namespace HomeManager.Core.Sync
         private static List<ChangeRecord>? _cache;
         private static HashSet<string>? _unseenCache;
         private static (DateTime log, DateTime seen) _unseenKey;
+        /// <summary>마지막 읽기가 실패함 — 이때 Add가 새 기록만으로 파일을 덮어쓰면 기록 전체가 사라지므로 쓰지 않음</summary>
+        private static bool _readFailed;
 
         public static List<ChangeRecord> Load()
         {
@@ -63,16 +65,16 @@ namespace HomeManager.Core.Sync
             {
                 try
                 {
-                    if (!File.Exists(FilePath)) return new();
+                    if (!File.Exists(FilePath)) { _readFailed = false; return new(); }
                     var fi = new FileInfo(FilePath);
                     var key = (FilePath, fi.LastWriteTimeUtc, fi.Length);
                     if (_cache != null && key == _cacheKey) return new List<ChangeRecord>(_cache);
                     _cache = (JsonSerializer.Deserialize<ChangeLogData>(File.ReadAllText(FilePath), Opts)?.Items ?? new())
                         .Where(r => !IsNoise(r)).ToList();   // 예전에 남은 필요 없는 기록(주가 자동 갱신·일기·동기화 줄)은 안 보이게
-                    _cacheKey = key;
+                    _cacheKey = key; _readFailed = false;
                     return new List<ChangeRecord>(_cache);
                 }
-                catch (Exception ex) { AppLog.Warn($"변경 기록 읽기 실패: {ex.Message}"); return new(); }
+                catch (Exception ex) { _readFailed = true; AppLog.Warn($"변경 기록 읽기 실패: {ex.Message}"); return new(); }
             }
         }
 
@@ -86,6 +88,7 @@ namespace HomeManager.Core.Sync
                 try
                 {
                     var items = Load();
+                    if (_readFailed) { AppLog.Warn("변경 기록 파일을 읽지 못해 새 기록을 쓰지 않음"); return; }
                     items.AddRange(list);
                     var cut = DateTime.Now - MaxAge;
                     items = items.Where(r => r.Time >= cut).OrderBy(r => r.Time).ToList();
@@ -94,6 +97,10 @@ namespace HomeManager.Core.Sync
                     var tmp = FilePath + ".tmp";
                     File.WriteAllText(tmp, JsonSerializer.Serialize(new ChangeLogData { Items = items }, Opts));
                     File.Move(tmp, FilePath, true);
+                    // 방금 쓴 것을 그대로 기억 (안 그러면 저장할 때마다 화면이 이 파일 전체를 다시 읽음)
+                    var fi = new FileInfo(FilePath);
+                    _cache = items.Where(r => !IsNoise(r)).ToList();
+                    _cacheKey = (FilePath, fi.LastWriteTimeUtc, fi.Length);
                 }
                 catch (Exception ex) { AppLog.Warn($"변경 기록 저장 실패: {ex.Message}"); return; }
             }

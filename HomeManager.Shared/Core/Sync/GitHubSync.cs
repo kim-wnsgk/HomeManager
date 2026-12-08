@@ -271,6 +271,7 @@ namespace HomeManager.Core.Sync
                 var device = DeviceName;
                 var dataChanged = 0;   // 변경 기록 파일 말고 실제 데이터가 오간 수
                 var conflicts = new List<(string file, List<JsonMerge.ConflictInfo> details)>();
+                var failed = new List<string>();   // 4번 다 다른 기기와 겹쳐서 못 올린 파일
 
                 foreach (var file in Files)
                 {
@@ -278,6 +279,7 @@ namespace HomeManager.Core.Sync
                     var basePath = Path.Combine(BaseDir, file);
                     var remotePath = (s.Folder.Trim('/') == "" ? "" : s.Folder.Trim('/') + "/") + file;
 
+                    var done = false;
                     for (int attempt = 0; attempt < 4; attempt++)
                     {
                         var localText = File.Exists(localPath) ? await File.ReadAllTextAsync(localPath) : null;
@@ -301,7 +303,8 @@ namespace HomeManager.Core.Sync
                         }
 
                         // 2) 내 PC에 쓰기 (그 사이 내가 또 고쳤으면 그것까지 합침)
-                        var nowText = File.Exists(localPath) ? await File.ReadAllTextAsync(localPath) : null;
+                        // 다시 읽기 → 합치기 → 바꿔 쓰기는 await 없이 한 번에 (사이에 화면에서 저장한 것이 덮어써지지 않게)
+                        var nowText = File.Exists(localPath) ? File.ReadAllText(localPath) : null;
                         if (nowText != localText && Parse(nowText) is { } now)
                         {
                             var rep2 = new JsonMerge.Report();
@@ -316,22 +319,25 @@ namespace HomeManager.Core.Sync
                                 File.Copy(localPath, Path.Combine(folder, "backup", $"{Path.GetFileNameWithoutExtension(file)}_동기화전_{DateTime.Now:yyyyMMdd_HHmmss}.json"), true);
                             }
                             var tmp = localPath + ".tmp";
-                            await File.WriteAllTextAsync(tmp, mergedText);
+                            File.WriteAllText(tmp, mergedText);
                             File.Move(tmp, localPath, true);
                         }
-                        await File.WriteAllTextAsync(basePath, mergedText);
+                        File.WriteAllText(basePath, mergedText);
 
                         result.FromRemote += rep.RemoteApplied; result.FromLocal += rep.LocalApplied; result.Conflicts += rep.Conflicts;
                         if (file != ChangeLog.FileName) dataChanged += rep.RemoteApplied + rep.LocalApplied;
                         if (file != ChangeLog.FileName && rep.Details.Count > 0) conflicts.Add((file, rep.Details.ToList()));
                         AppLog.Info($"동기화 {file}: 받음 {rep.RemoteApplied} · 올림 {rep.LocalApplied} · 충돌 {rep.Conflicts}");
+                        done = true;
                         break;
                     }
+                    if (!done && File.Exists(localPath)) { failed.Add(file); AppLog.Warn($"동기화 못 함 (계속 겹침): {file}"); }
                 }
                 CleanupBackups(folder);
-                result.Ok = true;
+                result.Ok = failed.Count == 0;
                 result.Message = result.FromRemote + result.FromLocal == 0 ? "이미 최신이에요"
                     : $"받은 변경 {result.FromRemote}건 · 올린 변경 {result.FromLocal}건" + (result.Conflicts > 0 ? $" · 양쪽에서 고친 {result.Conflicts}건은 이 PC 기준" : "");
+                if (failed.Count > 0) result.Message = $"일부를 못 올렸어요 ({string.Join(", ", failed)}) — 잠시 후 다시 동기화해 주세요. " + result.Message;
                 s.LastSync = DateTime.Now; s.LastResult = result.Message; s.Save();
                 AppLog.Info($"동기화 완료: {result.Message}");
                 // 실제로 주고받은 게 있을 때만 변경 기록에 한 줄 (다음 동기화 때 다른 기기로 전해짐)
