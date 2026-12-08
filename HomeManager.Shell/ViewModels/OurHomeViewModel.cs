@@ -61,7 +61,7 @@ namespace HomeManager.Shell.ViewModels
                     if (!ok) { ShowSetup = true; return; }
                     var ips = OurHomeHost.LanAddresses();
                     HostInfo = ips.Count == 0 ? "내부망 주소를 찾지 못했어요 (공유기에 연결돼 있나요?)"
-                        : $"다른 PC는 '우리집 게임' 메뉴에서 자동으로 이 PC를 찾아요. 직접 넣을 주소: {string.Join(", ", ips.Select(ip => $"http://{ip}:{OurHomeHost.Port}"))}";
+                        : $"다른 PC는 '우리 둘 › 우리집 게임'에서 자동으로 이 PC를 찾아요. 직접 넣을 주소: {string.Join(", ", ips.Select(ip => $"http://{ip}:{OurHomeHost.Port}"))}";
                     ShowSetup = false;
                     GameUrl = OurHomeHost.LocalUrl;
                     return;
@@ -78,7 +78,7 @@ namespace HomeManager.Shell.ViewModels
                 Searched = true;
                 if (list.Count == 1) { Join(list[0]); return; }
                 SetStatus(list.Count == 0
-                    ? "서버 PC를 찾지 못했어요. 서버 PC에서 HomeManager를 켜고 '우리집 게임' 메뉴를 한 번 열어 주세요."
+                    ? "서버 PC를 찾지 못했어요. 서버 PC에서 HomeManager를 켜고 '우리 둘 › 우리집 게임'을 한 번 열어 주세요."
                     : "서버가 여러 개 있어요. 접속할 곳을 골라 주세요.", list.Count == 0);
                 ShowSetup = true;
             }

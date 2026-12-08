@@ -238,7 +238,7 @@
                     <Button Tag="&#xE70B;" Content="메모·쇼핑"   Command="{Binding NavigateMemoShopCommand}" Style="{Binding MemoShopNavStyle}"/>
                     <Button Tag="&#xE736;" Content="일기"        Command="{Binding NavigateDiaryCommand}"    Style="{Binding DiaryNavStyle}"/>
                     <Button Tag="&#xE787;" Content="일정"        Command="{Binding NavigateScheduleCommand}" Style="{Binding ScheduleNavStyle}"/>
-                    <!-- 우리 둘: 부탁 · 사고 싶은 것 상의 · 추억 (내가 할 일 수) -->
+                    <!-- 우리 둘: 부탁 · 사고 싶은 것 상의 · 추억 · 오늘의 질문 · 마음 쪽지 · 데이트 뽑기 · 우리집 게임 (내가 할 일 수) -->
                     <Grid>
                         <Button Tag="&#xE716;" Content="우리 둘" Command="{Binding NavigateTogetherCommand}" Style="{Binding TogetherNavStyle}" ToolTip="{Binding TogetherTip}"/>
                         <Border HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,22,0" MinWidth="20" Height="20" CornerRadius="10"
@@ -247,9 +247,6 @@
                             <TextBlock Text="{Binding TogetherPending}" Foreground="White" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                     </Grid>
-                    <!-- 우리집 게임 (같은 공유기 안 두 PC가 함께, PC 전용) -->
-                    <Button Tag="&#xE7FC;" Content="우리집 게임" Command="{Binding NavigateOurHomeCommand}" Style="{Binding OurHomeNavStyle}"
-                            ToolTip="둘이 함께 집을 꾸미고 정원을 키우는 게임 (같은 공유기에 연결된 PC끼리)"/>
                 </StackPanel>
                 </ScrollViewer>
             </DockPanel>

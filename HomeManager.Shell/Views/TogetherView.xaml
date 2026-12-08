@@ -1,7 +1,8 @@
 <UserControl x:Class="HomeManager.Shell.Views.TogetherView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:c="clr-namespace:HomeManager.Core.Controls;assembly=HomeManager.Core">
+             xmlns:c="clr-namespace:HomeManager.Core.Controls;assembly=HomeManager.Core"
+             xmlns:local="clr-namespace:HomeManager.Shell.Views">
     <UserControl.Resources>
         <Style x:Key="SecTitle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="14.5"/>
@@ -178,10 +179,22 @@
                                  IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=상의}"/>
                     <RadioButton Style="{StaticResource TabRadio}" Tag="&#xEB51;" Content="{Binding MemoryTabText}" GroupName="togetherTab"
                                  IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=추억}"/>
+                    <!-- 마음 나누기 (TogetherHeartView) -->
+                    <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE8BD;" Content="{Binding QuestionTabText}" GroupName="togetherTab"
+                                 IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=질문}"/>
+                    <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE715;" Content="{Binding NotesTabText}" GroupName="togetherTab"
+                                 IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=쪽지}"/>
+                    <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE8B1;" Content="데이트 뽑기" GroupName="togetherTab"
+                                 IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=뽑기}"/>
+                    <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE7FC;" Content="우리집 게임" GroupName="togetherTab"
+                                 Visibility="{Binding HasGame, Converter={StaticResource BoolVis}}"
+                                 IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=게임}"/>
                 </StackPanel>
             </Border>
 
             <Grid>
+                <!-- 오늘의 질문 · 마음 쪽지 · 데이트 뽑기 · 우리집 게임 -->
+                <local:TogetherHeartView/>
                 <!-- ═══════════ 부탁 ═══════════ -->
                 <Grid Visibility="{Binding Tab, Converter={StaticResource EqVis}, ConverterParameter=부탁}">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="360"/></Grid.ColumnDefinitions>

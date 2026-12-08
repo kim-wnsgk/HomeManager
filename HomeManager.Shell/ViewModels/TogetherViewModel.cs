@@ -130,12 +130,12 @@ namespace HomeManager.Shell.ViewModels
         /// <summary>내가 할 일 수 (받은 부탁 + 상의 요청 + 확인할 큰 지출)</summary>
         public static int Pending()
         {
-            try { Store.ReloadIfChanged(); return TogetherLogic.PendingCount(Store.Data, LedgerStore.Instance.Data, DeviceSettings.Me); }
+            try { Store.ReloadIfChanged(); return TogetherLogic.PendingCount(Store.Data, LedgerStore.Instance.Data, DeviceSettings.Me) + HeartPending(); }
             catch { return 0; }
         }
         public static string PendingText()
         {
-            try { return TogetherLogic.PendingSummary(Store.Data, LedgerStore.Instance.Data, DeviceSettings.Me); } catch { return ""; }
+            try { return string.Join(" · ", new[] { TogetherLogic.PendingSummary(Store.Data, LedgerStore.Instance.Data, DeviceSettings.Me), HeartPendingText() }.Where(s => s != "")); } catch { return ""; }
         }
 
         private TogetherData Data => Store.Data;
@@ -146,7 +146,7 @@ namespace HomeManager.Shell.ViewModels
 
         public TogetherViewModel() { _rTo = TogetherLogic.Other(DeviceSettings.Me); }
 
-        protected override bool ReloadIfChanged() => Store.ReloadIfChanged() | Ledger.ReloadIfChanged();
+        protected override bool ReloadIfChanged() => Store.ReloadIfChanged() | Ledger.ReloadIfChanged() | Hearts.ReloadIfChanged();
 
         private void Save(string label)
         {
@@ -461,7 +461,8 @@ namespace HomeManager.Shell.ViewModels
             RequestTabText = nReq > 0 ? $"부탁  {nReq}" : "부탁";
             WishTabText = nWish > 0 ? $"사고 싶은 것 · 상의  {nWish}" : "사고 싶은 것 · 상의";
             MemoryTabText = PlanRows.Count > 0 ? $"추억 · 가고 싶은 곳 {PlanRows.Count}" : "추억";
-            var pend = TogetherLogic.PendingSummary(Data, ledger, me);
+            RefreshHearts();   // 오늘의 질문 · 마음 쪽지 (TogetherViewModel.Heart.cs)
+            var pend = PendingText();
             Summary = $"나는 {me} · " + (pend == "" ? "확인할 게 없어요 🙂" : pend);
         }
     }

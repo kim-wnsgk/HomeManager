@@ -230,7 +230,8 @@ namespace HomeManager.Shell.ViewModels
         [RelayCommand] private void NavigateSchedule()    => Navigate("Schedule",    AppState.Schedule);
         [RelayCommand] private void NavigateAppSettings() => Navigate("AppSettings", AppState.Transaction);
         [RelayCommand] private void NavigateChangeLog()   => Navigate("ChangeLog",   AppState.Idle);
-        [RelayCommand] private void NavigateOurHome()     => Navigate("OurHome",     AppState.Idle);
+        /// <summary>우리집 게임은 이제 '우리 둘' 안의 탭 (알림·다른 곳에서 부르면 그 탭을 열어 줌)</summary>
+        [RelayCommand] private void NavigateOurHome() { Navigate("Together", AppState.Idle); _together!.Tab = TogetherViewModel.TabGame; }
 
         [RelayCommand]
         private void ClearAllAlarms() { AlarmMgr.ClearAll(); RefreshAlarm(); }
@@ -252,7 +253,7 @@ namespace HomeManager.Shell.ViewModels
                 "Schedule"    => Shown(_schedule ??= new ScheduleViewModel(Logger)),
                 "ChangeLog"   => ShowChangeLog(),
                 "OurHome"     => ShowOurHome(),
-                "Together"    => Shown(_together ??= new TogetherViewModel()),
+                "Together"    => Shown(_together ??= CreateTogether()),
                 _ when menu.StartsWith("Wedding:") => Shown(_wedding.TryGetValue(menu[8..], out var w) ? w : _wedding[menu[8..]] = new WeddingViewModel(menu[8..])),
                 _             => CurrentView
             };
@@ -276,6 +277,12 @@ namespace HomeManager.Shell.ViewModels
             OnPropertyChanged(nameof(MemoShopNavStyle)); OnPropertyChanged(nameof(IsMemoShop)); OnPropertyChanged(nameof(MemoShopTab));
             OnPropertyChanged(nameof(ScheduleNavStyle));
             OnPropertyChanged(nameof(AppSettingsNavStyle));
+        }
+
+        private TogetherViewModel CreateTogether()
+        {
+            TogetherViewModel.GameFactory = ShowOurHome;   // 우리집 게임 탭 (처음 열 때 만듦)
+            return new TogetherViewModel();
         }
 
         private OurHomeViewModel ShowOurHome()

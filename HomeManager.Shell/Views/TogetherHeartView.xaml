@@ -1,0 +1,257 @@
+<UserControl x:Class="HomeManager.Shell.Views.TogetherHeartView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- '우리 둘'의 마음 나누기 탭: 오늘의 질문 · 마음 쪽지(타임캡슐) · 데이트 뽑기 · 우리집 게임 (DataContext = TogetherViewModel) -->
+    <UserControl.Resources>
+        <Style x:Key="HSec" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="14.5"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+            <Setter Property="Margin" Value="0,0,0,8"/>
+        </Style>
+        <Style x:Key="Emo" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Segoe UI Emoji"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <!-- 쪽지 한 줄 -->
+        <DataTemplate x:Key="NoteT">
+            <Border Background="#FFF7FA" CornerRadius="10" Padding="12,10" Margin="0,0,0,6">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <Border Width="36" Height="36" CornerRadius="18" Background="White" VerticalAlignment="Top" Margin="0,0,10,0">
+                        <TextBlock Text="{Binding Emoji}" FontSize="17" Style="{StaticResource Emo}"/>
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Body}" FontSize="13.5" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap"/>
+                        <TextBlock FontSize="11" Foreground="{StaticResource SubTextBrush}" Margin="0,3,0,0">
+                            <Run Text="{Binding Kind, Mode=OneWay}" Foreground="{Binding Color, Mode=OneWay}" FontWeight="Bold"/>
+                            <Run Text="  "/><Run Text="{Binding When, Mode=OneWay}"/><Run Text="  "/><Run Text="{Binding SentState, Mode=OneWay}"/>
+                        </TextBlock>
+                    </StackPanel>
+                    <Button Grid.Column="2" Style="{StaticResource LinkButton}" Content="{Binding HeartGlyph}" FontSize="20" Foreground="#E5484D" Padding="6,0"
+                            VerticalAlignment="Center" ToolTip="마음에 들어요 (상대에게 ♥로 보여요)"
+                            Command="{Binding DataContext.LikeNoteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                </Grid>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid>
+        <!-- ═══════════ 오늘의 질문 ═══════════ -->
+        <Grid Visibility="{Binding Tab, Converter={StaticResource EqVis}, ConverterParameter=질문}">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="380"/></Grid.ColumnDefinitions>
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="0,0,6,0">
+                    <Border CornerRadius="16" Padding="26,22" Margin="0,0,0,14">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#FFE9F1" Offset="0"/><GradientStop Color="#F1ECFF" Offset="1"/></LinearGradientBrush>
+                        </Border.Background>
+                        <StackPanel>
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding StreakText}" FontSize="12.5" FontWeight="Bold" Foreground="#C27C00"/>
+                                <TextBlock Text="{Binding TodayLabel}" FontSize="12.5" FontWeight="SemiBold" Foreground="#DB5C8A"/>
+                            </DockPanel>
+                            <TextBlock Text="{Binding TodayQuestion}" FontSize="23" FontWeight="Bold" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap" Margin="0,8,0,2"/>
+                            <TextBlock Text="둘 다 답해야 서로의 답이 보여요. 하루에 질문 하나." FontSize="12" Foreground="{StaticResource SubTextBrush}"/>
+                        </StackPanel>
+                    </Border>
+                    <Grid>
+                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource Card}" VerticalAlignment="Top">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,8">
+                                    <ContentPresenter Content="{Binding Me}" ContentTemplate="{StaticResource OwnerBadge}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <TextBlock Text="나의 답" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center"/>
+                                </DockPanel>
+                                <TextBox Style="{StaticResource InputBox}" Text="{Binding MyAnswer, UpdateSourceTrigger=PropertyChanged}" Height="130" Padding="10,8"
+                                         TextWrapping="Wrap" AcceptsReturn="True" VerticalContentAlignment="Top" FontSize="14"/>
+                                <Button Style="{StaticResource PrimaryButton}" Content="답하기 💌" Command="{Binding SaveAnswerCommand}" Margin="0,10,0,0" HorizontalAlignment="Right" MinWidth="110"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="2" Style="{StaticResource Card}" VerticalAlignment="Top">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,8">
+                                    <ContentPresenter Content="{Binding Other}" ContentTemplate="{StaticResource OwnerBadge}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <TextBlock Text="{Binding Other, StringFormat={}{0}의 답}" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center"/>
+                                </DockPanel>
+                                <Border Background="#FFF7FA" CornerRadius="10" MinHeight="130" Padding="12,10">
+                                    <Grid>
+                                        <TextBlock Text="{Binding OtherAnswer}" FontSize="14" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap"
+                                                   Visibility="{Binding ShowOtherAnswer, Converter={StaticResource BoolVis}}"/>
+                                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="{Binding ShowOtherAnswer, Converter={StaticResource Vis}, ConverterParameter=!}">
+                                            <TextBlock Text="🔒" FontSize="26" Style="{StaticResource Emo}"/>
+                                            <TextBlock Text="{Binding OtherState}" FontSize="12.5" Foreground="{StaticResource SubTextBrush}" Margin="0,6,0,0" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </StackPanel>
+            </ScrollViewer>
+            <Border Grid.Column="2" Style="{StaticResource Card}">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="지난 질문과 우리의 답" Style="{StaticResource HSec}"/>
+                    <Grid>
+                        <TextBlock Style="{StaticResource EmptyText}" Text="둘 다 답한 날이 쌓이면 여기에 모여요." VerticalAlignment="Top"
+                                   Visibility="{Binding PastQuestions, Converter={StaticResource Vis}, ConverterParameter=!}"/>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding PastQuestions}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="#F8F9FB" CornerRadius="10" Padding="12,10" Margin="0,0,6,8">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding DateText}" FontSize="11" Foreground="#DB5C8A" FontWeight="Bold"/>
+                                                <TextBlock Text="{Binding Question}" FontSize="13" FontWeight="Bold" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap" Margin="0,2,0,6"/>
+                                                <TextBlock FontSize="12.5" Foreground="#4B5563" TextWrapping="Wrap"><Run Text="남편 " FontWeight="Bold" Foreground="#3D63DD"/><Run Text="{Binding Husband, Mode=OneWay}"/></TextBlock>
+                                                <TextBlock FontSize="12.5" Foreground="#4B5563" TextWrapping="Wrap" Margin="0,3,0,0"><Run Text="아내 " FontWeight="Bold" Foreground="#DB5C8A"/><Run Text="{Binding Wife, Mode=OneWay}"/></TextBlock>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Grid>
+                </DockPanel>
+            </Border>
+        </Grid>
+
+        <!-- ═══════════ 마음 쪽지 · 타임캡슐 ═══════════ -->
+        <Grid Visibility="{Binding Tab, Converter={StaticResource EqVis}, ConverterParameter=쪽지}">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="380"/></Grid.ColumnDefinitions>
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="0,0,6,0">
+                    <!-- 쪽지 저금통 -->
+                    <Border CornerRadius="16" Padding="22,18" Margin="0,0,0,14" Background="#FFF0F5">
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <TextBlock Text="🫙" FontSize="40" Style="{StaticResource Emo}" Margin="0,0,16,0"/>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="마음 저금통" FontSize="16" FontWeight="Bold" Foreground="{StaticResource TextBrush}"/>
+                                <TextBlock Text="{Binding JarText}" FontSize="12.5" Foreground="{StaticResource SubTextBrush}" Margin="0,2,0,0"/>
+                            </StackPanel>
+                            <Button Grid.Column="2" Style="{StaticResource PrimaryButton}" Content="하나 꺼내 읽기 💌" Command="{Binding OpenNoteCommand}" VerticalAlignment="Center"
+                                    Visibility="{Binding HasUnread, Converter={StaticResource BoolVis}}"/>
+                        </Grid>
+                    </Border>
+                    <!-- 방금 꺼낸 쪽지 -->
+                    <Border CornerRadius="16" Padding="26,22" Margin="0,0,0,14" Background="White" BorderBrush="#F5C2D3" BorderThickness="2"
+                            Visibility="{Binding HasJustOpened, Converter={StaticResource BoolVis}}">
+                        <StackPanel>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="닫기" Command="{Binding CloseOpenedCommand}"/>
+                                <TextBlock FontSize="13" FontWeight="Bold" Foreground="{Binding JustOpened.Color}">
+                                    <Run Text="{Binding JustOpened.Emoji, Mode=OneWay}" FontFamily="Segoe UI Emoji"/> <Run Text="{Binding JustOpened.Kind, Mode=OneWay}"/>
+                                </TextBlock>
+                            </DockPanel>
+                            <TextBlock Text="{Binding JustOpened.Body}" FontSize="19" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap" Margin="0,12,0,12" LineHeight="28"/>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="{Binding JustOpened.HeartGlyph, StringFormat={}{0} 마음에 들어요}"
+                                        Command="{Binding LikeNoteCommand}" CommandParameter="{Binding JustOpened}"/>
+                                <TextBlock Text="{Binding JustOpened.When}" FontSize="11.5" Foreground="{StaticResource SubTextBrush}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+                    <!-- 기다리는 타임캡슐 -->
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,14" Visibility="{Binding SealedNotes, Converter={StaticResource Vis}}">
+                        <StackPanel>
+                            <TextBlock Text="⏳ 나에게 묻힌 타임캡슐" Style="{StaticResource HSec}"/>
+                            <ItemsControl ItemsSource="{Binding SealedNotes}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="#F3F0FB" CornerRadius="10" Padding="12,9" Margin="0,0,0,6">
+                                            <TextBlock FontSize="13" Foreground="#5B4A8A"><Run Text="🔒 " FontFamily="Segoe UI Emoji"/><Run Text="{Binding SealedText, Mode=OneWay}"/></TextBlock>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Style="{StaticResource SubText}" FontSize="11.5" Text="내용은 그날이 되어야 보여요. 열리는 날 저금통에 들어와요."/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="{Binding Other, StringFormat={}{0}에게 받은 쪽지}" Style="{StaticResource HSec}"/>
+                            <TextBlock Style="{StaticResource EmptyText}" Text="저금통에서 꺼내 읽은 쪽지가 여기 모여요." Visibility="{Binding OpenedNotes, Converter={StaticResource Vis}, ConverterParameter=!}"/>
+                            <ItemsControl ItemsSource="{Binding OpenedNotes}" ItemTemplate="{StaticResource NoteT}"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+            <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Text="{Binding Other, StringFormat={}{0}에게 마음 쪽지}" Style="{StaticResource HSec}"/>
+                            <WrapPanel Margin="0,0,0,8">
+                                <RadioButton Style="{StaticResource SegRadio}" Content="💗 사랑해" Margin="0,0,6,6" IsChecked="{Binding NKind, Converter={StaticResource Eq}, ConverterParameter=사랑해}"/>
+                                <RadioButton Style="{StaticResource SegRadio}" Content="🙏 고마워" Margin="0,0,6,6" IsChecked="{Binding NKind, Converter={StaticResource Eq}, ConverterParameter=고마워}"/>
+                                <RadioButton Style="{StaticResource SegRadio}" Content="👏 칭찬해" Margin="0,0,6,6" IsChecked="{Binding NKind, Converter={StaticResource Eq}, ConverterParameter=칭찬해}"/>
+                                <RadioButton Style="{StaticResource SegRadio}" Content="💪 응원해" Margin="0,0,6,6" IsChecked="{Binding NKind, Converter={StaticResource Eq}, ConverterParameter=응원해}"/>
+                                <RadioButton Style="{StaticResource SegRadio}" Content="🥺 미안해" Margin="0,0,6,6" IsChecked="{Binding NKind, Converter={StaticResource Eq}, ConverterParameter=미안해}"/>
+                            </WrapPanel>
+                            <TextBox Style="{StaticResource InputBox}" Text="{Binding NBody, UpdateSourceTrigger=PropertyChanged}" Height="110" Padding="10,8" FontSize="13.5"
+                                     TextWrapping="Wrap" AcceptsReturn="True" VerticalContentAlignment="Top" ToolTip="예: 오늘 아침 커피 타 줘서 고마워"/>
+                            <CheckBox Content="⏳ 타임캡슐로 묻기 (정한 날에 열려요)" IsChecked="{Binding NCapsule}" Margin="0,10,0,0"/>
+                            <StackPanel Visibility="{Binding NCapsule, Converter={StaticResource BoolVis}}" Margin="0,6,0,0">
+                                <DatePicker SelectedDate="{Binding NOpenOn}" Height="32"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                    <Button Style="{StaticResource LinkButton}" Content="100일 뒤" Command="{Binding SetOpenOnCommand}" CommandParameter="100일" Margin="0,0,10,0"/>
+                                    <Button Style="{StaticResource LinkButton}" Content="6개월 뒤" Command="{Binding SetOpenOnCommand}" CommandParameter="6개월" Margin="0,0,10,0"/>
+                                    <Button Style="{StaticResource LinkButton}" Content="1년 뒤" Command="{Binding SetOpenOnCommand}" CommandParameter="1년" Margin="0,0,10,0"/>
+                                    <Button Style="{StaticResource LinkButton}" Content="3년 뒤" Command="{Binding SetOpenOnCommand}" CommandParameter="3년"/>
+                                </StackPanel>
+                            </StackPanel>
+                            <TextBlock Text="{Binding NError}" Foreground="{StaticResource ExpenseBrush}" FontSize="12" Margin="0,8,0,0" Visibility="{Binding NError, Converter={StaticResource Vis}}"/>
+                            <Button Style="{StaticResource PrimaryButton}" Content="보내기 💌" Command="{Binding SendNoteCommand}" Margin="0,12,0,0" HorizontalAlignment="Stretch"/>
+                            <TextBlock Style="{StaticResource SubText}" FontSize="11.5" TextWrapping="Wrap" Margin="0,10,0,0"
+                                       Text="동기화되면 상대의 마음 저금통에 들어가요. 쪽지와 타임캡슐 내용은 변경 기록에 남지 않아요."/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Visibility="{Binding SentNotes, Converter={StaticResource Vis}}">
+                        <StackPanel>
+                            <TextBlock Text="내가 보낸 쪽지" Style="{StaticResource HSec}"/>
+                            <ItemsControl ItemsSource="{Binding SentNotes}" ItemTemplate="{StaticResource NoteT}"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- ═══════════ 데이트 뽑기 ═══════════ -->
+        <Grid Visibility="{Binding Tab, Converter={StaticResource EqVis}, ConverterParameter=뽑기}">
+            <Border Style="{StaticResource Card}" MaxWidth="760" VerticalAlignment="Top" HorizontalAlignment="Stretch" Padding="30,24">
+                <StackPanel>
+                    <TextBlock Text="오늘 뭐 하지? 🎲" FontSize="20" FontWeight="Bold" Foreground="{StaticResource TextBrush}"/>
+                    <TextBlock Text="고르기 어려울 때 뽑아 보세요. 마음에 들면 '가고 싶은 곳'에 담아 두고, 다녀오면 추억이 돼요." FontSize="12.5" Foreground="{StaticResource SubTextBrush}" Margin="0,4,0,14" TextWrapping="Wrap"/>
+                    <WrapPanel>
+                        <RadioButton Style="{StaticResource SegRadio}" Content="아무거나" Margin="0,0,6,6" IsChecked="{Binding DateCat, Converter={StaticResource Eq}, ConverterParameter=아무거나}"/>
+                        <RadioButton Style="{StaticResource SegRadio}" Content="🏠 집에서" Margin="0,0,6,6" IsChecked="{Binding DateCat, Converter={StaticResource Eq}, ConverterParameter=집에서}"/>
+                        <RadioButton Style="{StaticResource SegRadio}" Content="🚶 동네" Margin="0,0,6,6" IsChecked="{Binding DateCat, Converter={StaticResource Eq}, ConverterParameter=동네}"/>
+                        <RadioButton Style="{StaticResource SegRadio}" Content="🍽️ 맛집·카페" Margin="0,0,6,6" IsChecked="{Binding DateCat, Converter={StaticResource Eq}, ConverterParameter=맛집·카페}"/>
+                        <RadioButton Style="{StaticResource SegRadio}" Content="🌳 나들이" Margin="0,0,6,6" IsChecked="{Binding DateCat, Converter={StaticResource Eq}, ConverterParameter=나들이}"/>
+                        <RadioButton Style="{StaticResource SegRadio}" Content="🎉 특별한 날" Margin="0,0,6,6" IsChecked="{Binding DateCat, Converter={StaticResource Eq}, ConverterParameter=특별한 날}"/>
+                        <RadioButton Style="{StaticResource SegRadio}" Content="🌧️ 비 오는 날" Margin="0,0,6,6" IsChecked="{Binding DateCat, Converter={StaticResource Eq}, ConverterParameter=비 오는 날}"/>
+                    </WrapPanel>
+                    <Border CornerRadius="16" Padding="24,30" Margin="0,12,0,16" MinHeight="150">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#FFE9F1" Offset="0"/><GradientStop Color="#EAF1FF" Offset="1"/></LinearGradientBrush>
+                        </Border.Background>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="💑" FontSize="34" Style="{StaticResource Emo}"/>
+                            <TextBlock Text="{Binding PickedText}" FontSize="22" FontWeight="Bold" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,10,0,4"/>
+                            <TextBlock Text="{Binding PickedCat}" FontSize="12" Foreground="#DB5C8A" HorizontalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                        <Button Style="{StaticResource SecondaryButton}" Content="🎲 다시 뽑기" Command="{Binding PickDateCommand}" MinWidth="130" Margin="0,0,10,0"/>
+                        <Button Style="{StaticResource PrimaryButton}" Content="💕 가고 싶은 곳에 담기" Command="{Binding KeepDateCommand}" MinWidth="170"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- ═══════════ 우리집 게임 (PC 전용) ═══════════ -->
+        <ContentControl Content="{Binding Game}" Visibility="{Binding Tab, Converter={StaticResource EqVis}, ConverterParameter=게임}"/>
+    </Grid>
+</UserControl>

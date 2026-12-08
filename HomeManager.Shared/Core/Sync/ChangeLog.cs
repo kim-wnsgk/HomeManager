@@ -334,7 +334,7 @@ namespace HomeManager.Core.Sync
         static ChangeLog() { foreach (var f in AutoFields) Hidden.Add(f); }
 
         /// <summary>기록하지 않는 파일 (일기)</summary>
-        private static readonly HashSet<string> SkipFiles = new() { "diary.json" };
+        private static readonly HashSet<string> SkipFiles = new() { "diary.json", "hearts.json" };   // 오늘의 질문 답·마음 쪽지(타임캡슐)도 내용이 미리 보이면 안 돼서 기록 안 함
 
         /// <summary>
         /// 볼 필요 없는 기록인지: 일기, 동기화 한 줄, 자동 값만 바뀐 '수정'·'충돌'
