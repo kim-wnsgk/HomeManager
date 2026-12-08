@@ -34,6 +34,7 @@ function fresh() {
     photos: [], anniv: { met: '', wedding: '' }, annivDone: {},
     bucket: [], petFed: {},
     visited: { home: 1 }, forage: {}, shells: { date: '', taken: [] }, wishDay: {}, diaryDay: { date: '', by: {} },
+    lanterns: [],
     nextId: C.START.placed.length + 1, lastTick: Date.now(),
   };
 }
@@ -248,6 +249,21 @@ setInterval(() => {
     if (addLove(1, 'hand', 30)) { broadcastState(); save(); }
   }
 }, 1000);
+
+// 힐링 모드: 둘이 같은 장면에 1분 있으면 애정 +1 (하루 20까지)
+setInterval(() => {
+  const by = {};
+  for (const p of players.values()) if (p.chill) (by[p.chill] = by[p.chill] || new Set()).add(p.name);
+  let changed = false;
+  for (const [scene, set] of Object.entries(by)) {
+    if (set.size < 2) continue;
+    bump('chill');
+    if (scene === 'aurora') bump('aurora');
+    addLove(1, 'chill', C.CHILL_LOVE_CAP);
+    changed = true;
+  }
+  if (changed) { broadcastState(); save(); }
+}, 60 * 1000);
 
 // 펫 산책: 데리고 다니며 1분 동안 걸으면 친밀도 +1 (펫마다 하루 10까지)
 setInterval(() => {
@@ -637,6 +653,45 @@ const ACTIONS = {
     state.coins += coins;
     return { msg: `🏪 ${g.icon} ${g.name} ${n}개를 ${C.MARKET_MULT}배로 팔았어요 +${coins}코인` };
   },
+  // 힐링 모드 들어가기/나오기 (scene = '' 이면 나옴)
+  chill(p, b) {
+    const scene = C.CHILL[b.scene] ? b.scene : '';
+    if (scene === (p.chill || '')) return { quiet: true };
+    p.chill = scene; p.chillAt = scene ? Date.now() : 0;
+    dirtyPlayers = true;
+    if (scene) {
+      for (const o of players.values()) {
+        if (o.name === p.name || o.chill !== scene) continue;
+        const res = streams.get(o.pid);
+        if (res) send(res, 'notice', { text: `${C.CHILL[scene].icon} ${p.name}님이 옆에 앉았어요` });
+      }
+    }
+    return { quiet: true };
+  },
+  // 상대에게 "같이 쉬자" 부르기
+  chillInvite(p, b) {
+    const scene = C.CHILL[b.scene] ? b.scene : '';
+    if (!scene) return '없는 장면이에요';
+    let n = 0;
+    for (const o of players.values()) {
+      if (o.name === p.name) continue;
+      const res = streams.get(o.pid);
+      if (res) { send(res, 'invite', { from: p.name, scene }); n++; }
+    }
+    if (!n) return '지금 접속한 사람이 없어요';
+    return { quiet: true, msg: `💌 같이 ${C.CHILL[scene].name} 하자고 불렀어요` };
+  },
+  // 고마운 것 한 줄 → 등불
+  lantern(p, b) {
+    const text = String(b.text || '').trim().slice(0, 40);
+    if (!text) return '한 줄 적어 주세요';
+    state.lanterns.push({ id: state.nextId++, from: p.name, color: p.color, text, at: Date.now() });
+    if (state.lanterns.length > 200) state.lanterns.splice(0, state.lanterns.length - 200);
+    const got = addLove(2, 'lantern', 10);
+    bump('lantern');
+    notice(`🏮 ${p.name}님이 고마움 등불을 띄웠어요: "${text}"`, p.pid);
+    return { msg: `🏮 등불을 띄웠어요${got ? ` 💗+${got}` : ''}` };
+  },
   // 일기를 쓴 뒤 (글은 HomeManager 일기장에 저장되고, 게임에는 기분만)
   diary(p, b) {
     const mood = C.moodOf(b.mood);
@@ -783,7 +838,7 @@ const server = http.createServer((req, res) => {
     players.set(pid, {
       pid, name, color, acc, map,
       x: isFinite(x) && x > 0 ? x : C.SPAWN.x, y: isFinite(y) && y > 0 ? y : C.SPAWN.y,
-      dir: 'r', moving: false, fishing: false, emote: '', emoteAt: 0, say: '', sayAt: 0,
+      dir: 'r', moving: false, fishing: false, emote: '', emoteAt: 0, say: '', sayAt: 0, chill: '', chillAt: 0,
     });
     dirtyPlayers = true;
     ensureQuests();

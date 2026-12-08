@@ -203,6 +203,8 @@
       { k: 'wish', n: 1, text: '마을 분수에 소원 빌기' },
       { k: 'cafe', n: 1, text: '마을 카페에서 데이트하기' },
       { k: 'diary', n: 1, text: '오늘 일기 쓰기 (📔 책상)' },
+      { k: 'chill', n: 5, text: '둘이 함께 5분 힐링하기 (불멍·파도멍…)' },
+      { k: 'lantern', n: 1, text: '고마운 것 한 줄 등불 띄우기' },
     ],
     QUEST_REWARD: { coins: 15, love: 5, allBonus: 20 },
 
@@ -224,6 +226,10 @@
       { id: 'cafe5', name: '단골 카페', icon: '☕', stat: 'cafe', n: 5, reward: 60 },
       { id: 'diary7', name: '일기 7번', icon: '📔', stat: 'diary', n: 7, reward: 70 },
       { id: 'diary30', name: '기록하는 부부', icon: '📚', stat: 'diary', n: 30, reward: 200 },
+      { id: 'chill30', name: '불멍 30분', icon: '🔥', stat: 'chill', n: 30, reward: 60 },
+      { id: 'chill180', name: '평온한 부부', icon: '🧘', stat: 'chill', n: 180, reward: 200 },
+      { id: 'lantern10', name: '고마움 등불 10개', icon: '🏮', stat: 'lantern', n: 10, reward: 70 },
+      { id: 'aurora', name: '오로라를 함께 봤어요', icon: '🌌', stat: 'aurora', n: 1, reward: 50 },
       { id: 'ring', name: '반지를 찾았다!', icon: '💍', stat: 'ring', n: 1, reward: 100 },
       { id: 'cook1', name: '첫 요리', icon: '🍳', stat: 'cook', n: 1, reward: 10 },
       { id: 'cook20', name: '우리집 셰프', icon: '🧑‍🍳', stat: 'cook', n: 20, reward: 100 },
@@ -251,6 +257,15 @@
       { name: '힘듦', icon: '😢', color: '#6B7280' },
     ],
     DIARY_WEATHERS: ['맑음', '흐림', '비', '눈', '바람'],
+    // 힐링 모드: 둘이 같은 장면에 있으면 1분마다 애정 +1 (하루 20까지)
+    CHILL: {
+      fire: { name: '불멍', icon: '🔥', desc: '타닥타닥 모닥불 앞에서' },
+      sea: { name: '파도멍', icon: '🌊', desc: '노을 지는 바닷가에서' },
+      rain: { name: '빗소리', icon: '🌧️', desc: '비 오는 창가에서' },
+      stars: { name: '별멍', icon: '✨', desc: '별이 쏟아지는 언덕에서' },
+      aurora: { name: '오로라', icon: '🌌', desc: '눈 덮인 밤, 오로라 아래에서' },
+    },
+    CHILL_LOVE_CAP: 20,
   };
 
   // ---------- 지도 (우리집 · 마을 · 바닷가 · 숲) ----------
@@ -301,6 +316,7 @@
         { x: 7, y: 5, icon: '⛱️', size: 40 }, { x: 14, y: 6, icon: '🏰', size: 30, block: true },
         { x: 20, y: 8, icon: '🪨', size: 30, block: true }, { x: 9, y: 4, icon: '🏐', size: 18 },
         { x: 17, y: 7, icon: '🛟', size: 22 }, { x: 1, y: 6, icon: '🦩', size: 30 },
+        { x: 12, y: 8, icon: '🪑', size: 28, kind: 'chill_sea' },
       ],
     },
     forest: {
@@ -308,7 +324,7 @@
       exits: [{ x: 12, y: 13, to: 'home', sx: 12.5, sy: 1.5, arrow: '⬇' }],
       props: [
         { x: 11, y: 5, icon: '🔥', size: 34, block: true, kind: 'campfire', r: 1.9, light: 1.3 },
-        { x: 9, y: 5, icon: '🪵', size: 24 }, { x: 13, y: 5, icon: '🪵', size: 24 },
+        { x: 9, y: 5, icon: '🪵', size: 24, kind: 'chill_fire', r: 1.1 }, { x: 13, y: 5, icon: '🪵', size: 24, kind: 'chill_fire', r: 1.1 },
         { x: 6, y: 6, icon: '⛺', size: 50, block: true },
         { x: 16, y: 7, icon: '🍄', size: 18 }, { x: 4, y: 4, icon: '🌼', size: 18 }, { x: 15, y: 2, icon: '🌸', size: 18 },
       ],

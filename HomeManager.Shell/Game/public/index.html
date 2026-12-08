@@ -31,11 +31,31 @@
     <div id="canvasWrap">
       <canvas id="game"></canvas>
       <div id="flash"></div>
+      <!-- 힐링 모드 (불멍·파도멍·빗소리·별멍·오로라) -->
+      <div id="chill" class="hide">
+        <canvas id="chillCv"></canvas>
+        <div class="ctop">
+          <div id="chillScenes"></div>
+          <div class="cright">
+            <button id="breathBtn" title="둘이 같은 박자로 숨쉬기">🫁 숨쉬기</button>
+            <input id="chillVol" type="range" min="0" max="100" title="소리 크기">
+            <button id="chillExit" title="나가기 (Esc)">✕</button>
+          </div>
+        </div>
+        <div class="cbottom">
+          <div id="chillWith"></div>
+          <div class="lrow">
+            <input id="lanternIn" maxlength="40" placeholder="오늘 고마운 것 한 줄 (예: 퇴근길에 데리러 와줘서)" autocomplete="off">
+            <button id="lanternBtn">🏮 띄우기</button>
+          </div>
+        </div>
+      </div>
     </div>
     <div id="hint"></div>
     <div id="chatbar">
       <input id="chatIn" maxlength="80" placeholder="Enter를 눌러 말하기…" autocomplete="off">
       <div id="emotes"></div>
+      <button id="chillBtn" class="icon-btn big" title="힐링 모드: 불멍·파도멍·빗소리·별멍·오로라 (H)">🔥</button>
       <button id="photoBtn" class="icon-btn big" title="기념사진 찍기 (P)">📸</button>
     </div>
   </div>
@@ -195,7 +215,7 @@
     <div id="accPick" class="acc"></div>
     <canvas id="preview" width="120" height="110"></canvas>
     <button id="enterBtn" class="primary">들어가기</button>
-    <p class="muted small">방향키/WASD 이동 · Space 행동 · F 비료·먹이 · Enter 말하기 · 1~8 감정표현 · P 사진<br>지도 끝 팻말로 걸어가면 🌲숲 · ⛲마을 · 🏖️바닷가로 가요</p>
+    <p class="muted small">방향키/WASD 이동 · Space 행동 · F 비료·먹이 · Enter 말하기 · 1~8 감정표현 · P 사진 · H 힐링(불멍·오로라)<br>지도 끝 팻말로 걸어가면 🌲숲 · ⛲마을 · 🏖️바닷가로 가요</p>
   </div>
 </div>
 
