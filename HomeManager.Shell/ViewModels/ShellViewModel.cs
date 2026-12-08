@@ -54,6 +54,19 @@ namespace HomeManager.Shell.ViewModels
         public Style AppSettingsNavStyle => NavStyle("AppSettings");
         public Style ChangeLogNavStyle   => NavStyle("ChangeLog");
         public Style OurHomeNavStyle     => NavStyle("OurHome");
+        // ── 우리 둘: 부탁 · 사고 싶은 것과 상의 · 추억 ──
+        public Style TogetherNavStyle    => NavStyle("Together");
+        private TogetherViewModel? _together;
+        /// <summary>내가 할 일 (받은 부탁 + 상의 요청 + 확인할 큰 지출) — 왼쪽 메뉴 숫자</summary>
+        [ObservableProperty] private int _togetherPending;
+        [ObservableProperty] private string _togetherTip = "서로에게 부탁 · 사고 싶은 것 상의 · 데이트·추억";
+        private void UpdateTogether()
+        {
+            TogetherPending = TogetherViewModel.Pending();
+            var t = TogetherViewModel.PendingText();
+            TogetherTip = t == "" ? "서로에게 부탁 · 사고 싶은 것 상의 · 데이트·추억" : t;
+        }
+        [RelayCommand] private void NavigateTogether() => Navigate("Together", AppState.Idle);
         private OurHomeViewModel? _ourHome;
         public Style WeddingNavStyle     => NavStyle("Wedding:결혼");
         public Style DowryNavStyle       => NavStyle("Wedding:혼수");
@@ -160,8 +173,18 @@ namespace HomeManager.Shell.ViewModels
                 if (r.Ok && r.Conflicts > 0)
                     AlarmMgr.Set(AlarmLevel.Warning, $"두 기기에서 같은 칸을 고친 {r.Conflicts}건 — 빠진 값은 왼쪽 메뉴 '변경 기록'에서 확인하세요");
                 UpdateUnseen();
+                var before = TogetherPending;
+                UpdateTogether();
+                if (TogetherPending > before) AlarmMgr.Set(AlarmLevel.Info, $"우리 둘: {TogetherViewModel.PendingText()} — 왼쪽 메뉴 '우리 둘'");
             };
             UpdateSyncText();
+            // 우리 둘: 왼쪽 메뉴 숫자 (내가 할 일) — 저장·가계부 변경·1분마다
+            TogetherViewModel.Changed += () => Application.Current?.Dispatcher.BeginInvoke(UpdateTogether);
+            HomeManager.Transaction.Services.LedgerStore.Instance.Changed += (_, _) => Application.Current?.Dispatcher.BeginInvoke(UpdateTogether);
+            var togetherClock = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+            togetherClock.Tick += (_, _) => UpdateTogether();
+            togetherClock.Start();
+            UpdateTogether();
             HomeManager.Core.Sync.ChangeLog.Changed += () => Application.Current?.Dispatcher.BeginInvoke(UpdateUnseen);
             UpdateUnseen();
             var syncClock = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
@@ -181,6 +204,8 @@ namespace HomeManager.Shell.ViewModels
             // 다가오는 일정 알림
             try { foreach (var a in ScheduleViewModel.Alerts().Take(5)) AlarmMgr.Set(AlarmLevel.Info, $"일정: {a}"); }
             catch (Exception ex) { Logger.Error($"일정 알림 실패: {ex.Message}"); }
+            // 받은 부탁·상의 요청·확인할 큰 지출
+            if (TogetherViewModel.PendingText() is { Length: > 0 } tp) AlarmMgr.Set(AlarmLevel.Info, $"우리 둘: {tp}");
         }
 
         [RelayCommand] private void NavigateTransaction() => Navigate("Transaction", AppState.Transaction);
@@ -213,6 +238,7 @@ namespace HomeManager.Shell.ViewModels
                 "Schedule"    => Shown(_schedule ??= new ScheduleViewModel(Logger)),
                 "ChangeLog"   => ShowChangeLog(),
                 "OurHome"     => ShowOurHome(),
+                "Together"    => Shown(_together ??= new TogetherViewModel()),
                 _ when menu.StartsWith("Wedding:") => Shown(_wedding.TryGetValue(menu[8..], out var w) ? w : _wedding[menu[8..]] = new WeddingViewModel(menu[8..])),
                 _             => CurrentView
             };
@@ -222,6 +248,8 @@ namespace HomeManager.Shell.ViewModels
             OnPropertyChanged(nameof(CarNavStyle));
             StatusText = menu switch { "Car" => "차계부", "Transaction" => "가계부", "AppSettings" => "설정", "ChangeLog" => "변경 기록", "OurHome" => "우리집 게임", _ => StatusText };
             OnPropertyChanged(nameof(OurHomeNavStyle));
+            OnPropertyChanged(nameof(TogetherNavStyle));
+            if (menu == "Together") StatusText = "우리 둘";
             OnPropertyChanged(nameof(ChangeLogNavStyle));
             OnPropertyChanged(nameof(WeddingNavStyle)); OnPropertyChanged(nameof(DowryNavStyle)); OnPropertyChanged(nameof(HoneymoonNavStyle));
             if (menu.StartsWith("Wedding:")) StatusText = HomeManager.Wedding.WeddingBooks.Title(menu[8..]);

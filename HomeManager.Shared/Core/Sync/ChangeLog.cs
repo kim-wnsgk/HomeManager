@@ -264,6 +264,10 @@ namespace HomeManager.Core.Sync
         private static string AreaOf(string file, string prop) => (file, prop) switch
         {
             ("wedding.json", _) => "결혼 준비",
+            ("together.json", "Requests") => "부탁",
+            ("together.json", "Wishes") => "사고 싶은 것",
+            ("together.json", "Memories") => "추억",
+            ("together.json", _) => "우리 둘",
             (_, "Entries") => "내역",
             (_, "Accounts") => "계좌",
             (_, "Cards") => "카드",
