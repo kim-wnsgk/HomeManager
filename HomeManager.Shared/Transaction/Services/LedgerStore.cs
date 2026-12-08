@@ -127,6 +127,9 @@ namespace HomeManager.Transaction.Services
                 .SelectMany(g => g.OrderBy(e => e.Id, StringComparer.Ordinal).Skip(1)).ToList();   // 어느 기기에서든 같은 걸 남김
             foreach (var d in dupes) { Data.Entries.Remove(d); fixedUp = true; AppLog.Info($"고정 항목 중복 내역 정리: {d.Description} {d.Date:yyyy.M.d} {d.Amount:N0}원"); }
 
+            // 출퇴근 자동 기록이 기기마다 따로 만들어져 동기화로 겹친 것: 차량·날짜마다 하나만 (번호도 같은 번호로)
+            if (DedupeCommutes() > 0) fixedUp = true;
+
             MigrateOldTransactions();
             if (fixedUp) Save("데이터 형식 정리", undoable: false);
             ProcessRecurrings();
@@ -413,6 +416,7 @@ namespace HomeManager.Transaction.Services
                     if (Data.Trips.Any(t => t.VehicleId == v.Id && t.IsAuto && t.Date.Date == d)) continue;
                     Data.Trips.Add(new TripLog
                     {
+                        Id = CommuteId(v.Id, d),   // 어느 기기가 만들어도 같은 번호 → 동기화 때 하나로 합쳐짐
                         VehicleId = v.Id, Date = d, Owner = string.IsNullOrEmpty(v.CommuteOwner) ? v.Owner : v.CommuteOwner,
                         Purpose = "출퇴근", From = "집", To = "회사 (왕복)", Distance = v.CommuteOneWayKm * 2, IsAuto = true,
                         Memo = "평일 자동 기록"
@@ -423,6 +427,41 @@ namespace HomeManager.Transaction.Services
             }
             if (created > 0) Save($"출퇴근 자동 기록 {created}일");
             return created;
+        }
+
+        /// <summary>출퇴근 자동 기록 번호: 차량 + 날짜로 정해짐 (기기마다 같은 번호)</summary>
+        public static string CommuteId(string vehicleId, DateTime date) => $"commute-{vehicleId}-{date:yyyyMMdd}";
+
+        /// <summary>
+        /// 같은 차·같은 날 출퇴근 자동 기록이 여러 개면 하나만 남김 (예전 버전은 기기마다 다른 번호로 만들어 동기화로 쌓였음).
+        /// 남길 것: 정해진 번호인 것 → 가계부 지출과 연결된 것 → 직접 고친 것(하이패스·주차비·거리·메모) → 처음 것.
+        /// 남긴 것은 정해진 번호로 바꿔서 어느 기기에서 정리해도 같은 기록이 남게 함. 지운 수 반환
+        /// </summary>
+        public int DedupeCommutes()
+        {
+            int removed = 0;
+            foreach (var g in Data.Trips.Where(t => t.IsAuto).GroupBy(t => (t.VehicleId, t.Date.Date)).ToList())
+            {
+                var id = CommuteId(g.Key.VehicleId, g.Key.Date);
+                var list = g.ToList();
+                if (list.Count == 1) continue;   // 하나뿐이면 그대로 (예전 번호여도 바꾸지 않음)
+                var v = Data.Vehicles.FirstOrDefault(x => x.Id == g.Key.VehicleId);
+                bool Edited(TripLog t) => t.Toll > 0 || t.Parking > 0 || t.Memo != "평일 자동 기록"
+                                          || (v != null && v.CommuteOneWayKm > 0 && t.Distance != v.CommuteOneWayKm * 2);
+                var keep = list.FirstOrDefault(t => t.Id == id)
+                        ?? list.FirstOrDefault(t => !string.IsNullOrEmpty(t.EntryId))
+                        ?? list.FirstOrDefault(Edited)
+                        ?? list[0];
+                foreach (var t in list.Where(t => t != keep))
+                {
+                    // 가계부 지출(하이패스 등)과 연결된 중복은 돈 기록이라 건드리지 않음
+                    if (!string.IsNullOrEmpty(t.EntryId)) { AppLog.Info($"출퇴근 중복이지만 지출과 연결돼 남김: {t.Date:yyyy.M.d}"); continue; }
+                    Data.Trips.Remove(t); removed++;
+                }
+                if (keep.Id != id && !Data.Trips.Any(t => t.Id == id)) keep.Id = id;
+            }
+            if (removed > 0) AppLog.Info($"출퇴근 자동 기록 중복 {removed}개 정리");
+            return removed;
         }
 
         public LedgerEntry EntryFromRecurring(RecurringItem r, DateTime date) => new()
