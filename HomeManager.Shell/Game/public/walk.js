@@ -198,7 +198,8 @@ let mood = moodNow(), cur = JSON.parse(JSON.stringify(MOODS[mood]));
 let colliders = [], benches = [], lamps = [], clovers = [], cherryPts = [];
 let flies = [], petals = [], ripples = [[0, 0, -99, 0], [0, 0, -99, 0], [0, 0, -99, 0], [0, 0, -99, 0]], ripI = 0;
 let t0 = performance.now(), lastT = 0, liveAt = 0, msg = null, shotPending = null, hand = false, handAt = 0, mates = {};
-let dragging = false, lastMX = 0, lastMY = 0, stepAcc = 0;
+let dragging = false, lastMX = 0, lastMY = 0, stepAcc = 0, auto = false, autoI = 0;
+const wx = Array.from({ length: 500 }, () => ({ x: Math.random() * 40 - 20, y: Math.random() * 14, z: Math.random() * 40 - 20, s: Math.random() }));
 
 function compile(vs, fs) {
   const mk = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
@@ -362,6 +363,7 @@ function ensure() {
     let dx = 0, dy = 0;
     if (document.pointerLockElement === cv) { dx = e.movementX; dy = e.movementY; }
     else if (dragging) { dx = e.clientX - lastMX; dy = e.clientY - lastMY; lastMX = e.clientX; lastMY = e.clientY; }
+    if (dx || dy) me3.lookAt = performance.now();
     me3.yaw -= dx * 0.0026; me3.pitch = Math.max(-1.35, Math.min(1.35, me3.pitch - dy * 0.0026));
   });
   addEventListener('keydown', e => {
@@ -372,6 +374,7 @@ function ensure() {
     if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', 'q', 'e'].includes(k)) { keys.add(k); e.preventDefault(); }
     if (e.repeat) return;
     if (k === 'e' || k === ' ') { e.preventDefault(); interact(); }
+    if (k === 'r') { auto = !auto; me3.sit = null; if (auto) { let b = 0, bd = 1e9; PATH.forEach((p, i) => { const d = Math.hypot(p[0] - me3.x, p[1] - me3.z); if (d < bd) { bd = d; b = i; } }); const f = fwd(), nx = PATH[(b + 3) % PATH.length]; autoI = (f[0] * (nx[0] - PATH[b][0]) + f[2] * (nx[1] - PATH[b][1])) >= 0 ? 1 : -1; me3.autoAt = b; } say(auto ? '🚶 자동 산책을 시작해요 · 마우스로 둘러보세요 (R 또는 걷기 키로 멈춤)' : '🚶 자동 산책을 멈췄어요'); }
     if (k === 't') { mood = MOOD_KEYS[(MOOD_KEYS.indexOf(mood) + 1) % 3]; say(MOODS[mood].name + ' 로 바꿨어요'); }
     if (k === 'f') { const d = fwd(); addRipple(me3.x + d[0] * 6, me3.z + d[2] * 6, true); }
   });
@@ -460,12 +463,22 @@ function update(dt) {
   if (keys.has('s') || keys.has('arrowdown')) { mx -= ff[0]; mz -= ff[2]; }
   if (keys.has('d') || keys.has('arrowright')) { mx += rt[0]; mz += rt[2]; }
   if (keys.has('a') || keys.has('arrowleft')) { mx -= rt[0]; mz -= rt[2]; }
+  if ((mx || mz) && auto) { auto = false; say('🚶 자동 산책을 멈췄어요'); }
+  if (auto) {   // 길을 따라 천천히
+    const n = PATH.length; let i = me3.autoAt;
+    let p = PATH[i];
+    while (Math.hypot(p[0] - me3.x, p[1] - me3.z) < 2.5) { i = (i + autoI + n) % n; p = PATH[i]; }
+    me3.autoAt = i;
+    const dx = p[0] - me3.x, dz = p[1] - me3.z, l = Math.hypot(dx, dz) || 1;
+    mx = dx / l * 0.72; mz = dz / l * 0.72;
+    if (performance.now() - (me3.lookAt || 0) > 2500) { const want = Math.atan2(-dx, -dz); let dd = want - me3.yaw; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); me3.yaw += dd * Math.min(1, dt * 1.2); me3.pitch = lerp(me3.pitch, -0.05, dt); }
+  }
   const moving = mx || mz;
   if (moving && me3.sit) me3.sit = null;
-  const sp = keys.has('shift') ? 7.5 : 3.6;
+  const sp = (keys.has('shift') ? 7.5 : 3.6) * (auto ? 0.72 : 1);
   const l = Math.hypot(mx, mz) || 1;
-  me3.vx = lerp(me3.vx, moving ? mx / l * sp : 0, Math.min(1, dt * 8));
-  me3.vz = lerp(me3.vz, moving ? mz / l * sp : 0, Math.min(1, dt * 8));
+  me3.vx = lerp(me3.vx, moving ? mx / l * sp : 0, Math.min(1, dt * (auto ? 3 : 8)));
+  me3.vz = lerp(me3.vz, moving ? mz / l * sp : 0, Math.min(1, dt * (auto ? 3 : 8)));
   // 손잡고 걷기: 내가 가만히 있으면 상대 옆으로 살짝 따라감
   const m = mateNear();
   if (m && !moving && !me3.sit && m.d > 2.0 && m.d < 6) { me3.vx = lerp(me3.vx, (m.x - me3.x) / m.d * 3.4, dt * 3); me3.vz = lerp(me3.vz, (m.z - me3.z) / m.d * 3.4, dt * 3); }
@@ -606,6 +619,18 @@ function frame(tMs) {
   for (const f of flies) { const tw = 0.5 + 0.5 * Math.sin(T * 3 + f.ph * 5); pts.push(f.x, f.y, f.z, 0.85, 1, 0.45, night * (0.35 + 0.65 * tw), 0.9 + tw * 0.6); }
   if (night < 0.5) for (let i = 0; i < 40; i++) { const f = flies[i]; pts.push(f.x, f.y + Math.sin(T * 6 + i) * 0.15, f.z, ...[[1, 0.8, 0.3], [0.7, 0.8, 1], [1, 0.6, 0.8]][i % 3], (1 - night * 2) * 0.9, 0.45); }   // 낮엔 나비처럼
   for (const p of petals) if (p.y > -50) pts.push(p.x, p.y, p.z, 1, 0.78, 0.86, 0.9, 0.35);
+  const wth = C.weather ? C.weather(OH().today()) : '';
+  if (wth === 'snow' || wth === 'rain') {
+    const rain = wth === 'rain', dt2 = 1 / 60;
+    for (const q of wx) {
+      q.y -= (rain ? 16 : 1.4 + q.s) * dt2; q.x += (rain ? 0.6 : Math.sin(T + q.s * 9) * 0.5) * dt2;
+      if (q.y < -1) { q.y = 13 + Math.random() * 2; q.x = Math.random() * 40 - 20; q.z = Math.random() * 40 - 20; }
+      if (Math.hypot(q.x, q.z) < 3) continue;   // 눈앞에 너무 큰 눈송이는 빼기
+      const X = me3.x + q.x, Z = me3.z + q.z, Y = groundY(me3.x, me3.z) + q.y - 1;
+      if (rain) { pts.push(X, Y, Z, 0.7, 0.8, 1, 0.55, 0.22); pts.push(X, Y + 0.25, Z, 0.7, 0.8, 1, 0.35, 0.18); }
+      else pts.push(X, Y, Z, 1, 1, 1, 0.9, 0.2 + q.s * 0.12);
+    }
+  }
   const got = gotClovers();
   for (const c of clovers) if (!got.has(c.id)) { pts.push(c.x, c.y + Math.sin(T * 2 + c.id) * 0.15, c.z, 0.55, 1, 0.55, 0.9, 1.4); pts.push(c.x, c.y + Math.sin(T * 2 + c.id) * 0.15, c.z, 1, 1, 1, 0.9, 0.5); }
   for (const v of VIEWS) pts.push(v.x, groundY(v.x, v.z) + 2.3 + Math.sin(T * 1.5 + v.id) * 0.2, v.z, 1, 0.9, 0.55, 0.8, 1.2);
@@ -669,7 +694,8 @@ function drawHud(T) {
   else if (v) hint = `📸 [E] '${v.name}' 풍경 사진 찍기 (앨범에 저장)`;
   else if (b) hint = '🪑 [E] 벤치에 앉아 쉬기';
   else if (lakeD(me3.x, me3.z) < 24 || onDeck(me3.x, me3.z)) hint = '🪨 [E] 물수제비 던지기';
-  else if (document.pointerLockElement !== cv) hint = '화면을 클릭하면 마우스로 둘러볼 수 있어요 · WASD 걷기 · Shift 뛰기 · T 시간대 · Esc 나가기';
+  else if (auto) hint = '🚶 자동 산책 중 · 마우스로 둘러보세요 · R 멈춤';
+  else if (document.pointerLockElement !== cv) hint = '화면을 클릭하면 마우스로 둘러볼 수 있어요 · WASD 걷기 · R 자동 산책 · T 시간대 · Esc 나가기';
   if (hint) { c.font = font(14, true); const tw = c.measureText(hint).width + 30 * k; c.fillStyle = 'rgba(0,0,0,.4)'; c.fillRect(W / 2 - tw / 2, H - 50 * k, tw, 30 * k); c.fillStyle = '#fff'; c.fillText(hint, W / 2, H - 35 * k); }
   if (msg) {
     const a = 1 - Math.max(0, (performance.now() - msg.at - 2600) / 900);
