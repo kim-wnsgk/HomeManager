@@ -93,7 +93,20 @@ public partial class EntryPage : ContentPage
 		Desktop.TwoColumns(Form, LeftCol, RightCol);
 		Desktop.Fit(this, 1100);
 		vm.CloseRequested += async () => await HomeManager.Mobile.Services.Nav.Pop();
+		vm.FocusAmountRequested += FocusAmount;
 	}
+
+	private bool _focused;
+	// 새 내역: 화면이 열리면 바로 금액 칸에 커서 + 숫자 키패드 (한 번 더 누를 필요 없게)
+	protected override void OnAppearing()
+	{
+		base.OnAppearing();
+		if (_focused || BindingContext is not EntryEditorVM vm || vm.IsEdit || !string.IsNullOrEmpty(vm.AmountText)) return;
+		_focused = true;
+		FocusAmount();
+	}
+
+	private void FocusAmount() => Dispatcher.DispatchDelayed(TimeSpan.FromMilliseconds(350), () => AmountBox.Focus());
 
 	/// <summary>내역 입력 화면 열기</summary>
 	public static Task OpenAsync(EntryEditorVM vm) =>

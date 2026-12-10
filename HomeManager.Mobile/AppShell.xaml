@@ -11,7 +11,7 @@
        Shell.ForegroundColor="{StaticResource Text}"
        Shell.TitleColor="{StaticResource Text}">
     <TabBar>
-        <ShellContent Title="한눈에" Icon="tab_home.png"     ContentTemplate="{DataTemplate p:HomePage}"     Route="home" />
+        <ShellContent Title="홈" Icon="tab_home.png"     ContentTemplate="{DataTemplate p:HomePage}"     Route="home" />
         <ShellContent Title="내역"   Icon="tab_list.png"     ContentTemplate="{DataTemplate p:HistoryPage}"  Route="history" />
         <ShellContent Title="달력"   Icon="tab_calendar.png" ContentTemplate="{DataTemplate p:CalendarPage}" Route="calendar" />
         <ShellContent Title="자산"   Icon="tab_assets.png"   ContentTemplate="{DataTemplate p:AssetsPage}"   Route="assets" />

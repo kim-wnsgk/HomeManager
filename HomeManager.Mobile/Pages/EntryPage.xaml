@@ -42,7 +42,7 @@
                 <Label Text="금액" Style="{StaticResource Field}" />
                 <Border BackgroundColor="White" Stroke="{StaticResource Line}" StrokeShape="RoundRectangle 12" Padding="12,0">
                     <Grid ColumnDefinitions="*,Auto">
-                        <Entry Text="{Binding AmountText}" Keyboard="Numeric" FontSize="24" FontAttributes="Bold" Placeholder="0" HorizontalTextAlignment="End" />
+                        <Entry x:Name="AmountBox" Text="{Binding AmountText}" Keyboard="Numeric" FontSize="24" FontAttributes="Bold" Placeholder="0" HorizontalTextAlignment="End" />
                         <Label Grid.Column="1" Text="원" FontSize="18" VerticalOptions="Center" Margin="6,0,0,0" TextColor="{StaticResource Sub}" />
                     </Grid>
                 </Border>
@@ -54,29 +54,6 @@
                     <Button Style="{StaticResource Chip}" Text="+10만" Command="{Binding AddAmountCommand}" CommandParameter="100000" />
                     <Button Style="{StaticResource Chip}" Text="지우기" Command="{Binding AddAmountCommand}" CommandParameter="C" />
                     <Button Style="{StaticResource Chip}" Text="청구액 넣기" Command="{Binding UseBillAmountCommand}" IsVisible="{Binding IsCardPayment}" />
-                </FlexLayout>
-
-                <!-- 날짜 -->
-                <Label Text="날짜" Style="{StaticResource Field}" />
-                <Grid ColumnDefinitions="*,Auto">
-                    <Border BackgroundColor="White" Stroke="{StaticResource Line}" StrokeShape="RoundRectangle 12" Padding="10,0">
-                        <DatePicker Date="{Binding Date}" Format="yyyy.MM.dd (ddd)" FontSize="15" />
-                    </Border>
-                    <HorizontalStackLayout Grid.Column="1" Margin="8,0,0,0" VerticalOptions="Center">
-                        <Button Style="{StaticResource Chip}" Text="오늘" Command="{Binding SetDateCommand}" CommandParameter="오늘" Margin="0,0,4,0" />
-                        <Button Style="{StaticResource Chip}" Text="어제" Command="{Binding SetDateCommand}" CommandParameter="어제" Margin="0" />
-                    </HorizontalStackLayout>
-                </Grid>
-
-                <!-- 누가 -->
-                <Label Text="누가" Style="{StaticResource Field}" />
-                <FlexLayout Wrap="Wrap" BindableLayout.ItemsSource="{Binding OwnerChips}">
-                    <BindableLayout.ItemTemplate>
-                        <DataTemplate>
-                            <Button Style="{StaticResource Chip}" Text="{Binding Text}" BackgroundColor="{Binding Bg}" TextColor="{Binding Fg}" BorderColor="{Binding Border}"
-                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:EntryEditorVM}}, Path=SetOwnerCommand}" CommandParameter="{Binding Value}" />
-                        </DataTemplate>
-                    </BindableLayout.ItemTemplate>
                 </FlexLayout>
 
                 <!-- 내용 -->
@@ -179,11 +156,38 @@
 
                 <Label Text="{Binding MethodHint}" Style="{StaticResource SubText}" Margin="0,8,0,0" IsVisible="{Binding MethodHint, Converter={StaticResource HasValue}}" />
 
-                <!-- 메모 -->
-                <Label Text="메모 (선택)" Style="{StaticResource Field}" />
-                <Border BackgroundColor="White" Stroke="{StaticResource Line}" StrokeShape="RoundRectangle 12" Padding="10,0">
-                    <Editor Text="{Binding Memo}" AutoSize="TextChanges" FontSize="14" Placeholder="메모" MinimumHeightRequest="44" />
-                </Border>
+                <!-- 날짜·누가: 보통 오늘·나라서 아래로 (자주 바꾸는 금액·내용·분류를 먼저) -->
+                <Label Text="날짜" Style="{StaticResource Field}" />
+                <Grid ColumnDefinitions="*,Auto">
+                    <Border BackgroundColor="White" Stroke="{StaticResource Line}" StrokeShape="RoundRectangle 12" Padding="10,0">
+                        <DatePicker Date="{Binding Date}" Format="yyyy.MM.dd (ddd)" FontSize="15" />
+                    </Border>
+                    <HorizontalStackLayout Grid.Column="1" Margin="8,0,0,0" VerticalOptions="Center">
+                        <Button Style="{StaticResource Chip}" Text="오늘" Command="{Binding SetDateCommand}" CommandParameter="오늘" Margin="0,0,4,0" />
+                        <Button Style="{StaticResource Chip}" Text="어제" Command="{Binding SetDateCommand}" CommandParameter="어제" Margin="0" />
+                    </HorizontalStackLayout>
+                </Grid>
+
+                <!-- 누가 -->
+                <Label Text="누가" Style="{StaticResource Field}" />
+                <FlexLayout Wrap="Wrap" BindableLayout.ItemsSource="{Binding OwnerChips}">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate>
+                            <Button Style="{StaticResource Chip}" Text="{Binding Text}" BackgroundColor="{Binding Bg}" TextColor="{Binding Fg}" BorderColor="{Binding Border}"
+                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:EntryEditorVM}}, Path=SetOwnerCommand}" CommandParameter="{Binding Value}" />
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </FlexLayout>
+
+                <!-- 메모: 필요할 때만 펼침 -->
+                <Button Text="+ 메모 추가" IsVisible="{Binding ShowMemo, Converter={StaticResource Not}}" Command="{Binding OpenMemoCommand}"
+                        BackgroundColor="Transparent" TextColor="#3D63DD" FontSize="14" Padding="4,0" HeightRequest="40" HorizontalOptions="Start" Margin="0,8,0,0" />
+                <VerticalStackLayout IsVisible="{Binding ShowMemo}">
+                    <Label Text="메모" Style="{StaticResource Field}" />
+                    <Border BackgroundColor="White" Stroke="{StaticResource Line}" StrokeShape="RoundRectangle 12" Padding="10,0">
+                        <Editor Text="{Binding Memo}" AutoSize="TextChanges" FontSize="14" Placeholder="메모" MinimumHeightRequest="44" />
+                    </Border>
+                </VerticalStackLayout>
 
                 <Label Text="{Binding Error}" TextColor="#E5484D" FontSize="13" Margin="0,10,0,0" IsVisible="{Binding Error, Converter={StaticResource HasValue}}" />
                 <Button Text="이 내역 지우기" Style="{StaticResource Small}" BackgroundColor="#FDECEC" TextColor="#E5484D" HorizontalOptions="Start" Margin="0,18,0,0"

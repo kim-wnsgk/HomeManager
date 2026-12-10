@@ -23,6 +23,23 @@
         <VerticalStackLayout Padding="0,0,0,24" Spacing="0">
             <Label Text="더보기" Style="{StaticResource PageTitle}" />
 
+            <!-- 기능 찾기: 이름을 몰라도 '카드대금', '연말정산'처럼 치면 나옴 -->
+            <Border BackgroundColor="White" Stroke="{StaticResource Line}" StrokeShape="RoundRectangle 14" Padding="14,0,6,0" Margin="16,0,16,8">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                    <Label Text="🔍" FontSize="18" VerticalOptions="Center" />
+                    <Entry Grid.Column="1" Text="{Binding Search}" Placeholder="기능 찾기 (예: 예산, 카드대금, 연말정산)" FontSize="15" ReturnType="Search" />
+                    <Button Grid.Column="2" Text="✕" IsVisible="{Binding IsSearching}" Command="{Binding ClearSearchCommand}"
+                            BackgroundColor="Transparent" TextColor="{StaticResource Sub}" FontSize="16" WidthRequest="44" Padding="0" />
+                </Grid>
+            </Border>
+            <Border Style="{StaticResource Card}" IsVisible="{Binding IsSearching}">
+                <VerticalStackLayout>
+                    <Label Text="찾은 기능" Style="{StaticResource CardTitle}" />
+                    <FlexLayout Wrap="Wrap" BindableLayout.ItemsSource="{Binding SearchResults}" BindableLayout.ItemTemplate="{StaticResource TileTemplate}" />
+                    <Label Text="찾는 기능이 없어요. 다른 낱말로 찾아보세요." Style="{StaticResource SubText}" IsVisible="{Binding NoResult}" />
+                </VerticalStackLayout>
+            </Border>
+
             <!-- 동기화 -->
             <Border Style="{StaticResource Card}">
                 <Border.GestureRecognizers><TapGestureRecognizer Command="{Binding OpenSyncCommand}" /></Border.GestureRecognizers>

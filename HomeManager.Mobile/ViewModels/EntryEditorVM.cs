@@ -39,6 +39,11 @@ public partial class EntryEditorVM : ObservableObject
 	[ObservableProperty] private string _installment = "일시불";
 	[ObservableProperty] private bool _payImmediately;
 	[ObservableProperty] private string _memo = "";
+	// 메모는 접어 두고 '+ 메모 추가'를 누르거나 이미 메모가 있을 때만 보여 줌
+	private bool _memoOpen;
+	public bool ShowMemo => _memoOpen || !string.IsNullOrWhiteSpace(Memo);
+	partial void OnMemoChanged(string value) => OnPropertyChanged(nameof(ShowMemo));
+	[RelayCommand] private void OpenMemo() { _memoOpen = true; OnPropertyChanged(nameof(ShowMemo)); }
 	[ObservableProperty] private string _error = "";
 
 	public static readonly string[] Installments = { "일시불", "2개월", "3개월", "4개월", "5개월", "6개월", "10개월", "12개월", "18개월", "24개월", "36개월" };
@@ -271,11 +276,16 @@ public partial class EntryEditorVM : ObservableObject
 		if (EntryWriter.BillNear(Store, ToCard?.Id ?? "", Date) is { Remaining: > 0 } b) AmountText = b.Remaining.ToString("N0");
 	}
 
+	/// <summary>저장 후 계속: 금액 칸에 다시 커서</summary>
+	public event Action? FocusAmountRequested;
+
 	[RelayCommand] private void Save() { if (Apply()) CloseRequested?.Invoke(); }
 	[RelayCommand] private void SaveAndNew()
 	{
 		if (!Apply()) return;
 		AmountText = ""; Description = ""; Memo = ""; Installment = "일시불"; Error = ""; LoadQuick();
+		_memoOpen = false; OnPropertyChanged(nameof(ShowMemo));
+		FocusAmountRequested?.Invoke();
 	}
 	[RelayCommand]
 	private async Task Delete()

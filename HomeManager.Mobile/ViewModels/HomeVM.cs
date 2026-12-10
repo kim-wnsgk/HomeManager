@@ -100,6 +100,8 @@ public partial class HomeVM : PageVM
 	public string MonthLabel => Month.ToString("yyyy년 M월");
 	public bool IsThisMonth => Month.Year == DateTime.Today.Year && Month.Month == DateTime.Today.Month;
 	public string NetText => $"{(Net >= 0 ? "+" : "")}{Net:N0}원";
+	// 홈 요약: 큰 글씨는 지출 하나, 수입·남은 돈은 한 줄로
+	public string IncomeLine => $"수입 {Income:N0}원 · 남은 돈 {NetText}";
 	public Color NetColor => Color.FromArgb(Net >= 0 ? "#1E9E6A" : "#E2554F");
 	public bool HasBudgets => Budgets.Count > 0;
 	public bool HasCategory => CategoryBars.Count > 0;
@@ -117,6 +119,8 @@ public partial class HomeVM : PageVM
 	[RelayCommand] private Task Edit(EntryItem? i) => i == null ? Task.CompletedTask : EntryPage.OpenAsync(new EntryEditorVM(i.Entry, null, i.Entry.Owner));
 	[RelayCommand] private Task Record(UpItem? u) => u == null ? Task.CompletedTask : UpcomingActions.RecordAsync(u.U);
 	[RelayCommand] private void Skip(UpItem? u) { if (u != null) UpcomingActions.Skip(u.U); }
+	// 홈 바로가기 (더보기 타일과 같은 화면)
+	[RelayCommand] private Task Go(string key) => HomeManager.Mobile.Services.Nav.Push(MoreVM.PageFor(key));
 	[RelayCommand] private Task AllUpcoming() => HomeManager.Mobile.Services.Nav.Push(new UpcomingPage());
 	[RelayCommand] private Task Sync() => AppState.SyncAsync(quiet: false);
 	/// <summary>분류 막대를 누르면 그 달·그 분류 지출만 내역 탭에서 (PC 통계와 같음)</summary>
@@ -138,7 +142,7 @@ public partial class HomeVM : PageVM
 		Income = entries.Where(e => e.Type == EntryTypes.Income).Sum(e => e.Amount);
 		Expense = entries.Where(e => e.Type == EntryTypes.Expense).Sum(e => e.Amount);
 		Net = Income - Expense;
-		OnPropertyChanged(nameof(NetText)); OnPropertyChanged(nameof(NetColor));
+		OnPropertyChanged(nameof(NetText)); OnPropertyChanged(nameof(NetColor)); OnPropertyChanged(nameof(IncomeLine));
 		SavingRateText = Income > 0 ? $"저축률 {Net / Income:P0}" : "";
 		PaceText = MonthInsights.Pace(Store, Month, Owner);
 		ChangeText = MonthInsights.TopCategoryChange(Store, Month, Owner);
