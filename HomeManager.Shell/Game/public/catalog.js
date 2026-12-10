@@ -300,7 +300,8 @@
       { id: 'heart300', name: '박자 천재', icon: '💓', stat: 'best_hearts', n: 300, reward: 100 },
       { id: 'cards250', name: '기억력 왕', icon: '🃏', stat: 'best_cards', n: 250, reward: 80 },
       { id: 'walk1', name: '첫 산책', icon: '🌳', stat: 'walkview', n: 1, reward: 20 },
-      { id: 'walkall', name: '골짜기 사진가', icon: '📸', stat: 'walkviews', n: 6, reward: 120 },
+      { id: 'walkall', name: '여행 사진가', icon: '📸', stat: 'walkviews', n: 9, reward: 150 },
+      { id: 'beach1', name: '바다 보러 왔어요', icon: '🌊', stat: 'beachvisit', n: 1, reward: 20 },
       { id: 'hand10', name: '손잡고 10분', icon: '🤝', stat: 'handwalk', n: 10, reward: 60 },
       { id: 'hand60', name: '손잡고 한 시간', icon: '💞', stat: 'handwalk', n: 60, reward: 200 },
       { id: 'clover50', name: '행운 수집가', icon: '🍀', stat: 'clover3d', n: 50, reward: 80 },
@@ -342,7 +343,7 @@
     },
     ARCADE_CAP: 150,
     // 🌳 3D 힐링 산책
-    WALK: { clovers: 14, cloverCoins: 3, viewFirst: 25, views: ['우리집 앞 오솔길', '벚꽃 언덕', '소나무 숲길', '단풍 쉼터', '호숫가 벤치', '별 보는 언덕'] },
+    WALK: { clovers: 14, cloverCoins: 3, viewFirst: 25, views: ['우리집 앞 오솔길', '벚꽃 언덕', '소나무 숲길', '단풍 쉼터', '호숫가 벤치', '별 보는 언덕', '파도 소리 벤치', '등대가 보이는 끝', '바닷가 마을 골목'] },
     ARCADE_TOGETHER: 1.5,   // 둘이 동시에 하면 코인 1.5배
   };
 
