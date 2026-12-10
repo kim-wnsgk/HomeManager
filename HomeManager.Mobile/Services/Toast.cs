@@ -21,9 +21,18 @@ public static class Toast
 		var activity = Platform.CurrentActivity;
 		var root = activity?.FindViewById(Android.Resource.Id.Content);
 		if (root == null) return;
-		var bar = Google.Android.Material.Snackbar.Snackbar.Make(root, message, action == null ? Google.Android.Material.Snackbar.Snackbar.LengthShort : 8000);
+		var bar = Google.Android.Material.Snackbar.Snackbar.Make(root, message, action == null ? Google.Android.Material.Snackbar.Snackbar.LengthShort : 5000);
 		if (action != null && onAction != null) bar.SetAction(action, _ => onAction());
 		bar.SetActionTextColor(Android.Graphics.Color.ParseColor("#9DB7FF"));
+		// 아래쪽 버튼(저장·추가 막대, + 버튼)을 가리지 않게 그 위에 띄움. 알림을 누르면 바로 사라짐
+		var v = bar.View;
+		if (v.LayoutParameters is Android.Views.ViewGroup.MarginLayoutParams lp)
+		{
+			var d = activity!.Resources?.DisplayMetrics?.Density ?? 2.5f;
+			lp.BottomMargin += (int)(86 * d);
+			v.LayoutParameters = lp;
+		}
+		v.Click += (_, _) => bar.Dismiss();
 		bar.Show();
 	}
 #elif MACCATALYST
@@ -45,6 +54,8 @@ public static class Toast
 			Alpha = 0,
 		};
 		bar.Layer.CornerRadius = 10;
+		// 알림을 누르면 바로 사라짐 (아래 버튼을 가릴 때)
+		bar.AddGestureRecognizer(new UIKit.UITapGestureRecognizer(() => Hide(bar)));
 		var label = new UIKit.UILabel
 		{
 			Text = message, TextColor = UIKit.UIColor.White, Lines = 0,
@@ -80,7 +91,7 @@ public static class Toast
 		UIKit.NSLayoutConstraint.ActivateConstraints(cons.ToArray());
 
 		UIKit.UIView.Animate(0.2, () => bar.Alpha = 1);
-		var ms = action == null ? 2500 : 8000;
+		var ms = action == null ? 2500 : 5000;
 		_ = Task.Delay(ms).ContinueWith(_ => MainThread.BeginInvokeOnMainThread(() => Hide(bar)));
 	}
 

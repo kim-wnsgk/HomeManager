@@ -12,7 +12,7 @@ namespace HomeManager.Core.Helpers
         [ObservableProperty] private string _toast = "";
         [ObservableProperty] private bool _toastCanUndo;
         private Action? _undo;
-        private readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(8) };
+        private readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(5) };   // 아래 버튼을 오래 가리지 않게
         private readonly DispatcherTimer _syncTimer = new() { Interval = TimeSpan.FromSeconds(20) };
 
         protected ModuleViewModelBase()
