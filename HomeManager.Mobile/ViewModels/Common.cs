@@ -67,7 +67,8 @@ public class EntryItem
 	public double PayIconFont { get; } = 6;
 	public string Title => string.IsNullOrWhiteSpace(Entry.Description) ? Entry.Category : Entry.Description;
 	public string MethodText { get; }
-	public string Sub => string.Join(" · ", new[] { Entry.Category, MethodText, Entry.Installment > 1 ? $"{Entry.Installment}개월" : "", string.IsNullOrEmpty(Entry.RecurringId) ? "" : "고정" }
+	// 내용이 없으면 제목이 분류라서 아래 줄에서는 분류를 빼서 같은 말이 두 번 안 나오게
+	public string Sub => string.Join(" · ", new[] { Title == Entry.Category ? "" : Entry.Category, MethodText, Entry.Installment > 1 ? $"{Entry.Installment}개월" : "", string.IsNullOrEmpty(Entry.RecurringId) ? "" : "고정" }
 		.Where(s => !string.IsNullOrWhiteSpace(s)).Distinct());
 	/// <summary>메모 한 줄 ("📝 메모") — 메모가 있을 때만 목록에 보임</summary>
 	public bool HasMemo => !string.IsNullOrWhiteSpace(Entry.Memo);

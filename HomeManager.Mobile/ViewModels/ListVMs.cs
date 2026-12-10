@@ -60,7 +60,8 @@ public partial class HistoryVM : PageVM
 	}
 	[RelayCommand] private void PrevMonth() { _range = null; Month = Month.AddMonths(-1); OnPropertyChanged(nameof(CategoryFilterText)); }
 	[RelayCommand] private void NextMonth() { _range = null; Month = Month.AddMonths(1); OnPropertyChanged(nameof(CategoryFilterText)); }
-	[RelayCommand] private void SetType(string t) => TypeFilter = t;
+	// 종류 칩: 한 번 누르면 그 종류만, 다시 누르면 전체
+	[RelayCommand] private void SetType(string t) => TypeFilter = TypeFilter == t ? "전체" : t;
 	[RelayCommand] private Task Add() => EntryPage.OpenAsync(new EntryEditorVM(null, Month.Month == DateTime.Today.Month && Month.Year == DateTime.Today.Year ? DateTime.Today : Month, Owner));
 	[RelayCommand] private Task Edit(EntryItem? i) => i == null ? Task.CompletedTask : EntryPage.OpenAsync(new EntryEditorVM(i.Entry, null, i.Entry.Owner));
 
@@ -119,7 +120,7 @@ public partial class HistoryVM : PageVM
 
 	public override void Refresh()
 	{
-		TypeChips = new[] { "전체" }.Concat(EntryTypes.List).Select(t => new Chip(t, t == TypeFilter)).ToList();
+		TypeChips = EntryTypes.List.Select(t => new Chip(t, t == TypeFilter)).ToList();
 		var q = Search.Trim();
 		// 검색어가 있으면 전체 기간에서 찾음
 		var (from, to) = q == "" ? (_range ?? (Month, Month.AddMonths(1).AddDays(-1))) : (new DateTime(2000, 1, 1), new DateTime(2100, 1, 1));
@@ -230,7 +231,9 @@ public partial class CalendarVM : PageVM
 		var entries = Store.Query(start, end, Owner).ToList();
 		var byDay = entries.GroupBy(e => e.Date.Date).ToDictionary(g => g.Key, g => g.ToList());
 		var maxExp = byDay.Where(kv => kv.Key.Month == Month.Month).Select(kv => kv.Value.Where(e => e.Type == EntryTypes.Expense).Sum(e => e.Amount)).DefaultIfEmpty(0).Max();
-		Cells = Enumerable.Range(0, 42).Select(i =>
+		// 다음 달 날짜만 있는 마지막 줄은 빼고 필요한 주만 (보통 5줄)
+		var weeks = ((int)first.DayOfWeek + DateTime.DaysInMonth(first.Year, first.Month) + 6) / 7;
+		Cells = Enumerable.Range(0, weeks * 7).Select(i =>
 		{
 			var d = start.AddDays(i);
 			byDay.TryGetValue(d, out var l);

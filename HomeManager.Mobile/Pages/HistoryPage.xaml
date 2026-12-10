@@ -3,33 +3,37 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:vm="clr-namespace:HomeManager.Mobile.ViewModels"
              x:Class="HomeManager.Mobile.Pages.HistoryPage">
-    <Grid RowDefinitions="Auto,Auto,Auto,Auto,*">
+    <Grid RowDefinitions="Auto,Auto,Auto,*">
         <Grid ColumnDefinitions="Auto,*,Auto" Padding="8,10,8,0">
             <Button Text="‹" Style="{StaticResource NavArrow}" Command="{Binding PrevMonthCommand}" />
             <Label Grid.Column="1" Text="{Binding MonthLabel}" FontSize="20" FontAttributes="Bold" TextColor="{StaticResource Text}" VerticalOptions="Center" HorizontalOptions="Center" />
             <Button Grid.Column="2" Text="›" Style="{StaticResource NavArrow}" Command="{Binding NextMonthCommand}" />
         </Grid>
-        <HorizontalStackLayout Grid.Row="1" Padding="12,4,12,0" BindableLayout.ItemsSource="{Binding OwnerChips}">
-            <BindableLayout.ItemTemplate>
-                <DataTemplate>
-                    <Button Style="{StaticResource Chip}" Text="{Binding Text}" BackgroundColor="{Binding Bg}" TextColor="{Binding Fg}" BorderColor="{Binding Border}"
-                            Command="{Binding Source={RelativeSource AncestorType={x:Type vm:HistoryVM}}, Path=SetOwnerCommand}" CommandParameter="{Binding Value}" />
-                </DataTemplate>
-            </BindableLayout.ItemTemplate>
-        </HorizontalStackLayout>
-        <ScrollView Grid.Row="2" Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
-            <HorizontalStackLayout Padding="12,0" BindableLayout.ItemsSource="{Binding TypeChips}">
-                <BindableLayout.ItemTemplate>
-                    <DataTemplate>
-                        <Button Style="{StaticResource Chip}" Text="{Binding Text}" BackgroundColor="{Binding Bg}" TextColor="{Binding Fg}" BorderColor="{Binding Border}"
-                                Command="{Binding Source={RelativeSource AncestorType={x:Type vm:HistoryVM}}, Path=SetTypeCommand}" CommandParameter="{Binding Value}" />
-                    </DataTemplate>
-                </BindableLayout.ItemTemplate>
+        <!-- 필터 한 줄: 누가 | 종류 (종류는 다시 누르면 전체로) -->
+        <ScrollView Grid.Row="1" Orientation="Horizontal" HorizontalScrollBarVisibility="Never">
+            <HorizontalStackLayout Padding="12,4,12,0">
+                <HorizontalStackLayout BindableLayout.ItemsSource="{Binding OwnerChips}">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate>
+                            <Button Style="{StaticResource Chip}" Text="{Binding Text}" BackgroundColor="{Binding Bg}" TextColor="{Binding Fg}" BorderColor="{Binding Border}"
+                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:HistoryVM}}, Path=SetOwnerCommand}" CommandParameter="{Binding Value}" />
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </HorizontalStackLayout>
+                <BoxView WidthRequest="1" HeightRequest="26" Color="{StaticResource Line}" VerticalOptions="Center" Margin="6,0,10,0" />
+                <HorizontalStackLayout BindableLayout.ItemsSource="{Binding TypeChips}">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate>
+                            <Button Style="{StaticResource Chip}" Text="{Binding Text}" BackgroundColor="{Binding Bg}" TextColor="{Binding Fg}" BorderColor="{Binding Border}"
+                                    Command="{Binding Source={RelativeSource AncestorType={x:Type vm:HistoryVM}}, Path=SetTypeCommand}" CommandParameter="{Binding Value}" />
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </HorizontalStackLayout>
             </HorizontalStackLayout>
         </ScrollView>
-        <VerticalStackLayout Grid.Row="3" Padding="12,0,12,6">
+        <VerticalStackLayout Grid.Row="2" Padding="12,4,12,6">
             <Border BackgroundColor="White" StrokeShape="RoundRectangle 12" Stroke="{StaticResource Line}" Padding="10,0">
-                <Entry Placeholder="검색 (내용, 분류, 카드, 금액…) — 전체 기간" Text="{Binding Search}" FontSize="14" ClearButtonVisibility="WhileEditing" />
+                <Entry Placeholder="🔍 검색 (내용·분류·카드·금액)" Text="{Binding Search}" FontSize="14" ClearButtonVisibility="WhileEditing" />
             </Border>
             <!-- 분류 필터 ('한눈에'에서 분류를 눌러 들어온 경우) -->
             <Button Text="{Binding CategoryFilterText}" IsVisible="{Binding HasCategoryFilter}" Command="{Binding ClearCategoryCommand}"
@@ -46,9 +50,9 @@
             </Grid>
         </VerticalStackLayout>
 
-        <CollectionView x:Name="EntryList" Grid.Row="4" ItemsSource="{Binding Groups}" IsGrouped="True" SelectionMode="None">
+        <CollectionView x:Name="EntryList" Grid.Row="3" ItemsSource="{Binding Groups}" IsGrouped="True" SelectionMode="None">
             <CollectionView.EmptyView>
-                <Label Text="이 달에는 내역이 없어요." Style="{StaticResource SubText}" HorizontalOptions="Center" Margin="0,40" />
+                <Label Text="이 달에는 내역이 없어요.&#10;아래 + 를 눌러 추가하세요." Style="{StaticResource SubText}" HorizontalOptions="Center" HorizontalTextAlignment="Center" Margin="0,40" />
             </CollectionView.EmptyView>
             <CollectionView.GroupHeaderTemplate>
                 <DataTemplate>
@@ -91,15 +95,15 @@
                     </Border>
                 </DataTemplate>
             </CollectionView.ItemTemplate>
-            <CollectionView.Footer><BoxView HeightRequest="90" Color="Transparent" /></CollectionView.Footer>
+            <CollectionView.Footer><ContentView HeightRequest="90" /></CollectionView.Footer>
         </CollectionView>
 
-        <Button Grid.Row="4" Text="+" FontSize="30" WidthRequest="60" HeightRequest="60" CornerRadius="30" Padding="0,-4,0,0"
+        <Button Grid.Row="3" Text="+" FontSize="30" WidthRequest="60" HeightRequest="60" CornerRadius="30" Padding="0,-4,0,0"
                 BackgroundColor="{StaticResource Brand}" TextColor="White" HorizontalOptions="End" VerticalOptions="End" Margin="0,0,18,18"
                 Command="{Binding AddCommand}" IsVisible="{Binding ShowAdd}" />
 
         <!-- 선택 삭제 (체크가 1개 이상일 때) -->
-        <Button Grid.Row="4" Text="{Binding DeleteCheckedText}" Command="{Binding DeleteCheckedCommand}" IsVisible="{Binding HasChecked}"
+        <Button Grid.Row="3" Text="{Binding DeleteCheckedText}" Command="{Binding DeleteCheckedCommand}" IsVisible="{Binding HasChecked}"
                 BackgroundColor="{StaticResource Expense}" TextColor="White" FontAttributes="Bold" CornerRadius="12" HeightRequest="48"
                 VerticalOptions="End" Margin="16,0,16,18" />
     </Grid>

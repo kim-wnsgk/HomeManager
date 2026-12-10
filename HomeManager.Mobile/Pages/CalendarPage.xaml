@@ -41,7 +41,7 @@
                         <s:MonthGrid Items="{Binding Cells}">
                             <s:MonthGrid.Template>
                                 <DataTemplate>
-                                    <Border HeightRequest="58" StrokeShape="RoundRectangle 10" StrokeThickness="1.5" Stroke="{Binding TodayRing}"
+                                    <Border HeightRequest="54" StrokeShape="RoundRectangle 10" StrokeThickness="1.5" Stroke="{Binding TodayRing}"
                                             BackgroundColor="{Binding Bg}" Opacity="{Binding Opacity}" Padding="0,3">
                                         <Border.GestureRecognizers>
                                             <TapGestureRecognizer Command="{Binding Source={RelativeSource AncestorType={x:Type vm:CalendarVM}}, Path=PickCommand}" CommandParameter="{Binding .}" />
