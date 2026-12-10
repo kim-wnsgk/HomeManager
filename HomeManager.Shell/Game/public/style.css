@@ -295,3 +295,4 @@ button.link { border: none; background: none; padding: 0 4px; cursor: pointer; c
 #arcade button.on { background: #ff8fab; color: #fff; font-weight: 700; }
 #arcade .atop { top: auto; bottom: 10px; }
 #arcade.playing #arcGames { display: none; }
+#trackSel { border: none; font: inherit; font-size: 13px; cursor: pointer; outline: none; }

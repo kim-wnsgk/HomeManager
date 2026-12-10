@@ -73,21 +73,44 @@ const SFX = {
 const SCALE = [261.6, 293.7, 329.6, 392.0, 440.0, 523.3, 587.3, 659.3, 784.0];
 const CHORDS = [[261.6, 329.6, 392.0], [220.0, 261.6, 329.6], [174.6, 220.0, 261.6], [196.0, 246.9, 293.7]];
 let musicStep = 0, musicTimer = null;
-function musicTick() {
-  if (!musicOn || chillScene) return;
-  try {
-    const a = audio(), t = a.currentTime + 0.05;
-    if (musicStep % 8 === 0) for (const f of CHORDS[(musicStep / 8) % 4]) tone(f / 2, t, 3.6, 0.025);
+// 🎵 주크박스: 곡마다 박자(ms)와 한 박에 할 일
+const JINGLE = [659, 659, 659, 0, 659, 659, 659, 0, 659, 784, 523, 587, 659, 0, 0, 0, 698, 698, 698, 698, 698, 659, 659, 659, 659, 587, 587, 659, 587, 0, 784, 0];
+const TRACKS = {
+  orgel: { name: '🎵 오르골', ms: 480, tick(t, s) {
+    if (s % 8 === 0) for (const f of CHORDS[(s / 8) % 4]) tone(f / 2, t, 3.6, 0.025);
     if (Math.random() < 0.7) tone(SCALE[Math.floor(Math.random() * SCALE.length)] * 2, t, 1.2, 0.03, 'triangle');
-    musicStep++;
-  } catch (e) { }
+  } },
+  waltz: { name: '🎹 피아노 왈츠', ms: 380, tick(t, s) {
+    const ch = CHORDS[Math.floor(s / 6) % 4], b = s % 3;
+    if (b === 0) tone(ch[0] / 2, t, 1.1, 0.045, 'triangle');
+    else for (const f of ch) tone(f, t, 0.35, 0.014, 'triangle');
+    if (b === 0 || Math.random() < 0.35) tone(ch[Math.floor(Math.random() * 3)] * 2, t + 0.02, 0.7, 0.03, 'sine');
+  } },
+  lofi: { name: '☕ 로파이', ms: 520, tick(t, s) {
+    const ch = [[220, 261.6, 329.6, 392], [174.6, 220, 261.6, 329.6], [196, 246.9, 293.7, 349.2], [164.8, 196, 246.9, 293.7]][Math.floor(s / 8) % 4];
+    if (s % 8 === 0) for (const f of ch) tone(f, t, 4.2, 0.016, 'sine');
+    if (s % 4 === 0) tone(55 * (s % 8 ? 1.5 : 1), t, 0.5, 0.06, 'sine');
+    if (s % 2 === 1) tone(5200, t, 0.03, 0.006, 'square');
+    if (Math.random() < 0.3) tone(ch[Math.floor(Math.random() * 4)] * 2, t + 0.12, 0.9, 0.022, 'triangle');
+  } },
+  carol: { name: '🎄 겨울 캐럴', ms: 260, tick(t, s) {
+    const f = JINGLE[s % JINGLE.length];
+    if (f) { tone(f, t, 0.3, 0.035, 'triangle'); tone(f * 2, t, 0.12, 0.008, 'sine'); }
+    if (s % 4 === 0) tone([131, 175, 196, 131][Math.floor(s / 8) % 4], t, 0.5, 0.04, 'sine');
+    if (s % 2 === 0) tone(2600 + (s % 4) * 200, t, 0.05, 0.006, 'square');
+  } },
+};
+let track = TRACKS[localStorage.getItem('ourhome.track')] ? localStorage.getItem('ourhome.track') : 'orgel';
+function musicTick() {
+  if (!musicOn || chillScene || arc) return;
+  try { TRACKS[track].tick(audio().currentTime + 0.05, musicStep); musicStep++; } catch (e) { }
 }
 function setMusic(on) {
   musicOn = on;
   localStorage.setItem('ourhome.music', on ? 'on' : 'off');
   $('#musicBtn').style.opacity = on ? 1 : 0.45;
-  if (on && !musicTimer) musicTimer = setInterval(musicTick, 480);
-  if (!on && musicTimer) { clearInterval(musicTimer); musicTimer = null; }
+  if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
+  if (on) musicTimer = setInterval(musicTick, TRACKS[track].ms);
 }
 
 // ---------- 알림 ----------
@@ -1853,6 +1876,9 @@ C.EMOTES.forEach((e, i) => {
 $('#soundBtn').textContent = soundOn ? '🔊' : '🔇';
 $('#soundBtn').onclick = () => { soundOn = !soundOn; localStorage.setItem('ourhome.sound', soundOn ? 'on' : 'off'); $('#soundBtn').textContent = soundOn ? '🔊' : '🔇'; if (soundOn && chillScene) startAmbience(chillScene); else if (!soundOn) stopAmbience(); };
 $('#musicBtn').onclick = () => setMusic(!musicOn);
+for (const [k, tr] of Object.entries(TRACKS)) { const o = document.createElement('option'); o.value = k; o.textContent = tr.name; $('#trackSel').appendChild(o); }
+$('#trackSel').value = track;
+$('#trackSel').onchange = e => { track = e.target.value; localStorage.setItem('ourhome.track', track); musicStep = 0; setMusic(true); toast(`${TRACKS[track].name} 틀었어요`); };
 $('#musicBtn').style.opacity = musicOn ? 1 : 0.45;
 setInterval(() => {
   $('#clock').textContent = new Date(now()).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
