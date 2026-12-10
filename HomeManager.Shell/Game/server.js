@@ -593,6 +593,20 @@ const ACTIONS = {
     pet.name = name;
     return { msg: name ? `${(C.PETS[pet.kind] || {}).icon} 이제 이름은 '${name}'이에요` : '이름을 지웠어요' };
   },
+  // 재주 부리기 (친밀도 하트 2개부터, 펫마다 10분에 한 번)
+  trick(p, b) {
+    const pet = findPet(b.id);
+    if (!pet) return '없는 친구예요';
+    if (C.petLevel(pet.fr) < 2) return `친밀도 하트 2개부터 재주를 부려요`;
+    const left = (pet.trickAt || 0) + 10 * 60 * 1000 - Date.now();
+    if (left > 0) return `${josa(petName(pet), '은', '는')} 숨 고르는 중이에요 (${Math.ceil(left / 60000)}분 뒤에)`;
+    const tricks = ['빙글빙글 돌기', '점프', '하이파이브', '데굴데굴 구르기', '두 발로 서기'];
+    const t = tricks[Math.floor(Math.random() * tricks.length)];
+    pet.trickAt = Date.now(); pet.trick = t; pet.happyAt = Date.now();
+    petFr(pet, 2, 'trick', 6);
+    addLove(1, 'pet', 10);
+    return { msg: `🎪 ${josa(petName(pet), '이', '가')} ${t}를 했어요! 👏👏`, data: { trick: t } };
+  },
   petAcc(p, b) {
     const pet = findPet(b.id);
     if (!pet) return '없는 친구예요';

@@ -1222,13 +1222,25 @@ function drawPet(pet, v, t) {
   const info = C.PETS[pet.kind];
   const n = now();
   const playing = pet.playAt && n - pet.playAt < 2500;
-  const hop = playing ? Math.abs(Math.sin(t * 9)) * 14 : v.moving ? Math.abs(Math.sin(t * 10 + pet.id)) * 4 : 0;
+  const tk = pet.trickAt ? (n - pet.trickAt) / 4000 : 9;
+  let hop = playing ? Math.abs(Math.sin(t * 9)) * 14 : v.moving ? Math.abs(Math.sin(t * 10 + pet.id)) * 4 : 0;
+  let spin = 0, stand = 0;
+  if (tk < 1) {
+    const tr = pet.trick || '';
+    if (tr.includes('돌기')) spin = tk * Math.PI * 6;
+    else if (tr.includes('점프')) hop = Math.abs(Math.sin(tk * Math.PI * 4)) * 26;
+    else if (tr.includes('구르기')) { spin = tk * Math.PI * 4; hop = 4; }
+    else if (tr.includes('서기')) stand = -0.5;
+    else hop = Math.abs(Math.sin(tk * Math.PI * 6)) * 10;
+  }
   const x = v.x * T, y = v.y * T;
   ctx.globalAlpha = 0.18; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(x, y + 10, 9, 3, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
   ctx.save(); ctx.translate(x, y - hop); if (v.dir === 'r') ctx.scale(-1, 1);
   if (v.sleep) ctx.rotate(-0.25);
+  if (spin) ctx.rotate(spin); if (stand) ctx.rotate(stand);
   emoji(info.icon, 0, 0, 24); ctx.restore();
   if (pet.acc) emoji(pet.acc, x + (v.dir === 'r' ? 6 : -6), y - 14 - hop, 12);
+  if (tk < 1) { for (let k = 0; k < 3; k++) emoji('⭐', x + Math.cos(t * 4 + k * 2.1) * 18, y - 18 + Math.sin(t * 4 + k * 2.1) * 10, 10, 1 - tk); emoji('👏', x, y - 34 - tk * 10, 14, 1 - tk); }
   if (v.sleep) emoji('💤', x + 12, y - 16 - Math.sin(t * 2) * 3, 12);
   else if (playing) emoji(['🎾', '🧶', '🪀', '🥏'][pet.id % 4], x + Math.sin(t * 6) * 18, y - 26 - Math.abs(Math.cos(t * 6)) * 12, 14);
   else if (pet.happyAt && n - pet.happyAt < 2500) emoji('💕', x, y - 24 - (n - pet.happyAt) / 200, 13);
@@ -1616,6 +1628,7 @@ function renderPets() {
           <button data-a="treat" ${treated || !(S.storage.treat > 0) ? 'disabled' : ''} title="상점에서 🦴 간식을 사요">🦴 간식 (${S.storage.treat || 0})</button>
           <button data-a="play" ${playLeft > 0 ? 'disabled' : ''}>🎾 ${playLeft > 0 ? `${Math.ceil(playLeft / 60000)}분 뒤` : '놀아 주기'}</button>
           <button data-a="walk" class="${pet.follow === me.name ? 'on' : ''}">${pet.follow === me.name ? '🏡 집에 보내기' : '🦮 산책 가기'}</button>
+          <button data-a="trick" ${lv < 2 ? 'disabled title="친밀도 하트 2개부터"' : ''} style="grid-column: span 2">🎪 재주 보여 줘! ${lv < 2 ? '(하트 2개부터)' : ''}</button>
         </div>
         <div class="petacc">${C.PET_ACC.map(a => `<button data-acc="${a.icon}" class="${(pet.acc || '') === a.icon ? 'sel' : ''}" ${lv < a.lv ? `disabled title="하트 ${a.lv}개부터"` : ''}>${a.icon || '✕'}</button>`).join('')}</div>`;
       card.querySelectorAll('button[data-a]').forEach(b => {
@@ -1633,6 +1646,7 @@ function renderPets() {
           else if (a === 'treat') { SFX.pet(); burst(vv.x, vv.y - 0.5, '🦴', 4); }
           else if (a === 'play') { SFX.pet(); burst(vv.x, vv.y - 0.5, r.data.toy, 5); }
           else if (a === 'walk') SFX.step();
+          else if (a === 'trick') { beep([523, 659, 784, 1047], 'triangle'); burst(vv.x, vv.y - 0.6, '⭐', 8); }
         };
       });
       card.querySelectorAll('button[data-acc]').forEach(b => { b.onclick = () => act('petAcc', { id: pet.id, acc: b.dataset.acc }); });
@@ -2710,6 +2724,17 @@ function arcStart() {
     Object.assign(base, { cards: deck.map(e => ({ e, open: false, done: false, f: 0, doneAt: 0 })), sel: [], moves: 0, lock: 0, peek: 1.6 });
     base.cards.forEach(c => { c.open = true; });   // 처음 1.6초 살짝 보여 주기
   }
+  if (g === 'puzzle') {
+    const n = 3, tiles = [...Array(n * n).keys()];   // 마지막(8)이 빈칸
+    let empty = n * n - 1;
+    for (let k = 0; k < 160; k++) {   // 풀 수 있게 빈칸을 무작위로 움직여 섞음
+      const ex = empty % n, ey = Math.floor(empty / n), nb = [];
+      if (ex > 0) nb.push(empty - 1); if (ex < n - 1) nb.push(empty + 1); if (ey > 0) nb.push(empty - n); if (ey < n - 1) nb.push(empty + n);
+      const j = nb[Math.floor(Math.random() * nb.length)];
+      [tiles[empty], tiles[j]] = [tiles[j], tiles[empty]]; empty = j;
+    }
+    Object.assign(base, { n, tiles, moves: 0, img: puzzleImage(), anim: {} });
+  }
   if (g === 'hearts') Object.assign(base, { hearts: [], nextBeat: 1.2, lives: 5, time: 60, mi: 0, pulse: 0, judge: null, travel: 1.7 });
   arc = base;
   beep([523, 659, 784], 'triangle');
@@ -2725,6 +2750,60 @@ async function arcEnd(reason) {
 function arcPop(x, y, text, color = '#fff', size = 20) { arc.pops.push({ x, y, text, color, size, life: 0.9 }); }
 
 // --- 입력 ---
+// --- 우리 사진 퍼즐 ---
+function puzzleImage() {
+  const ph = S.photos && S.photos[S.photos.length - 1];
+  const src = document.createElement('canvas'); src.width = 420; src.height = 420;
+  const g = src.getContext('2d');
+  // 사진이 없거나 아직 안 불러왔으면 지금 우리집 그림
+  const sz = Math.min(cv.width, cv.height);
+  g.drawImage(cv, (cv.width - sz) / 2, 0, sz, sz, 0, 0, 420, 420);
+  if (ph) {
+    const im = new Image();
+    im.onload = () => { const s2 = Math.min(im.width, im.height); g.drawImage(im, (im.width - s2) / 2, (im.height - s2) / 2, s2, s2, 0, 0, 420, 420); };
+    im.src = '/photos/' + ph.file;
+  }
+  return src;
+}
+const PZ = { size: 420 };
+function puzzleRect() { return { x: (W - PZ.size) / 2, y: (H - PZ.size) / 2 + 10 }; }
+function puzzleClick(x, y) {
+  const a = arc, n = a.n, r = puzzleRect(), cs = PZ.size / n;
+  const cx = Math.floor((x - r.x) / cs), cy = Math.floor((y - r.y) / cs);
+  if (cx < 0 || cy < 0 || cx >= n || cy >= n) return;
+  const i = cy * n + cx, e = a.tiles.indexOf(n * n - 1), ex = e % n, ey = Math.floor(e / n);
+  if (Math.abs(ex - cx) + Math.abs(ey - cy) !== 1) return;
+  [a.tiles[i], a.tiles[e]] = [a.tiles[e], a.tiles[i]];
+  a.anim[a.tiles[e]] = { from: i, at: a.clock };
+  a.moves++;
+  if (soundOn) beep([660 + (a.moves % 5) * 60], 'triangle');
+  if (a.tiles.every((v, k) => v === k)) {
+    a.score = Math.max(40, 300 - a.moves * 3 - Math.floor(a.clock));
+    a.solved = a.clock;
+    setTimeout(() => arcEnd('clear'), 900);
+  }
+}
+function puzzleUpdate(dt) { if (!arc.solved) arc.clock += dt; arc.score = Math.max(40, 300 - arc.moves * 3 - Math.floor(arc.clock)); }
+function puzzleDraw(t) {
+  const c = ac, a = arc;
+  const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#fdf1e6'); g.addColorStop(1, '#f6e3f1');
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+  if (a.phase !== 'play') return;
+  const n = a.n, r = puzzleRect(), cs = PZ.size / n, ss = a.img.width / n;
+  c.fillStyle = 'rgba(120,90,80,.15)'; rr(c, r.x - 8, r.y - 8, PZ.size + 16, PZ.size + 16, 14); c.fill();
+  // 오른쪽 아래 작은 완성 그림
+  c.globalAlpha = 0.9; c.drawImage(a.img, W - 130, H - 130, 110, 110); c.globalAlpha = 1;
+  a.tiles.forEach((v, i) => {
+    if (v === n * n - 1 && !a.solved) return;
+    let px = r.x + (i % n) * cs, py = r.y + Math.floor(i / n) * cs;
+    const an = a.anim[v];
+    if (an && a.clock - an.at < 0.15) { const k = (a.clock - an.at) / 0.15, fx = r.x + (an.from % n) * cs, fy = r.y + Math.floor(an.from / n) * cs; px = fx + (px - fx) * k; py = fy + (py - fy) * k; }
+    c.drawImage(a.img, (v % n) * ss, Math.floor(v / n) * ss, ss, ss, px + 2, py + 2, cs - 4, cs - 4);
+    if (!a.solved) { c.strokeStyle = 'rgba(255,255,255,.8)'; c.lineWidth = 2; c.strokeRect(px + 2, py + 2, cs - 4, cs - 4); }
+  });
+  if (a.solved) { const k = Math.min(1, (a.clock - a.solved + 0.01) * 2); c.strokeStyle = `rgba(255,210,90,${k})`; c.lineWidth = 6; rr(c, r.x - 4, r.y - 4, PZ.size + 8, PZ.size + 8, 12); c.stroke(); }
+}
+
 function arcKeyDown(e) {
   const k = e.key.toLowerCase();
   if (e.key === 'Escape') { closeArcade(); return; }
@@ -2747,6 +2826,7 @@ acv.addEventListener('click', e => {
   if (arc.phase === 'menu') { arcStart(); return; }
   if (arc.phase === 'over') { if (performance.now() - arc.overAt > 700) arc = { game: arc.game, phase: 'menu' }; return; }
   if (arc.game === 'cards') cardClick(p.x, p.y);
+  else if (arc.game === 'puzzle') puzzleClick(p.x, p.y);
   else if (arc.game === 'hearts') heartPress();
 });
 
@@ -3008,7 +3088,7 @@ function arcMenuDraw(t) {
   c.fillStyle = '#ff8fab'; rr(c, -110, -26, 220, 52, 26); c.fill();
   arcText(c, '▶ 시작 (Space)', 0, 1, 20, '#fff');
   c.restore();
-  const help = { stars: '← → 또는 마우스로 바구니 움직이기 · 💣 3번이면 끝', cards: '카드를 눌러 뒤집어요 · 적게 뒤집을수록 높은 점수', hearts: 'Space 또는 클릭 · 하트를 5번 놓치면 끝' }[arc.game];
+  const help = { stars: '← → 또는 마우스로 바구니 움직이기 · 💣 3번이면 끝', cards: '카드를 눌러 뒤집어요 · 적게 뒤집을수록 높은 점수', hearts: 'Space 또는 클릭 · 하트를 5번 놓치면 끝', puzzle: '빈칸 옆 조각을 눌러 옮겨요 · 오른쪽 아래가 완성 그림' }[arc.game];
   arcText(c, help, W / 2, 448, 12.5, '#9a8a83', false);
 }
 function arcHudDraw() {
@@ -3020,7 +3100,7 @@ function arcHudDraw() {
     c.fillStyle = dark ? 'rgba(255,255,255,.2)' : 'rgba(0,0,0,.08)'; rr(c, W / 2 - 120, 16, 240, 10, 5); c.fill();
     c.fillStyle = a.time < 10 ? '#ff6b6b' : '#7ad48a'; rr(c, W / 2 - 120, 16, 240 * Math.max(0, a.time / 60), 10, 5); c.fill();
     arcText(c, `${Math.ceil(a.time)}초`, W / 2, 40, 12, ink, false);
-  } else arcText(c, `⏱ ${Math.floor(a.clock)}초 · ${a.moves}번 뒤집음`, W / 2, 26, 14, ink, false);
+  } else arcText(c, `⏱ ${Math.floor(a.clock)}초 · ${a.moves}번 ${a.game === 'puzzle' ? '옮김' : '뒤집음'}`, W / 2, 26, 14, ink, false);
   if (a.lives != null) arcText(c, '❤️'.repeat(Math.max(0, a.lives)) + '🤍'.repeat(Math.max(0, (a.game === 'hearts' ? 5 : 3) - a.lives)), W - 20, 28, 18, ink, false, 'right');
   const mate = arcMate();
   if (mate) arcText(c, `👫 ${mate.name} ${C.ARCADE[mate.arc.g].icon} ${mate.arc.s}점`, W - 20, 56, 13, dark ? '#ffb3c6' : '#e86d8c', true, 'right');
@@ -3048,6 +3128,7 @@ function arcFrame(tMs) {
   if (a.phase === 'play') {
     if (a.game === 'stars') starsUpdate(dt);
     else if (a.game === 'cards') cardsUpdate(dt);
+    else if (a.game === 'puzzle') puzzleUpdate(dt);
     else heartsUpdate(dt);
     if (arc && arc.pops) for (let i = arc.pops.length - 1; i >= 0; i--) { arc.pops[i].life -= dt; if (arc.pops[i].life <= 0) arc.pops.splice(i, 1); }
     if (arc && arc.shake > 0) arc.shake = Math.max(0, arc.shake - dt);
@@ -3056,7 +3137,7 @@ function arcFrame(tMs) {
   if (!arc) { arcLoop = false; return; }
   const game = arc.game;
   $('#arcade').classList.toggle('playing', arc.phase === 'play');
-  if (game === 'stars') starsDraw(t); else if (game === 'cards') cardsDraw(t); else heartsDraw(t);
+  if (game === 'stars') starsDraw(t); else if (game === 'cards') cardsDraw(t); else if (game === 'puzzle') puzzleDraw(t); else heartsDraw(t);
   if (arc.phase === 'menu') arcMenuDraw(t);
   else if (arc.phase === 'play') arcHudDraw();
   else { if (arc.game === 'stars' || arc.game === 'hearts') { /* 바탕만 */ } arcOverDraw(t); }

@@ -296,6 +296,7 @@
       { id: 'star300', name: '별똥별 사냥꾼', icon: '🌠', stat: 'best_stars', n: 300, reward: 100 },
       { id: 'heart300', name: '박자 천재', icon: '💓', stat: 'best_hearts', n: 300, reward: 100 },
       { id: 'cards250', name: '기억력 왕', icon: '🃏', stat: 'best_cards', n: 250, reward: 80 },
+      { id: 'puzzle200', name: '퍼즐 장인', icon: '🧩', stat: 'best_puzzle', n: 200, reward: 80 },
     ],
 
     WALL_COLORS: ['#f3e3d3', '#fde2e4', '#e2ece9', '#dfe7fd', '#fff1c1', '#e8dff5', '#d6e5c3', '#c9b8a8'],
@@ -324,6 +325,7 @@
       stars: { name: '별똥별 받기', icon: '🌠', desc: '바구니로 별을 받아요. 폭탄은 피하고!', per: 5 },
       cards: { name: '짝 맞추기', icon: '🃏', desc: '같은 그림 두 장을 찾아요', per: 6 },
       hearts: { name: '하트 리듬', icon: '💓', desc: '하트가 원에 닿을 때 박자 맞춰 눌러요', per: 5 },
+      puzzle: { name: '우리 사진 퍼즐', icon: '🧩', desc: '앨범의 최근 사진을 맞춰요 (사진이 없으면 우리집 그림)', per: 6 },
     },
     ARCADE_CAP: 150,
     ARCADE_TOGETHER: 1.5,   // 둘이 동시에 하면 코인 1.5배
@@ -711,7 +713,7 @@
       case 'seafish': return Object.entries(state.fishCaught || {}).reduce((a, [k, n]) => a + (C.FISH[k] && C.FISH[k].where === 'sea' ? n : 0), 0);
       case 'petmax': return (state.pets || []).reduce((a, p) => Math.max(a, C.petLevel(p.fr)), 0);
       case 'visited': return Object.keys(state.visited || {}).length;
-      case 'best_stars': case 'best_cards': case 'best_hearts': return Math.max(0, ...Object.values(((state.arcade || {}).best || {})[stat.slice(5)] || {}));
+      case 'best_stars': case 'best_cards': case 'best_hearts': case 'best_puzzle': return Math.max(0, ...Object.values(((state.arcade || {}).best || {})[stat.slice(5)] || {}));
       case 'uplv': return Object.keys(C.UPGRADES).reduce((a, k) => a + C.upLv(state, k), 0);
       default: return s[stat] || 0;
     }
