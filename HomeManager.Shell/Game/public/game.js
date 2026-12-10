@@ -174,7 +174,7 @@ function drawConfetti(c) {
   c.globalAlpha = 1;
 }
 let fadeAt = 0;   // 지도 바뀔 때 살짝 어두워졌다 밝아짐
-const BIG = /애정 레벨|업적 달성|이심전심|황금|7일 선물|크리스마스|네잎클로버|최고 기록/;
+const BIG = /애정 레벨|업적 달성|이심전심|황금|7일 선물|크리스마스|네잎클로버|최고 기록|더 친해졌어요|아늑함 단계/;
 
 function connect() {
   if (es) es.close();
@@ -348,6 +348,7 @@ function interactables() {
     list.push({ kind: 'mail', x: C.MAILBOX.x + 0.5, y: C.MAILBOX.y + 0.5 });
     list.push({ kind: 'tree', x: C.TREE.x + 0.5, y: C.TREE.y + 0.5 });
     list.push({ kind: 'desk', x: C.DESK.x + 0.5, y: C.DESK.y + 0.5 });
+    if (C.weather(todayKey()) === 'snow' && S && S.snowDay !== todayKey()) list.push({ kind: 'snowpile', x: C.SNOW_SPOT.x + 0.5, y: C.SNOW_SPOT.y + 0.5 });
   } else {
     for (const p of C.MAPS[map].props) if (p.kind) list.push({ kind: p.kind, x: p.x + (p.w || 1) / 2, y: p.y + (p.h || 1) / 2, r: p.r });
     if (C.MAPS[map].forage) C.MAPS[map].forage.forEach((s, i) => { if (forageReady(i, map)) list.push({ kind: 'forage', idx: i, k: s.k, x: s.x + 0.5, y: s.y + 0.5 }); });
@@ -386,6 +387,7 @@ function describe(it) {
   if (it.kind === 'mail') return '[Space] 💌 편지함 열기';
   if (it.kind === 'tree') return `[Space] 🌳 우리 나무 보기 (함께한 날 ${S.days.length}일)` + (appleReady() ? ' · 🍎 사과가 열렸어요' : '') + (santaReady() ? ' · 🎁 산타 선물이 있어요!' : '');
   if (it.kind === 'gift') return '[Space] 🎁 반짝이는 게 있어요! 열어 보기';
+  if (it.kind === 'snowpile') return '[Space] ⛄ 둘이 같이 눈사람 만들기';
   if (it.kind === 'swing') return '[Space] 🎠 그네 타기 (둘이 같이 타면 💗)';
   if (it.kind === 'scope') return '[Space] 🔭 망원경으로 별 보기 (별멍)';
   if (it.kind === 'picnic') return '[Space] 🧺 피크닉: 만든 요리를 둘이 나눠 먹으면 💗 2배';
@@ -434,6 +436,7 @@ async function interact(it) {
     return;
   }
   if (it.kind === 'scope') { enterChill('stars'); return; }
+  if (it.kind === 'snowpile') { const r = await act('snowman'); if (r) { SFX.harvest(); burst(it.x, it.y - 0.5, '❄️', 10); celebrate('⛄ 눈사람 완성!'); } return; }
   if (it.kind === 'swing' || it.kind === 'picnic') {
     const r = await act(it.kind);
     if (r) { SFX.pet(); burst(it.x, it.y - 0.8, it.kind === 'swing' ? '💗' : '😋', 8); }
@@ -1165,8 +1168,34 @@ function drawBanner() {
   ctx.fillText(banner.text, W / 2, 66);
   ctx.globalAlpha = 1;
 }
+const petals = Array.from({ length: 40 }, (_, i) => ({ x: rand(i * 5.3) * W, y: rand(i * 9.1) * H, s: 20 + rand(i * 2.2) * 30, w: rand(i * 4.4) * 6, r: rand(i) * 6 }));
+let shoot = null, shootNext = 0;
 function drawWeather(dt) {
   const w = C.weather(todayKey());
+  // 꽃 언덕: 벚꽃잎이 살랑살랑
+  if (self.map === 'hill' && w !== 'rain') {
+    for (const f of petals) {
+      f.y += f.s * dt; f.w += dt * 1.3; f.r += dt * 2; f.x += Math.sin(f.w) * 18 * dt + 10 * dt;
+      if (f.y > H) { f.y = -6; f.x = Math.random() * W; }
+      if (f.x > W) f.x = 0;
+      ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.r); ctx.fillStyle = 'rgba(255,183,205,.85)';
+      ctx.beginPath(); ctx.ellipse(0, 0, 4, 2.4, 0, 0, 7); ctx.fill(); ctx.restore();
+    }
+  }
+  // 밤하늘 별똥별 (가끔)
+  const tt = performance.now();
+  if (darkness() > 0.35 && w !== 'rain' && w !== 'snow') {
+    if (!shoot && tt > shootNext) { shoot = { x: Math.random() * W * 0.7 + W * 0.2, y: Math.random() * H * 0.25, at: tt }; shootNext = tt + 7000 + Math.random() * 12000; }
+    if (shoot) {
+      const k = (tt - shoot.at) / 900;
+      if (k >= 1) shoot = null;
+      else {
+        const x = shoot.x - k * 260, y = shoot.y + k * 120;
+        const g = ctx.createLinearGradient(x, y, x + 70, y - 32); g.addColorStop(0, `rgba(255,255,230,${1 - k})`); g.addColorStop(1, 'rgba(255,255,230,0)');
+        ctx.strokeStyle = g; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 70, y - 32); ctx.stroke();
+      }
+    }
+  }
   if (w === 'snow') {
     ctx.fillStyle = 'rgba(255,255,255,.85)';
     ctx.beginPath();
@@ -1311,6 +1340,12 @@ function draw(t) {
     sprites.push({ y: C.TREE.y + 0.95, d: () => drawTree(t) });
     sprites.push({ y: C.MAILBOX.y + 0.9, d: () => drawMailbox(t) });
     sprites.push({ y: C.DESK.y + 0.9, d: () => drawDesk() });
+    if (C.weather(todayKey()) === 'snow' && S.snowDay !== todayKey()) sprites.push({ y: C.SNOW_SPOT.y + 0.8, d: () => {
+      const x = C.SNOW_SPOT.x * T + T / 2, y = C.SNOW_SPOT.y * T + T / 2;
+      ctx.fillStyle = '#fbfdff'; ctx.beginPath(); ctx.ellipse(x, y + 8, 18, 9, 0, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(x - 6, y + 2, 8, 0, 7); ctx.arc(x + 7, y + 4, 6, 0, 7); ctx.fill();
+      if (Math.sin(t * 3) > 0.3) emoji('✨', x + 14, y - 8, 10);
+    } });
   } else {
     for (const p of C.MAPS[map].props) sprites.push({ y: p.y + (p.h || 1) - 0.1, d: () => drawProp(p, t) });
   }
@@ -1623,6 +1658,10 @@ function renderPets() {
 }
 function renderInventory() {
   if (!S) return;
+  const cz = C.cozy(S), lv = C.cozyLevel(cz), cur = C.COZY[lv], next = C.COZY[lv + 1];
+  const pct = next ? Math.floor((cz - (cur ? cur.at : 0)) / (next.at - (cur ? cur.at : 0)) * 100) : 100;
+  const czHtml = `<div class="lv">🏠 ${cur ? cur.name : '텅 빈 집'}</div><div class="muted small">아늑함 ${cz}${next ? ` · 다음 '${next.name}'까지 ${next.at - cz} (보상 ${next.reward}코인)` : ' · 최고 단계!'}<br>값진 물건, 여러 종류를 놓을수록 올라가요</div><div class="bar"><i style="width:${pct}%"></i></div>`;
+  renderIf('cozyCard', czHtml, b => { b.innerHTML = czHtml; });
   if (selItem && !(S.inventory[selItem] > 0)) selItem = null;
   renderIf('inventory', JSON.stringify(S.inventory) + '|' + selItem, box => {
     box.innerHTML = '';

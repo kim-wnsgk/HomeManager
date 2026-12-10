@@ -781,6 +781,17 @@ const ACTIONS = {
     state.items.push({ id: state.nextId++, kind, x, y });
     take(state.inventory, kind);
     bump('place');
+    // 아늑함 단계 보상 (단계마다 한 번)
+    state.cozyDone = state.cozyDone || {};
+    const lv = C.cozyLevel(C.cozy(state));
+    for (let i = 0; i <= lv; i++) {
+      if (state.cozyDone[i]) continue;
+      state.cozyDone[i] = Date.now();
+      const c = C.COZY[i];
+      state.coins += c.reward;
+      const t = `🏠 집 아늑함 단계 달성: '${c.name}' (+${c.reward}코인)`;
+      sysChat(t); notice(t);
+    }
   },
   pickup(p, b) {
     const i = state.items.findIndex(o => o.id === Number(b.id));
@@ -988,6 +999,23 @@ const ACTIONS = {
     if (newBest && score >= 50) { const t = `${g.icon} ${p.name}님 ${g.name} 최고 기록 ${score}점!`; sysChat(t); notice(t, p.pid); }
     const capMsg = coins === 0 && score >= g.per ? ' (오늘 받을 코인은 다 받았어요)' : '';
     return { msg: `${g.icon} ${score}점${newBest ? ' 🏆 최고 기록!' : ''} · +${coins}코인${mate ? ` · 👫 ${mate.name}님과 같이 해서 1.5배` : ''}${capMsg}`, data: { coins, newBest, together: !!mate } };
+  },
+  // 눈 오는 날: 둘이 같이 눈을 굴려 눈사람 (하루 한 번, 가방에 ⛄)
+  snowman(p) {
+    if ((p.map || 'home') !== 'home' || Math.hypot(C.SNOW_SPOT.x + 0.5 - p.x, C.SNOW_SPOT.y + 0.5 - p.y) > 1.9) return '눈 더미 가까이 가야 해요';
+    if (C.weather(today()) !== 'snow') return '눈이 와야 만들 수 있어요 ❄️';
+    if (state.snowDay === today()) return '오늘 눈사람은 벌써 만들었어요. 꾸미기 탭에서 놓아 보세요';
+    const o = partnerNear(p, 3);
+    if (!o) return '⛄ 혼자 굴리기엔 눈덩이가 너무 커요. 둘이 같이 해요!';
+    state.snowDay = today();
+    give(state.inventory, 'snowman');
+    const now = Date.now();
+    p.emote = '🤗'; p.emoteAt = now; o.emote = '🤗'; o.emoteAt = now; dirtyPlayers = true;
+    bump('snowman');
+    const got = addLove(6);
+    const t = `⛄ ${p.name}님과 ${o.name}님이 함께 눈사람을 만들었어요! 💗+${got} (가방에 ⛄)`;
+    sysChat(t); notice(t, p.pid);
+    return { msg: t };
   },
   delphoto(p, b) {
     const i = state.photos.findIndex(x => x.id === Number(b.id));

@@ -12,7 +12,8 @@
     PLOTS: [[14, 2], [16, 2], [18, 2], [14, 4], [16, 4], [18, 4], [14, 6], [16, 6], [18, 6], [20, 2], [20, 4], [20, 6], [14, 8], [18, 8], [20, 8]],
     TREE: { x: 19, y: 10 },
     MAILBOX: { x: 8, y: 11 },
-    DESK: { x: 10, y: 8 },  // 집 안 일기장 책상 (HomeManager 일기와 연결)
+    DESK: { x: 10, y: 8 },
+    SNOW_SPOT: { x: 9, y: 12 },   // 눈 오는 날 둘이 눈사람 만드는 곳  // 집 안 일기장 책상 (HomeManager 일기와 연결)
     POND: [[2, 11], [3, 11], [2, 12], [3, 12], [4, 12]],
     POND_CENTER: { x: 3.2, y: 12 },
     FORAGE_SLOT: 3 * HOUR,  // 숲 열매가 다시 열리는 간격
@@ -289,6 +290,7 @@
       { id: 'explore5', name: '꽃 언덕까지', icon: '🌸', stat: 'visited', n: 5, reward: 40 },
       { id: 'swing10', name: '그네 10번', icon: '🎠', stat: 'swing', n: 10, reward: 70 },
       { id: 'santa', name: '산타가 다녀갔어요', icon: '🎅', stat: 'santa', n: 1, reward: 30 },
+      { id: 'snowman', name: '함께 만든 눈사람', icon: '⛄', stat: 'snowman', n: 1, reward: 40 },
       { id: 'arc10', name: '오락실 단골', icon: '🕹️', stat: 'arcade', n: 10, reward: 60 },
       { id: 'arcTogether', name: '같이 하니까 더 재밌어', icon: '👫', stat: 'arcadeTogether', n: 5, reward: 80 },
       { id: 'star300', name: '별똥별 사냥꾼', icon: '🌠', stat: 'best_stars', n: 300, reward: 100 },
@@ -718,6 +720,17 @@
   C.goodInfo = function (key) {
     return C.SEEDS[key] || C.FISH[key] || C.FORAGE[key] || C.TOOLS[key] || null;
   };
+  // 집 아늑함: 놓인 물건 값 + 종류가 다양할수록. 단계마다 한 번 보상
+  C.COZY = [
+    { at: 50, name: '새 보금자리', reward: 30 }, { at: 120, name: '포근한 집', reward: 60 }, { at: 250, name: '아늑한 집', reward: 120 },
+    { at: 450, name: '사랑스러운 집', reward: 200 }, { at: 800, name: '꿈의 집', reward: 400 }, { at: 1300, name: '우리만의 궁전', reward: 700 },
+  ];
+  C.cozy = function (state) {
+    const items = state.items || [];
+    const kinds = new Set(items.map(o => o.kind)).size;
+    return Math.floor(items.reduce((a, o) => a + ((C.ITEMS[o.kind] || {}).price || 0), 0) / 10) + kinds * 3;
+  };
+  C.cozyLevel = function (score) { let lv = -1; C.COZY.forEach((c, i) => { if (score >= c.at) lv = i; }); return lv; };
   C.moodOf = name => C.MOODS.find(m => m.name === name) || null;
 
   if (typeof module !== 'undefined' && module.exports) module.exports = C;
