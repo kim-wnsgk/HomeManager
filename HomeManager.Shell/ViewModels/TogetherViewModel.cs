@@ -158,8 +158,27 @@ namespace HomeManager.Shell.ViewModels
         // ── 탭 ──
         public const string TabRequest = "부탁", TabWish = "상의", TabMemory = "추억";
         private static string _lastTab = TabRequest;
-        [ObservableProperty] private string _tab = _lastTab;
-        partial void OnTabChanged(string value) => _lastTab = value;
+        [ObservableProperty] private string _tab = _lastTab == "게임" ? TabRequest : _lastTab;   // 게임은 이제 왼쪽 메뉴
+        partial void OnTabChanged(string value)
+        {
+            _lastTab = value;
+            if (value is TabQuestion or TabNotes) _lastHeart = value;
+            if (value is TabMemory or TabDate) _lastMemory = value;
+            foreach (var p in new[] { nameof(Group), nameof(IsHeartGroup), nameof(IsMemoryGroup), nameof(IsSingleGroup) }) OnPropertyChanged(p);
+        }
+        // ── 큰 탭 4개: 부탁 · 상의 · 마음(오늘의 질문·마음 쪽지) · 추억(추억 기록·데이트 뽑기). 게임은 왼쪽 메뉴로 따로 ──
+        public const string GroupHeart = "마음";
+        private static string _lastHeart = TabQuestion, _lastMemory = TabMemory;
+        public string Group
+        {
+            get => Tab is TabQuestion or TabNotes ? GroupHeart : Tab is TabDate ? TabMemory : Tab;
+            set { if (value != null) Tab = value switch { GroupHeart => _lastHeart, TabMemory => _lastMemory, _ => value }; }
+        }
+        public bool IsHeartGroup => Group == GroupHeart;
+        public bool IsMemoryGroup => Group == TabMemory;
+        public bool IsSingleGroup => !IsHeartGroup && !IsMemoryGroup;
+        [ObservableProperty] private string _heartTabText = "마음";
+        [ObservableProperty] private string _memorySubText = "추억 기록";
         [ObservableProperty] private string _requestTabText = "부탁";
         [ObservableProperty] private string _wishTabText = "사고 싶은 것 · 상의";
         [ObservableProperty] private string _memoryTabText = "추억";
@@ -460,8 +479,11 @@ namespace HomeManager.Shell.ViewModels
             var nReq = ForMe.Count; var nWish = AskedRows.Count + SpendRows.Count;
             RequestTabText = nReq > 0 ? $"부탁  {nReq}" : "부탁";
             WishTabText = nWish > 0 ? $"사고 싶은 것 · 상의  {nWish}" : "사고 싶은 것 · 상의";
-            MemoryTabText = PlanRows.Count > 0 ? $"추억 · 가고 싶은 곳 {PlanRows.Count}" : "추억";
+            MemoryTabText = "추억 · 데이트";
+            MemorySubText = PlanRows.Count > 0 ? $"추억 · 가고 싶은 곳 {PlanRows.Count}" : "추억 기록";
             RefreshHearts();   // 오늘의 질문 · 마음 쪽지 (TogetherViewModel.Heart.cs)
+            var heartN = (QuestionTabText.EndsWith("1") ? 1 : 0) + UnreadCount;
+            HeartTabText = heartN > 0 ? $"마음  {heartN}" : "마음";
             var pend = PendingText();
             Summary = $"나는 {me} · " + (pend == "" ? "확인할 게 없어요 🙂" : pend);
         }

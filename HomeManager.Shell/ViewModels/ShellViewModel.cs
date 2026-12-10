@@ -231,7 +231,7 @@ namespace HomeManager.Shell.ViewModels
         [RelayCommand] private void NavigateAppSettings() => Navigate("AppSettings", AppState.Transaction);
         [RelayCommand] private void NavigateChangeLog()   => Navigate("ChangeLog",   AppState.Idle);
         /// <summary>우리집 게임은 이제 '우리 둘' 안의 탭 (알림·다른 곳에서 부르면 그 탭을 열어 줌)</summary>
-        [RelayCommand] private void NavigateOurHome() { Navigate("Together", AppState.Idle); _together!.Tab = TogetherViewModel.TabGame; }
+        [RelayCommand] private void NavigateOurHome() => Navigate("OurHome", AppState.Idle);   // 게임은 왼쪽 메뉴에 따로 (우리 둘 탭에서 뺌)
 
         [RelayCommand]
         private void ClearAllAlarms() { AlarmMgr.ClearAll(); RefreshAlarm(); }
@@ -281,7 +281,7 @@ namespace HomeManager.Shell.ViewModels
 
         private TogetherViewModel CreateTogether()
         {
-            TogetherViewModel.GameFactory = ShowOurHome;   // 우리집 게임 탭 (처음 열 때 만듦)
+            TogetherViewModel.GameFactory = null;   // 게임은 우리 둘 탭이 아니라 왼쪽 메뉴에서 엶
             return new TogetherViewModel();
         }
 

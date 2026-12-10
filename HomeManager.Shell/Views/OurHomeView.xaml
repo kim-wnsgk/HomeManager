@@ -130,7 +130,7 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                             <TextBlock Style="{StaticResource SubText}" Margin="0,8,0,0" TextWrapping="Wrap"
-                                       Text="서버가 안 보이면: 서버 PC에서 HomeManager를 켜고 '우리 둘 › 우리집 게임'을 한 번 열어 둔 뒤 [다시 찾기]를 눌러 주세요."/>
+                                       Text="서버가 안 보이면: 서버 PC에서 HomeManager를 켜고 왼쪽 메뉴 '우리집 게임'을 한 번 열어 둔 뒤 [다시 찾기]를 눌러 주세요."/>
                             <TextBlock Style="{StaticResource FieldLabel}" Text="또는 주소 직접 넣기" Margin="0,12,0,4"/>
                             <StackPanel Orientation="Horizontal">
                                 <TextBox Style="{StaticResource InputBox}" Width="260" Text="{Binding ManualAddress, UpdateSourceTrigger=PropertyChanged}"

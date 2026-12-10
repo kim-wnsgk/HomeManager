@@ -170,27 +170,34 @@
                 </StackPanel>
             </DockPanel>
 
-            <!-- 탭 -->
-            <Border DockPanel.Dock="Top" Background="White" CornerRadius="12" Padding="5" Margin="0,0,0,14" BorderBrush="#EBEEF3" BorderThickness="1" HorizontalAlignment="Left">
+            <!-- 탭: 큰 묶음 4개 (부탁 · 상의 · 마음 · 추억). 마음·추억은 안에서 작은 탭 두 개. 게임은 왼쪽 메뉴로 따로 -->
+            <Border DockPanel.Dock="Top" Background="White" CornerRadius="12" Padding="5" Margin="0,0,0,10" BorderBrush="#EBEEF3" BorderThickness="1" HorizontalAlignment="Left">
                 <StackPanel Orientation="Horizontal">
                     <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE73E;" Content="{Binding RequestTabText}" GroupName="togetherTab"
-                                 IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=부탁}"/>
+                                 IsChecked="{Binding Group, Converter={StaticResource Eq}, ConverterParameter=부탁}"/>
                     <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE7BF;" Content="{Binding WishTabText}" GroupName="togetherTab"
-                                 IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=상의}"/>
+                                 IsChecked="{Binding Group, Converter={StaticResource Eq}, ConverterParameter=상의}"/>
+                    <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE8BD;" Content="{Binding HeartTabText}" GroupName="togetherTab"
+                                 IsChecked="{Binding Group, Converter={StaticResource Eq}, ConverterParameter=마음}"/>
                     <RadioButton Style="{StaticResource TabRadio}" Tag="&#xEB51;" Content="{Binding MemoryTabText}" GroupName="togetherTab"
-                                 IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=추억}"/>
-                    <!-- 마음 나누기 (TogetherHeartView) -->
-                    <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE8BD;" Content="{Binding QuestionTabText}" GroupName="togetherTab"
-                                 IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=질문}"/>
-                    <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE715;" Content="{Binding NotesTabText}" GroupName="togetherTab"
-                                 IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=쪽지}"/>
-                    <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE8B1;" Content="데이트 뽑기" GroupName="togetherTab"
-                                 IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=뽑기}"/>
-                    <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE7FC;" Content="우리집 게임" GroupName="togetherTab"
-                                 Visibility="{Binding HasGame, Converter={StaticResource BoolVis}}"
-                                 IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=게임}"/>
+                                 IsChecked="{Binding Group, Converter={StaticResource Eq}, ConverterParameter=추억}"/>
                 </StackPanel>
             </Border>
+            <!-- 작은 탭: 마음 (오늘의 질문 / 마음 쪽지) -->
+            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="2,0,0,12" Visibility="{Binding IsHeartGroup, Converter={StaticResource BoolVis}}">
+                <RadioButton Style="{StaticResource SegRadio}" GroupName="heartSub" Content="{Binding QuestionTabText}"
+                             IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=질문}"/>
+                <RadioButton Style="{StaticResource SegRadio}" GroupName="heartSub" Content="{Binding NotesTabText}"
+                             IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=쪽지}"/>
+            </StackPanel>
+            <!-- 작은 탭: 추억 (추억 기록 / 데이트 뽑기) -->
+            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="2,0,0,12" Visibility="{Binding IsMemoryGroup, Converter={StaticResource BoolVis}}">
+                <RadioButton Style="{StaticResource SegRadio}" GroupName="memSub" Content="{Binding MemorySubText}"
+                             IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=추억}"/>
+                <RadioButton Style="{StaticResource SegRadio}" GroupName="memSub" Content="데이트 뽑기"
+                             IsChecked="{Binding Tab, Converter={StaticResource Eq}, ConverterParameter=뽑기}"/>
+            </StackPanel>
+            <Border DockPanel.Dock="Top" Height="4" Visibility="{Binding IsSingleGroup, Converter={StaticResource BoolVis}}"/>
 
             <Grid>
                 <!-- 오늘의 질문 · 마음 쪽지 · 데이트 뽑기 · 우리집 게임 -->
