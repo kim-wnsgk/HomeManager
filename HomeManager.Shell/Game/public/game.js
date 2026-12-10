@@ -197,7 +197,7 @@ function drawConfetti(c) {
   c.globalAlpha = 1;
 }
 let fadeAt = 0;   // 지도 바뀔 때 살짝 어두워졌다 밝아짐
-const BIG = /애정 레벨|업적 달성|이심전심|황금|7일 선물|크리스마스|네잎클로버|최고 기록|더 친해졌어요|아늑함 단계/;
+const BIG = /스탬프 5곳|애정 레벨|업적 달성|이심전심|황금|7일 선물|크리스마스|네잎클로버|최고 기록|더 친해졌어요|아늑함 단계/;
 
 function connect() {
   if (es) es.close();
@@ -1953,6 +1953,10 @@ function renderPlay() {
   const gHtml = (theirs.length ? `<div class="att">✨ 상대가 숨긴 선물 <b>${theirs.length}개</b>가 있어요 · ${where(theirs)} 어딘가!</div>` : '<div class="att muted">상대가 숨긴 선물은 지금 없어요</div>')
     + `<div class="att">🤫 내가 숨긴 선물 ${mineG.length}/3${mineG.length ? ` · ${where(mineG)}` : ''}</div>`;
   renderIf('gifts', gHtml, b => { b.innerHTML = gHtml; });
+  const ra = S.rally && S.rally.date === todayKey() ? S.rally : { maps: {} };
+  const stHtml = `<div class="att"><div class="dots" style="gap:6px">${C.MAP_IDS.map(m => `<span title="${C.MAPS[m].name}" style="font-family:var(--emoji);font-size:22px;${ra.maps[m] ? '' : 'filter:grayscale(1);opacity:.35'}">${C.MAPS[m].icon}</span>`).join('')}</div>
+    <div class="small" style="margin-top:4px">${ra.done ? '🏅 오늘 스탬프 완성!' : `둘이 같은 곳에 함께 있으면 스탬프 쾅 · ${Object.keys(ra.maps).length}/${C.MAP_IDS.length} · 다 모으면 +80코인 💗+10`}</div></div>`;
+  renderIf('stamps', stHtml, b => { b.innerHTML = stHtml; });
   const other = [...new Set([...others.map(o => o.name), ...Object.values((S.arcade && S.arcade.best) || {}).flatMap(o => Object.keys(o))])].find(n => n !== me.name);
   const aHtml = Object.entries(C.ARCADE).map(([k, g]) => `<div class="upg"><span class="ic">${g.icon}</span><div class="info"><b>${g.name}</b><br><span class="muted small">${g.desc}<br>🏆 나 ${arcBest(k, me.name)}점${other ? ` · ${esc(other)} ${arcBest(k, other)}점` : ''}</span></div><button data-arc="${k}">하기</button></div>`).join('')
     + `<p class="muted small">오늘 받은 코인 ${arcToday(me.name)}/${C.ARCADE_CAP} · 둘이 동시에 하면 1.5배 · <kbd>O</kbd> 키로도 열려요</p>`;

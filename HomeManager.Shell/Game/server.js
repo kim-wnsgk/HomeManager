@@ -300,6 +300,31 @@ setInterval(() => {
   if (changed) { broadcastState(); save(); }
 }, 60 * 1000);
 
+// 데이트 스탬프: 둘이 같은 곳에 함께 있으면 그날 그곳 스탬프 (5곳 다 찍으면 보너스)
+setInterval(() => {
+  const list = [...players.values()];
+  const d = today();
+  if (!state.rally || state.rally.date !== d) state.rally = { date: d, maps: {}, done: false };
+  let changed = false;
+  for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+    const a = list[i], b = list[j], m = a.map || 'home';
+    if (a.name === b.name || m !== (b.map || 'home') || state.rally.maps[m]) continue;
+    state.rally.maps[m] = Date.now();
+    bump('stamp');
+    const t = `🗺️ 데이트 스탬프 쾅! ${C.MAPS[m].icon} ${C.MAPS[m].name} (${Object.keys(state.rally.maps).length}/${C.MAP_IDS.length})`;
+    sysChat(t); notice(t);
+    changed = true;
+  }
+  if (!state.rally.done && C.MAP_IDS.every(m => state.rally.maps[m])) {
+    state.rally.done = true;
+    state.coins += 80; bump('rally'); addLove(10);
+    const t = '🏅 오늘 데이트 스탬프 5곳 완성! +80코인 💗+10';
+    sysChat(t); notice(t);
+    changed = true;
+  }
+  if (changed) { broadcastState(); save(); }
+}, 3000);
+
 // ---------- 정원 성장 ----------
 setInterval(() => {
   const now = Date.now();

@@ -239,6 +239,7 @@
       { k: 'swing', n: 1, text: '꽃 언덕 그네 같이 타기' },
       { k: 'picnic', n: 1, text: '꽃 언덕에서 피크닉 하기' },
       { k: 'arcade', n: 2, text: '🕹️ 오락실 게임 2판 하기' },
+      { k: 'stamp', n: 3, text: '둘이 함께 3곳 다니며 스탬프 찍기 (🎮 놀이 탭)' },
     ],
     QUEST_REWARD: { coins: 15, love: 5, allBonus: 20 },
 
@@ -290,6 +291,8 @@
       { id: 'explore5', name: '꽃 언덕까지', icon: '🌸', stat: 'visited', n: 5, reward: 40 },
       { id: 'swing10', name: '그네 10번', icon: '🎠', stat: 'swing', n: 10, reward: 70 },
       { id: 'santa', name: '산타가 다녀갔어요', icon: '🎅', stat: 'santa', n: 1, reward: 30 },
+      { id: 'rally1', name: '데이트 스탬프 완성', icon: '🗺️', stat: 'rally', n: 1, reward: 50 },
+      { id: 'rally10', name: '동네 데이트 장인', icon: '🏅', stat: 'rally', n: 10, reward: 200 },
       { id: 'snowman', name: '함께 만든 눈사람', icon: '⛄', stat: 'snowman', n: 1, reward: 40 },
       { id: 'arc10', name: '오락실 단골', icon: '🕹️', stat: 'arcade', n: 10, reward: 60 },
       { id: 'arcTogether', name: '같이 하니까 더 재밌어', icon: '👫', stat: 'arcadeTogether', n: 5, reward: 80 },
