@@ -32,6 +32,13 @@
     <div id="canvasWrap">
       <canvas id="game"></canvas>
       <div id="flash"></div>
+      <!-- 🌳 3D 힐링 산책 -->
+      <div id="walk" class="hide">
+        <canvas id="walkCv"></canvas>
+        <canvas id="walkHud"></canvas>
+        <div id="walkFlash"></div>
+        <button id="walkExit" title="나가기 (Esc)">✕</button>
+      </div>
       <!-- 오락실 (별똥별 받기 · 짝 맞추기 · 하트 리듬) -->
       <div id="arcade" class="hide">
         <canvas id="arcCv"></canvas>
@@ -62,6 +69,7 @@
       <input id="chatIn" maxlength="80" placeholder="Enter를 눌러 말하기…" autocomplete="off">
       <div id="emotes"></div>
       <button id="chillBtn" class="icon-btn big" title="힐링 모드: 불멍·파도멍·빗소리·별멍·오로라 (H)">🔥</button>
+      <button id="walkBtn" class="icon-btn big" title="힐링 산책 (3D) · 마우스로 둘러보며 걷기 (J)">🌳</button>
       <button id="arcBtn" class="icon-btn big" title="오락실: 별똥별 받기 · 짝 맞추기 · 하트 리듬 (O)">🕹️</button>
       <button id="giftBtn" class="icon-btn big" title="이 자리에 깜짝 선물 숨기기 (G)">🎁</button>
       <button id="photoBtn" class="icon-btn big" title="기념사진 찍기 (P)">📸</button>
@@ -196,7 +204,9 @@
     </section>
 
     <section id="tab-play" class="tab">
-      <h3>🕹️ 오락실</h3>
+      <h3>🌳 힐링 산책</h3>
+      <div id="walkInfo"></div>
+      <h3>🕹️ 오락실 <span class="muted small">(미니게임)</span></h3>
       <div id="arcList"></div>
       <h3>🗺️ 오늘의 데이트 스탬프</h3>
       <div id="stamps"></div>
@@ -248,11 +258,12 @@
     <div id="accPick" class="acc"></div>
     <canvas id="preview" width="120" height="110"></canvas>
     <button id="enterBtn" class="primary">들어가기</button>
-    <p class="muted small">방향키/WASD 이동 · Space 행동 · F 비료·먹이 · Enter 말하기 · 1~8 감정표현 · P 사진 · H 힐링(불멍·오로라) · G 깜짝 선물 · O 오락실<br>지도 끝 팻말로 걸어가면 🌲숲 · ⛲마을 · 🏖️바닷가 · 🌸꽃 언덕으로 가요</p>
+    <p class="muted small">방향키/WASD 이동 · Space 행동 · F 비료·먹이 · Enter 말하기 · 1~8 감정표현 · P 사진 · H 힐링(불멍·오로라) · G 깜짝 선물 · O 오락실 · J 힐링 산책(3D)<br>지도 끝 팻말로 걸어가면 🌲숲 · ⛲마을 · 🏖️바닷가 · 🌸꽃 언덕으로 가요</p>
   </div>
 </div>
 
 <script src="catalog.js"></script>
 <script src="game.js"></script>
+<script src="walk.js"></script>
 </body>
 </html>

@@ -102,7 +102,7 @@ const TRACKS = {
 };
 let track = TRACKS[localStorage.getItem('ourhome.track')] ? localStorage.getItem('ourhome.track') : 'orgel';
 function musicTick() {
-  if (!musicOn || chillScene || arc) return;
+  if (!musicOn || chillScene || arc || walkOn) return;
   try { TRACKS[track].tick(audio().currentTime + 0.05, musicStep); musicStep++; } catch (e) { }
 }
 function setMusic(on) {
@@ -590,6 +590,7 @@ const keys = new Set();
 const typing = () => ['INPUT', 'TEXTAREA'].includes(document.activeElement && document.activeElement.tagName);
 const overlayOpen = () => !$('#login').classList.contains('hide') || !$('#viewer').classList.contains('hide') || !$('#note').classList.contains('hide');
 addEventListener('keydown', e => {
+  if (walkOn) return;
   if (!me || overlayOpen()) { if (e.key === 'Escape') { closeViewer(); $('#note').classList.add('hide'); } return; }
   if (arc && !typing()) { arcKeyDown(e); return; }
   if (e.key === 'Escape' && chillScene) { if (typing()) document.activeElement.blur(); else exitChill(); return; }
@@ -612,6 +613,7 @@ addEventListener('keydown', e => {
   if (k === 'p') { takePhoto(); return; }
   if (k === 'g') { hideGift(); return; }
   if (k === 'o') { openArcade(); return; }
+  if (k === 'j') { window.openWalk && window.openWalk(); return; }
   if (k === 'h') { $('#chillBtn').click(); return; }
   const n = Number(e.key);
   if (n >= 1 && n <= C.EMOTES.length) { act('emote', { e: C.EMOTES[n - 1] }); return; }
@@ -681,7 +683,7 @@ cv.addEventListener('click', async e => {
 let lastT = performance.now(), dustT = 0;
 function update(dt) {
   let vx = 0, vy = 0;
-  if (!typing() && !fishing && !chillScene && !arc) {
+  if (!typing() && !fishing && !chillScene && !arc && !walkOn) {
     if (keys.has('arrowleft') || keys.has('a')) vx -= 1;
     if (keys.has('arrowright') || keys.has('d')) vx += 1;
     if (keys.has('arrowup') || keys.has('w')) vy -= 1;
@@ -750,7 +752,7 @@ function frame(t) {
       fireAt = t;
       burst(2 + Math.random() * 18, 1 + Math.random() * 5, ['🎆', '🎇', '✨', '🎉'][Math.floor(Math.random() * 4)], 3);
     }
-    if (arc) { /* 오락실 화면이 덮고 있음 */ } else if (chillScene) drawChill(t); else draw(t / 1000);
+    if (arc || walkOn) { /* 오락실·산책 화면이 덮고 있음 */ } else if (chillScene) drawChill(t); else draw(t / 1000);
     if (t - hintAt > 120) {
       hintAt = t;
       const desc = describe(nearest());
@@ -1957,6 +1959,10 @@ function renderPlay() {
   const stHtml = `<div class="att"><div class="dots" style="gap:6px">${C.MAP_IDS.map(m => `<span title="${C.MAPS[m].name}" style="font-family:var(--emoji);font-size:22px;${ra.maps[m] ? '' : 'filter:grayscale(1);opacity:.35'}">${C.MAPS[m].icon}</span>`).join('')}</div>
     <div class="small" style="margin-top:4px">${ra.done ? '🏅 오늘 스탬프 완성!' : `둘이 같은 곳에 함께 있으면 스탬프 쾅 · ${Object.keys(ra.maps).length}/${C.MAP_IDS.length} · 다 모으면 +80코인 💗+10`}</div></div>`;
   renderIf('stamps', stHtml, b => { b.innerHTML = stHtml; });
+  const wk = S.walk || { views: {}, day: {}, hand: {} };
+  const wGot = wk.day && wk.day.date === todayKey() ? ((wk.day.got || {})[me.name] || []).length : 0;
+  const wHtml = `<div class="upg"><span class="ic">🌳</span><div class="info"><b>힐링 산책 (3D)</b><br><span class="muted small">마우스로 둘러보고 WASD로 걷는 조용한 골짜기<br>📸 전망 ${Object.keys(wk.views || {}).length}/${C.WALK.views.length} · 🍀 오늘 ${wGot}/${C.WALK.clovers} · 🤝 오늘 손잡고 ${wk.hand && wk.hand.date === todayKey() ? wk.hand.n : 0}분</span></div><button id="walkGo">걷기</button></div>`;
+  renderIf('walkInfo', wHtml, b => { b.innerHTML = wHtml; $('#walkGo').onclick = () => window.openWalk && window.openWalk(); });
   const other = [...new Set([...others.map(o => o.name), ...Object.values((S.arcade && S.arcade.best) || {}).flatMap(o => Object.keys(o))])].find(n => n !== me.name);
   const aHtml = Object.entries(C.ARCADE).map(([k, g]) => `<div class="upg"><span class="ic">${g.icon}</span><div class="info"><b>${g.name}</b><br><span class="muted small">${g.desc}<br>🏆 나 ${arcBest(k, me.name)}점${other ? ` · ${esc(other)} ${arcBest(k, other)}점` : ''}</span></div><button data-arc="${k}">하기</button></div>`).join('')
     + `<p class="muted small">오늘 받은 코인 ${arcToday(me.name)}/${C.ARCADE_CAP} · 둘이 동시에 하면 1.5배 · <kbd>O</kbd> 키로도 열려요</p>`;
@@ -2703,7 +2709,7 @@ setInterval(renderChillWith, 1000);
 
 // ---------- 🕹️ 오락실 (별똥별 받기 · 짝 맞추기 · 하트 리듬) ----------
 // 우리집과 다른 느낌의 짧은 게임. 둘이 동시에 하면 서로 점수가 보이고 코인 1.5배 (서버)
-let arc = null, arcLoop = false, arcLast = 0, arcLiveAt = 0;
+let arc = null, arcLoop = false, arcLast = 0, arcLiveAt = 0, walkOn = false;
 const acv = $('#arcCv'); acv.width = W; acv.height = H;
 const ac = acv.getContext('2d');
 const arcKeys = new Set();
@@ -2765,6 +2771,8 @@ function arcStart() {
     }
     Object.assign(base, { n, tiles, moves: 0, img: puzzleImage(), anim: {} });
   }
+  if (g === 'tower') Object.assign(base, { layers: [{ x: W / 2 - 110, w: 220, c: 0 }], cur: null, cam: 0, crumbs: [], perfect: 0, speed: 190 });
+  if (g === 'balloon') Object.assign(base, { balloons: [], spawn: 0.3, time: 45, lives: 3, darts: [] });
   if (g === 'hearts') Object.assign(base, { hearts: [], nextBeat: 1.2, lives: 5, time: 60, mi: 0, pulse: 0, judge: null, travel: 1.7 });
   arc = base;
   beep([523, 659, 784], 'triangle');
@@ -2773,7 +2781,7 @@ async function arcEnd(reason) {
   if (arc.phase !== 'play') return;
   arc.phase = 'over'; arc.reason = reason; arc.result = null; arc.overAt = performance.now();
   const score = Math.max(0, Math.floor(arc.score));
-  const r = await act('arcade', { game: arc.game, score });
+  const r = await act('arcade', { game: arc.game, score, fever: !!arc.hadFever });
   if (arc && arc.phase === 'over') arc.result = r ? r.data : { coins: 0 };
   if (r && r.data && r.data.newBest) celebrate(`${C.ARCADE[arc.game].icon} 최고 기록 ${score}점!`);
 }
@@ -2834,6 +2842,150 @@ function puzzleDraw(t) {
   if (a.solved) { const k = Math.min(1, (a.clock - a.solved + 0.01) * 2); c.strokeStyle = `rgba(255,210,90,${k})`; c.lineWidth = 6; rr(c, r.x - 4, r.y - 4, PZ.size + 8, PZ.size + 8, 12); c.stroke(); }
 }
 
+// --- 케이크 탑 쌓기 ---
+const CAKE = ['#ffd1dc', '#fff1c1', '#c9f0d8', '#d6e4ff', '#ffe0c2', '#e8d5ff', '#ffc8c8'];
+const TOWER_H = 34, TOWER_BASE = H - 70;
+function towerNext() {
+  const a = arc, top = a.layers[a.layers.length - 1];
+  const fromLeft = a.layers.length % 2 === 0;
+  a.cur = { x: fromLeft ? -top.w : W, w: top.w, dir: fromLeft ? 1 : -1, c: a.layers.length };
+  a.speed = Math.min(520, 190 + a.layers.length * 14);
+}
+function towerUpdate(dt) {
+  const a = arc;
+  a.clock += dt;
+  if (!a.cur) towerNext();
+  const cu = a.cur;
+  cu.x += cu.dir * a.speed * dt;
+  if (cu.x > W - cu.w + 40) { cu.x = W - cu.w + 40; cu.dir = -1; }
+  if (cu.x < -40) { cu.x = -40; cu.dir = 1; }
+  const want = Math.max(0, (a.layers.length - 8) * TOWER_H);
+  a.cam += (want - a.cam) * Math.min(1, dt * 4);
+  for (const k of a.crumbs) { k.vy += 900 * dt; k.y += k.vy * dt; k.x += k.vx * dt; k.r += k.vr * dt; }
+  a.crumbs = a.crumbs.filter(k => k.y < H + a.cam + 200);
+}
+function towerDrop() {
+  const a = arc;
+  if (!a || a.phase !== 'play' || !a.cur) return;
+  const top = a.layers[a.layers.length - 1], cu = a.cur;
+  const y = TOWER_BASE - a.layers.length * TOWER_H;
+  let x0 = Math.max(cu.x, top.x), x1 = Math.min(cu.x + cu.w, top.x + top.w);
+  if (Math.abs(cu.x - top.x) < 6) { x0 = top.x; x1 = top.x + top.w; }   // 거의 맞으면 딱 맞춘 걸로
+  if (x1 - x0 <= 2) {
+    a.crumbs.push({ x: cu.x, y, w: cu.w, c: cu.c, vx: cu.dir * 60, vy: 0, r: 0, vr: cu.dir * 2 });
+    a.cur = null; a.shake = 0.3; if (soundOn) beep([330, 220], 'sawtooth');
+    arcEnd('lives'); return;
+  }
+  const perfect = x0 === top.x && x1 === top.x + top.w;
+  if (!perfect) {   // 잘린 조각은 떨어짐
+    if (cu.x < x0) a.crumbs.push({ x: cu.x, y, w: x0 - cu.x, c: cu.c, vx: -80, vy: -60, r: 0, vr: -3 });
+    if (cu.x + cu.w > x1) a.crumbs.push({ x: x1, y, w: cu.x + cu.w - x1, c: cu.c, vx: 80, vy: -60, r: 0, vr: 3 });
+    a.combo = 0;
+  } else { a.combo++; a.perfect++; }
+  let w = x1 - x0;
+  if (perfect && a.combo >= 3) { w = Math.min(220, w + 8); x0 -= 4; }   // 연속 딱 맞추면 조금 넓어짐
+  a.layers.push({ x: x0, w, c: cu.c, at: a.clock });
+  const pts = perfect ? 10 + a.combo * 2 : Math.max(2, Math.round(10 * w / top.w));
+  a.score += pts;
+  arcPop(x0 + w / 2, y - a.cam * 0 - 10 + a.cam, perfect ? `✨ 딱! +${pts}` : `+${pts}`, perfect ? '#ff8fab' : '#9a8a83', perfect ? 24 : 18);
+  if (soundOn) beep([MELODY[(a.layers.length) % MELODY.length] * (perfect ? 1 : 0.5)], 'triangle');
+  a.cur = null;
+}
+function towerDraw(t) {
+  const c = ac, a = arc;
+  const k = Math.min(1, ((a.layers && a.layers.length) || 1) / 40);
+  const g = c.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, `hsl(${205 - k * 150},70%,${88 - k * 30}%)`); g.addColorStop(1, '#fff6ec');
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+  for (let i = 0; i < 5; i++) { const cx = (i * 211 + t * 12 * (i % 2 ? 1 : -1)) % (W + 160) - 80; emoji2(c, '☁️', cx, 70 + i * 60 + (a.cam || 0) * 0.3 % 60, 40, 0.6); }
+  if (a.phase !== 'play' && !a.layers) { c.fillStyle = '#f3dcc6'; c.fillRect(W / 2 - 140, TOWER_BASE, 280, 20); return; }
+  c.save(); c.translate(0, a.cam || 0);
+  c.fillStyle = '#e9d3c0'; rr(c, W / 2 - 150, TOWER_BASE + TOWER_H - 6, 300, 18, 9); c.fill();   // 접시
+  const cake = (x, y, w, col, hop) => {
+    c.fillStyle = CAKE[col % CAKE.length]; rr(c, x, y - hop, w, TOWER_H - 4, 8); c.fill();
+    c.fillStyle = 'rgba(255,255,255,.75)'; rr(c, x, y - hop, w, 8, 6); c.fill();
+    c.fillStyle = 'rgba(0,0,0,.05)'; c.fillRect(x + 3, y - hop + TOWER_H - 10, w - 6, 4);
+  };
+  a.layers.forEach((l, i) => {
+    const hop = l.at != null ? Math.max(0, 1 - (a.clock - l.at) * 6) * 8 : 0;
+    cake(l.x, TOWER_BASE - i * TOWER_H + TOWER_H, l.w, l.c, hop);
+    if (i && i % 5 === 0) emoji2(c, '🍓', l.x + l.w / 2, TOWER_BASE - i * TOWER_H + TOWER_H - 6, 16);
+  });
+  if (a.cur) cake(a.cur.x, TOWER_BASE - a.layers.length * TOWER_H + TOWER_H, a.cur.w, a.cur.c, 0);
+  for (const k2 of a.crumbs) { c.save(); c.translate(k2.x + k2.w / 2, k2.y + TOWER_H); c.rotate(k2.r); c.fillStyle = CAKE[k2.c % CAKE.length]; rr(c, -k2.w / 2, -14, k2.w, TOWER_H - 4, 8); c.fill(); c.restore(); }
+  if (a.layers.length > 1) { const top = a.layers[a.layers.length - 1]; emoji2(c, '🕯️', top.x + top.w / 2, TOWER_BASE - (a.layers.length - 1) * TOWER_H + 4 + Math.sin(t * 6) * 1.5, 20); }
+  c.restore();
+}
+
+// --- 풍선 터뜨리기 ---
+const BALLOON_COLORS = ['#ff7b9c', '#7bc8ff', '#ffd25a', '#9be38a', '#c59bff'];
+function balloonUpdate(dt) {
+  const a = arc;
+  a.time -= dt; a.clock += dt;
+  if (a.time <= 0) { a.time = 0; arcEnd('time'); return; }
+  a.spawn -= dt;
+  const hard = Math.min(1, a.clock / 45);
+  if (a.spawn <= 0) {
+    a.spawn = 0.62 - hard * 0.34;
+    const r = Math.random();
+    const kind = r < 0.1 + hard * 0.08 ? 'bomb' : r < 0.14 + hard * 0.08 ? 'clock' : r < 0.2 + hard * 0.08 ? 'gold' : 'normal';
+    a.balloons.push({ x: 60 + Math.random() * (W - 120), y: H + 50, vy: 70 + Math.random() * 60 + hard * 90, sw: Math.random() * 6, r: kind === 'gold' ? 24 : 30, kind, col: Math.floor(Math.random() * BALLOON_COLORS.length) });
+  }
+  for (const b of a.balloons) { b.y -= b.vy * dt; b.sw += dt * 2; if (b.pop != null) b.pop += dt; }
+  a.balloons = a.balloons.filter(b => {
+    if (b.pop != null) return b.pop < 0.35;
+    if (b.y < -60) { if (b.kind === 'normal' || b.kind === 'gold') a.combo = 0; return false; }
+    return true;
+  });
+}
+function balloonClick(x, y) {
+  const a = arc;
+  for (let i = a.balloons.length - 1; i >= 0; i--) {
+    const b = a.balloons[i];
+    if (b.pop != null) continue;
+    const bx = b.x + Math.sin(b.sw) * 14;
+    if (Math.hypot(x - bx, y - b.y) > b.r + 8) continue;
+    b.pop = 0;
+    if (b.kind === 'bomb') {
+      a.lives--; a.combo = 0; a.shake = 0.35; arcPop(bx, b.y, '💥 앗!', '#ff6b6b', 26); if (soundOn) beep([200, 120], 'sawtooth');
+      if (a.lives <= 0) arcEnd('lives');
+      return;
+    }
+    if (b.kind === 'clock') { a.time = Math.min(60, a.time + 5); arcPop(bx, b.y, '⏰ +5초', '#4aa3ff', 22); if (soundOn) beep([880, 1175], 'triangle'); return; }
+    const same = a.lastCol === b.col;
+    a.lastCol = b.col;
+    a.combo++;
+    const pts = (b.kind === 'gold' ? 15 : 5) + (same ? 3 : 0) + Math.min(10, Math.floor(a.combo / 3));
+    a.score += pts;
+    arcPop(bx, b.y, `${same ? '🎨 ' : ''}+${pts}`, b.kind === 'gold' ? '#f0b400' : BALLOON_COLORS[b.col], b.kind === 'gold' ? 26 : 20);
+    if (soundOn) beep([MELODY[a.combo % MELODY.length]], 'triangle');
+    return;
+  }
+  a.combo = 0;   // 허공 클릭
+}
+function balloonDraw(t) {
+  const c = ac, a = arc;
+  const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#bfe6ff'); g.addColorStop(1, '#fff3f8');
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+  for (let i = 0; i < 4; i++) emoji2(c, '☁️', (i * 260 + t * 15) % (W + 120) - 60, 80 + i * 90, 46, 0.7);
+  c.fillStyle = '#bfe3a6'; c.beginPath(); c.ellipse(W / 2, H + 120, W, 170, 0, 0, 7); c.fill();
+  if (!a.balloons) return;
+  for (const b of a.balloons) {
+    const bx = b.x + Math.sin(b.sw) * 14;
+    if (b.pop != null) {   // 터지는 조각
+      const k = b.pop / 0.35;
+      c.globalAlpha = 1 - k;
+      for (let j = 0; j < 8; j++) { const an = j * Math.PI / 4; c.fillStyle = b.kind === 'bomb' ? '#555' : BALLOON_COLORS[b.col]; c.beginPath(); c.arc(bx + Math.cos(an) * k * 50, b.y + Math.sin(an) * k * 50, 5 * (1 - k) + 1, 0, 7); c.fill(); }
+      c.globalAlpha = 1; continue;
+    }
+    c.strokeStyle = 'rgba(90,80,80,.5)'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(bx, b.y + b.r); c.quadraticCurveTo(bx + Math.sin(b.sw * 2) * 8, b.y + b.r + 25, bx, b.y + b.r + 50); c.stroke();
+    const col = b.kind === 'bomb' ? '#4b4b55' : b.kind === 'gold' ? '#ffcc33' : b.kind === 'clock' ? '#ffffff' : BALLOON_COLORS[b.col];
+    c.fillStyle = col; c.beginPath(); c.ellipse(bx, b.y, b.r * 0.86, b.r, 0, 0, 7); c.fill();
+    c.fillStyle = 'rgba(255,255,255,.45)'; c.beginPath(); c.ellipse(bx - b.r * 0.3, b.y - b.r * 0.35, b.r * 0.18, b.r * 0.3, -0.5, 0, 7); c.fill();
+    if (b.kind !== 'normal') emoji2(c, b.kind === 'bomb' ? '💣' : b.kind === 'gold' ? '⭐' : '⏰', bx, b.y, b.r * 0.9);
+  }
+}
+
 function arcKeyDown(e) {
   const k = e.key.toLowerCase();
   if (e.key === 'Escape') { closeArcade(); return; }
@@ -2843,6 +2995,7 @@ function arcKeyDown(e) {
     if (arc.phase === 'menu') arcStart();
     else if (arc.phase === 'over') { if (performance.now() - arc.overAt > 700) { arc = { game: arc.game, phase: 'menu' }; } }
     else if (arc.game === 'hearts') heartPress();
+    else if (arc.game === 'tower') towerDrop();
     return;
   }
   if (['arrowleft', 'arrowright', 'a', 'd'].includes(k)) { arcKeys.add(k); e.preventDefault(); arc.mx = null; }
@@ -2858,6 +3011,8 @@ acv.addEventListener('click', e => {
   if (arc.game === 'cards') cardClick(p.x, p.y);
   else if (arc.game === 'puzzle') puzzleClick(p.x, p.y);
   else if (arc.game === 'hearts') heartPress();
+  else if (arc.game === 'tower') towerDrop();
+  else if (arc.game === 'balloon') balloonClick(p.x, p.y);
 });
 
 // --- 별똥별 받기 ---
@@ -3118,11 +3273,12 @@ function arcMenuDraw(t) {
   c.fillStyle = '#ff8fab'; rr(c, -110, -26, 220, 52, 26); c.fill();
   arcText(c, '▶ 시작 (Space)', 0, 1, 20, '#fff');
   c.restore();
-  const help = { stars: '← → 또는 마우스로 바구니 움직이기 · 💣 3번이면 끝', cards: '카드를 눌러 뒤집어요 · 적게 뒤집을수록 높은 점수', hearts: 'Space 또는 클릭 · 하트를 5번 놓치면 끝', puzzle: '빈칸 옆 조각을 눌러 옮겨요 · 오른쪽 아래가 완성 그림' }[arc.game];
+  const help = { tower: 'Space 또는 클릭으로 떨어뜨리기 · 삐져나온 부분은 잘려요', balloon: '풍선을 클릭 · 💣 3번이면 끝 · 같은 색 연속이면 콤보', stars: '← → 또는 마우스로 바구니 움직이기 · 💣 3번이면 끝', cards: '카드를 눌러 뒤집어요 · 적게 뒤집을수록 높은 점수', hearts: 'Space 또는 클릭 · 하트를 5번 놓치면 끝', puzzle: '빈칸 옆 조각을 눌러 옮겨요 · 오른쪽 아래가 완성 그림' }[arc.game];
   arcText(c, help, W / 2, 448, 12.5, '#9a8a83', false);
 }
 function arcHudDraw() {
   const c = ac, a = arc, dark = a.game === 'stars';
+  if (a.game === 'tower') a.moves = a.layers.length - 1;
   const ink = dark ? '#fff' : '#4a3b36';
   arcText(c, `${Math.floor(a.score)}점`, 20, 28, 24, ink, true, 'left');
   if (a.combo > 1) arcText(c, `🔥 ${a.combo} 콤보`, 20, 56, 14, dark ? '#ffd25a' : '#e86d8c', true, 'left');
@@ -3130,7 +3286,7 @@ function arcHudDraw() {
     c.fillStyle = dark ? 'rgba(255,255,255,.2)' : 'rgba(0,0,0,.08)'; rr(c, W / 2 - 120, 16, 240, 10, 5); c.fill();
     c.fillStyle = a.time < 10 ? '#ff6b6b' : '#7ad48a'; rr(c, W / 2 - 120, 16, 240 * Math.max(0, a.time / 60), 10, 5); c.fill();
     arcText(c, `${Math.ceil(a.time)}초`, W / 2, 40, 12, ink, false);
-  } else arcText(c, `⏱ ${Math.floor(a.clock)}초 · ${a.moves}번 ${a.game === 'puzzle' ? '옮김' : '뒤집음'}`, W / 2, 26, 14, ink, false);
+  } else arcText(c, a.game === 'tower' ? `🎂 ${a.moves}층 · ✨ 딱 맞춤 ${a.perfect}번` : `⏱ ${Math.floor(a.clock)}초 · ${a.moves}번 ${a.game === 'puzzle' ? '옮김' : '뒤집음'}`, W / 2, 26, 14, ink, false);
   if (a.lives != null) arcText(c, '❤️'.repeat(Math.max(0, a.lives)) + '🤍'.repeat(Math.max(0, (a.game === 'hearts' ? 5 : 3) - a.lives)), W - 20, 28, 18, ink, false, 'right');
   const mate = arcMate();
   if (mate) arcText(c, `👫 ${mate.name} ${C.ARCADE[mate.arc.g].icon} ${mate.arc.s}점`, W - 20, 56, 13, dark ? '#ffb3c6' : '#e86d8c', true, 'right');
@@ -3156,10 +3312,19 @@ function arcFrame(tMs) {
   const t = tMs / 1000, dt = Math.min(0.05, (tMs - arcLast) / 1000); arcLast = tMs;
   const a = arc;
   if (a.phase === 'play') {
+    const before = a.score;
     if (a.game === 'stars') starsUpdate(dt);
+    else if (a.game === 'tower') towerUpdate(dt);
+    else if (a.game === 'balloon') balloonUpdate(dt);
     else if (a.game === 'cards') cardsUpdate(dt);
     else if (a.game === 'puzzle') puzzleUpdate(dt);
     else heartsUpdate(dt);
+    if (arc === a && a.phase === 'play') {
+      if (a.fever > 0) { a.fever -= dt; if (a.score > before) a.score += a.score - before; }
+      const step = Math.floor((a.combo || 0) / 10);
+      if (step > (a.feverStep || 0)) { a.feverStep = step; a.fever = 5; a.hadFever = true; arcPop(W / 2, H / 2 - 40, '🔥 피버! 점수 2배', '#ff7a45', 34); beep([784, 988, 1175, 1568], 'square'); a.shake = 0.25; }
+      if (!a.combo) a.feverStep = 0;
+    }
     if (arc && arc.pops) for (let i = arc.pops.length - 1; i >= 0; i--) { arc.pops[i].life -= dt; if (arc.pops[i].life <= 0) arc.pops.splice(i, 1); }
     if (arc && arc.shake > 0) arc.shake = Math.max(0, arc.shake - dt);
     if (arc && arc.phase === 'play' && tMs - arcLiveAt > 1000) { arcLiveAt = tMs; act('arcadeLive', { game: arc.game, score: Math.floor(arc.score) }); }
@@ -3167,7 +3332,15 @@ function arcFrame(tMs) {
   if (!arc) { arcLoop = false; return; }
   const game = arc.game;
   $('#arcade').classList.toggle('playing', arc.phase === 'play');
-  if (game === 'stars') starsDraw(t); else if (game === 'cards') cardsDraw(t); else if (game === 'puzzle') puzzleDraw(t); else heartsDraw(t);
+  ac.save();
+  if (arc.shake > 0) ac.translate((Math.random() - 0.5) * 10 * arc.shake * 4, (Math.random() - 0.5) * 10 * arc.shake * 4);
+  if (game === 'stars') starsDraw(t); else if (game === 'cards') cardsDraw(t); else if (game === 'puzzle') puzzleDraw(t);
+  else if (game === 'tower') towerDraw(t); else if (game === 'balloon') balloonDraw(t); else heartsDraw(t);
+  ac.restore();
+  if (arc.phase === 'play' && arc.fever > 0) {   // 피버 테두리 무지개
+    const h = (t * 240) % 360; ac.strokeStyle = `hsla(${h},90%,65%,.85)`; ac.lineWidth = 10; ac.strokeRect(5, 5, W - 10, H - 10);
+    arcText(ac, `🔥 피버 ×2 · ${Math.ceil(arc.fever)}`, W / 2, 64, 16, `hsl(${h},85%,55%)`);
+  }
   if (arc.phase === 'menu') arcMenuDraw(t);
   else if (arc.phase === 'play') arcHudDraw();
   else { if (arc.game === 'stars' || arc.game === 'hearts') { /* 바탕만 */ } arcOverDraw(t); }
@@ -3175,6 +3348,17 @@ function arcFrame(tMs) {
 }
 $('#arcBtn').onclick = () => (arc ? closeArcade() : openArcade());
 $('#arcExit').onclick = closeArcade;
+
+// 3D 산책(walk.js)이 쓰는 다리
+window.OurHome = {
+  act: (t, d) => act(t, d), toast: (m, e) => toast(m, e), me: () => me, others: () => others, pid: () => pid, S: () => S,
+  sound: () => soundOn, audio: () => audio(), tone: (...a) => tone(...a), now: () => now(), today: () => todayKey(),
+  setWalk(v) {
+    walkOn = v;
+    if (v) { if (arc) { arc = null; $('#arcade').classList.add('hide'); } if (chillScene) exitChill(); path = []; pending = null; keys.clear(); }
+  },
+};
+$('#walkBtn').onclick = () => window.openWalk && window.openWalk();
 
 // ---------- 입장 ----------
 const pick = { color: (me && me.color) || C.PLAYER_COLORS[0], acc: (me && me.acc) || '' };

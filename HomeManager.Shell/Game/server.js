@@ -36,6 +36,7 @@ function fresh() {
     visited: { home: 1 }, forage: {}, shells: { date: '', taken: [] }, wishDay: {}, diaryDay: { date: '', by: {} },
     lanterns: [],
     arcade: { best: {}, day: { date: '', n: {} } },
+    walk: { day: { date: '', got: {} }, views: {}, hand: { date: '', n: 0 } },
     up: {}, attend: {}, surprises: [], quiz: { date: '', ans: {} }, swingAt: 0, treeDay: '', santaDay: {},
     nextId: C.START.placed.length + 1, lastTick: Date.now(),
   };
@@ -1008,6 +1009,55 @@ const ACTIONS = {
     return { msg: t };
   },
   // 오락실: 하는 중 점수 (상대 화면에 보여요)
+  // 🌳 3D 산책: 내 위치 알리기 (손잡기 판정도 여기서)
+  walkLive(p, b) {
+    if (b.off) { p.walk = null; dirtyPlayers = true; return { quiet: true }; }
+    const num = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v) || 0));
+    const now = Date.now();
+    p.walk = { x: num(b.x, -100, 100), z: num(b.z, -100, 100), ry: num(b.ry, -1e4, 1e4), mv: b.mv ? 1 : 0, sit: b.sit ? 1 : 0, at: now };
+    dirtyPlayers = true;
+    const o = [...players.values()].find(q => q.name !== p.name && q.walk && now - q.walk.at < 5000 && Math.hypot(q.walk.x - p.walk.x, q.walk.z - p.walk.z) < 3.4);
+    if (o && (!p.handAt || now - p.handAt > 60000) && (!o.handAt || now - o.handAt > 55000)) {
+      // 손잡고 1분마다 💗+1 (하루 20분까지)
+      p.handAt = now;
+      const w = state.walk;
+      if (w.hand.date !== today()) w.hand = { date: today(), n: 0 };
+      if (w.hand.n < 20) {
+        w.hand.n++;
+        bump('handwalk');
+        addLove(1);
+        if (w.hand.n === 1) { const t = `🤝 ${p.name}님과 ${o.name}님이 산책길에서 손을 잡았어요`; sysChat(t); notice(t); }
+        save();
+      }
+    }
+    return { quiet: true };
+  },
+  walk(p, b) {
+    const w = state.walk;
+    if (w.day.date !== today()) w.day = { date: today(), got: {} };
+    if (b.kind === 'clover') {
+      const id = Math.floor(Number(b.id));
+      if (!(id >= 0 && id < C.WALK.clovers)) return '없는 클로버예요';
+      const got = (w.day.got[p.name] = w.day.got[p.name] || []);
+      if (got.includes(id)) return { quiet: true };
+      got.push(id);
+      state.coins += C.WALK.cloverCoins;
+      bump('clover3d');
+      const all = got.length === C.WALK.clovers;
+      if (all) { state.coins += 20; addLove(3); }
+      return { msg: all ? `🍀 오늘 산책길 클로버를 다 모았어요! +${C.WALK.cloverCoins + 20}코인 💗+3` : `🍀 네잎클로버 (+${C.WALK.cloverCoins}코인 · ${got.length}/${C.WALK.clovers})` };
+    }
+    if (b.kind === 'view') {
+      const id = Math.floor(Number(b.id));
+      if (!(id >= 0 && id < C.WALK.views.length)) return '없는 곳이에요';
+      const first = !w.views[id];
+      w.views[id] = (w.views[id] || 0) + 1;
+      bump('walkview');
+      if (first) { state.coins += C.WALK.viewFirst; return { msg: `📸 '${C.WALK.views[id]}' 처음 와 봤어요! +${C.WALK.viewFirst}코인`, data: { first: true } }; }
+      return { quiet: true, data: { first: false } };
+    }
+    return '알 수 없는 동작이에요';
+  },
   arcadeLive(p, b) {
     if (!C.ARCADE[b.game]) return { quiet: true };
     p.arc = { g: b.game, s: Math.max(0, Math.min(99999, Number(b.score) || 0)), at: Date.now() };
@@ -1024,6 +1074,7 @@ const ACTIONS = {
     p.arc = null; dirtyPlayers = true;
     const ar = state.arcade;
     if (ar.day.date !== today()) ar.day = { date: today(), n: {} };
+    if (b.fever) bump('fever');
     let coins = Math.floor(score / g.per);
     if (mate) coins = Math.round(coins * C.ARCADE_TOGETHER);
     coins = Math.max(0, Math.min(coins, C.ARCADE_CAP - (ar.day.n[p.name] || 0)));

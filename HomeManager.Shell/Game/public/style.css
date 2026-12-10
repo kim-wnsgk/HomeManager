@@ -296,3 +296,12 @@ button.link { border: none; background: none; padding: 0 4px; cursor: pointer; c
 #arcade .atop { top: auto; bottom: 10px; }
 #arcade.playing #arcGames { display: none; }
 #trackSel { border: none; font: inherit; font-size: 13px; cursor: pointer; outline: none; }
+
+/* 🌳 3D 힐링 산책 */
+#walk { position: absolute; inset: 0; border-radius: 18px; overflow: hidden; z-index: 7; background: #0b1020; animation: tabIn .4s ease; }
+#walk.hide { display: none; }
+#walkCv, #walkHud { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#walkHud { pointer-events: none; }
+#walkFlash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity .35s; }
+#walkFlash.on { opacity: .85; transition: none; }
+#walkExit { position: absolute; top: 4px; right: 8px; border: none; border-radius: 99px; width: 28px; height: 26px; background: rgba(255,255,255,.75); cursor: pointer; font: inherit; }
