@@ -8,7 +8,8 @@
     HOUSE: { x0: 1, y0: 1, x1: 11, y1: 9 }, // 벽 포함 범위
     DOOR: { x: 6, y: 9 },
     SPAWN: { x: 6.5, y: 10.5 },
-    PLOTS: [[14, 2], [16, 2], [18, 2], [14, 4], [16, 4], [18, 4], [14, 6], [16, 6], [18, 6]],
+    // 앞 9칸은 처음부터, 뒤 6칸은 '밭 넓히기' 업그레이드로 열림
+    PLOTS: [[14, 2], [16, 2], [18, 2], [14, 4], [16, 4], [18, 4], [14, 6], [16, 6], [18, 6], [20, 2], [20, 4], [20, 6], [14, 8], [18, 8], [20, 8]],
     TREE: { x: 19, y: 10 },
     MAILBOX: { x: 8, y: 11 },
     DESK: { x: 10, y: 8 },  // 집 안 일기장 책상 (HomeManager 일기와 연결)
@@ -68,6 +69,10 @@
       acorn: { name: '도토리', icon: '🌰', sell: 6 },
       herb: { name: '허브', icon: '🌿', sell: 11 },
       shell: { name: '조개껍데기', icon: '🐚', sell: 15 },
+      apple: { name: '사과', icon: '🍎', sell: 20 },
+      daisy: { name: '데이지', icon: '🌼', sell: 8 },
+      lavender: { name: '라벤더', icon: '🪻', sell: 16 },
+      clover: { name: '네잎클로버', icon: '🍀', sell: 60 },
       coral: { name: '산호', icon: '🪸', sell: 40 },
       oyster: { name: '진주 굴', icon: '🦪', sell: 90 },
     },
@@ -91,6 +96,10 @@
       herbtea: { name: '허브차', icon: '🍵', need: { herb: 2 }, sell: 45, love: 6 },
       squidbbq: { name: '오징어 구이', icon: '🍢', need: { squid: 2 }, sell: 85, love: 6 },
       seabento: { name: '바다 도시락', icon: '🍱', need: { mackerel: 1, lobster: 1, carrot: 1 }, sell: 270, love: 12 },
+      applepie: { name: '사과 파이', icon: '🥧', need: { apple: 2, strawberry: 1 }, sell: 110, love: 8 },
+      crown: { name: '꽃 화관', icon: '💮', need: { daisy: 3, lavender: 1 }, sell: 90, love: 10 },
+      lavtea: { name: '라벤더 차', icon: '🫖', need: { lavender: 2, herb: 1 }, sell: 80, love: 7 },
+      luckbox: { name: '행운 도시락', icon: '🍙', need: { clover: 1, corn: 1, carrot: 1 }, sell: 260, love: 14 },
     },
 
     // 애정 레벨 (둘이 함께 한 일로 오름). 높은 레벨이 되면 특별한 물건을 살 수 있음
@@ -146,12 +155,31 @@
       window: { name: '창문', icon: '🪟', price: 30, layer: 'wall', cat: '벽장식', light: 0.6 },
       star: { name: '별 장식', icon: '⭐', price: 15, layer: 'wall', cat: '벽장식', light: 0.5 },
       heartwall: { name: '하트 장식', icon: '💝', price: 30, layer: 'wall', cat: '벽장식', lv: 2 },
+      // 겨울(12~2월)에만 파는 것
+      sock: { name: '양말 장식', icon: '🧦', price: 20, layer: 'wall', cat: '겨울 한정', season: 'winter' },
+      bell: { name: '종 장식', icon: '🔔', price: 20, layer: 'wall', cat: '겨울 한정', season: 'winter' },
+      bigstar: { name: '큰 별', icon: '🌟', price: 35, layer: 'wall', cat: '겨울 한정', season: 'winter', light: 0.8 },
+      globe: { name: '스노우볼', icon: '🔮', price: 40, layer: 'furn', cat: '겨울 한정', season: 'winter', light: 0.4 },
+      sled: { name: '썰매', icon: '🛷', price: 60, layer: 'furn', cat: '겨울 한정', season: 'winter', scale: 1.2 },
+      deer: { name: '루돌프', icon: '🦌', price: 90, layer: 'furn', cat: '겨울 한정', season: 'winter', scale: 1.3 },
+      santa: { name: '산타 인형', icon: '🎅', price: 70, layer: 'furn', cat: '겨울 한정', season: 'winter' },
       rug_pink: { name: '분홍 러그', color: '#f6b8c8', price: 15, layer: 'rug', cat: '러그' },
       rug_blue: { name: '하늘 러그', color: '#a9c8f0', price: 15, layer: 'rug', cat: '러그' },
       rug_green: { name: '풀잎 러그', color: '#b8e0b0', price: 15, layer: 'rug', cat: '러그' },
       rug_cream: { name: '크림 러그', color: '#f5e6c8', price: 15, layer: 'rug', cat: '러그' },
       rug_heart: { name: '하트 러그', color: '#ff9fb5', price: 30, layer: 'rug', cat: '러그', heart: true, lv: 2 },
     },
+
+    // 업그레이드 (둘이 함께 쓰는 지갑으로). val[레벨] = 효과, prices[레벨] = 다음 레벨 값
+    UPGRADES: {
+      can: { name: '물뿌리개', icon: '🚿', desc: '물을 준 뒤 촉촉한 시간이 길어져요', prices: [120, 320, 700], val: [3, 4.5, 6, 9], fmt: v => `촉촉 ${v}시간` },
+      rod: { name: '낚싯대', icon: '🎣', desc: '초록 칸이 넓어지고 귀한 물고기가 잘 잡혀요', prices: [100, 280, 650], val: [1, 1.25, 1.5, 1.8], fmt: v => `초록 칸 ×${v}` },
+      shoes: { name: '운동화', icon: '👟', desc: '더 빨리 걸어요', prices: [80, 240], val: [3.4, 4.1, 4.8], fmt: v => `속도 ${v}` },
+      basket: { name: '수확 바구니', icon: '🧺', desc: '수확할 때 2개 나올 수 있어요', prices: [150, 420, 900], val: [0, 0.15, 0.3, 0.45], fmt: v => `2개 확률 ${Math.round(v * 100)}%` },
+      field: { name: '밭 넓히기', icon: '🟫', desc: '밭이 3칸씩 늘어나요', prices: [250, 700], val: [9, 12, 15], fmt: v => `밭 ${v}칸` },
+      sprinkler: { name: '스프링클러', icon: '💦', desc: '밭이 늘 촉촉해요 (둘이 물 주면 1.5배는 그대로)', prices: [1200], val: [0, 1], lv: 3, fmt: v => v ? '설치됨' : '없음' },
+    },
+    GOLD_CHANCE: 0.25,      // 둘이 함께 키운 작물이 황금 작물이 될 확률 (코인 3배)
 
     // 창고에 들어가는 소모품
     TOOLS: {
@@ -205,6 +233,11 @@
       { k: 'diary', n: 1, text: '오늘 일기 쓰기 (📔 책상)' },
       { k: 'chill', n: 5, text: '둘이 함께 5분 힐링하기 (불멍·파도멍…)' },
       { k: 'lantern', n: 1, text: '고마운 것 한 줄 등불 띄우기' },
+      { k: 'quiz', n: 1, text: '커플 퀴즈 풀기 (🎮 놀이 탭)' },
+      { k: 'surprise', n: 1, text: '상대에게 깜짝 선물 숨기기 (🎁 버튼)' },
+      { k: 'swing', n: 1, text: '꽃 언덕 그네 같이 타기' },
+      { k: 'picnic', n: 1, text: '꽃 언덕에서 피크닉 하기' },
+      { k: 'arcade', n: 2, text: '🕹️ 오락실 게임 2판 하기' },
     ],
     QUEST_REWARD: { coins: 15, love: 5, allBonus: 20 },
 
@@ -244,6 +277,23 @@
       { id: 'love5', name: '찰떡궁합', icon: '💞', stat: 'lovelv', n: 5, reward: 150 },
       { id: 'photo5', name: '추억 5장', icon: '📸', stat: 'photo', n: 5, reward: 40 },
       { id: 'bucket5', name: '버킷리스트 5개', icon: '✅', stat: 'bucket', n: 5, reward: 60 },
+      { id: 'gold1', name: '황금 작물', icon: '🌟', stat: 'gold', n: 1, reward: 30 },
+      { id: 'gold20', name: '황금 농장', icon: '👑', stat: 'gold', n: 20, reward: 150 },
+      { id: 'up5', name: '업그레이드 5번', icon: '🔧', stat: 'uplv', n: 5, reward: 80 },
+      { id: 'upall', name: '최고급 장비', icon: '⚙️', stat: 'uplv', n: 14, reward: 400 },
+      { id: 'surprise5', name: '깜짝 선물 5번', icon: '🎁', stat: 'surpriseFound', n: 5, reward: 70 },
+      { id: 'quiz10', name: '척하면 척', icon: '🎯', stat: 'quizRight', n: 10, reward: 80 },
+      { id: 'quizall', name: '이심전심', icon: '💞', stat: 'quizPerfect', n: 1, reward: 60 },
+      { id: 'attend7', name: '7일 연속 출석', icon: '📆', stat: 'attendBest', n: 7, reward: 70 },
+      { id: 'attend30', name: '30일 연속 출석', icon: '🗓️', stat: 'attendBest', n: 30, reward: 300 },
+      { id: 'explore5', name: '꽃 언덕까지', icon: '🌸', stat: 'visited', n: 5, reward: 40 },
+      { id: 'swing10', name: '그네 10번', icon: '🎠', stat: 'swing', n: 10, reward: 70 },
+      { id: 'santa', name: '산타가 다녀갔어요', icon: '🎅', stat: 'santa', n: 1, reward: 30 },
+      { id: 'arc10', name: '오락실 단골', icon: '🕹️', stat: 'arcade', n: 10, reward: 60 },
+      { id: 'arcTogether', name: '같이 하니까 더 재밌어', icon: '👫', stat: 'arcadeTogether', n: 5, reward: 80 },
+      { id: 'star300', name: '별똥별 사냥꾼', icon: '🌠', stat: 'best_stars', n: 300, reward: 100 },
+      { id: 'heart300', name: '박자 천재', icon: '💓', stat: 'best_hearts', n: 300, reward: 100 },
+      { id: 'cards250', name: '기억력 왕', icon: '🃏', stat: 'best_cards', n: 250, reward: 80 },
     ],
 
     WALL_COLORS: ['#f3e3d3', '#fde2e4', '#e2ece9', '#dfe7fd', '#fff1c1', '#e8dff5', '#d6e5c3', '#c9b8a8'],
@@ -267,6 +317,14 @@
       country: { name: '시골멍', icon: '🌾', desc: '풀벌레 우는 시골 평상에서' },
     },
     CHILL_LOVE_CAP: 20,
+    // 오락실 미니게임. per = 몇 점에 1코인, 하루에 사람마다 받을 수 있는 코인은 ARCADE_CAP
+    ARCADE: {
+      stars: { name: '별똥별 받기', icon: '🌠', desc: '바구니로 별을 받아요. 폭탄은 피하고!', per: 5 },
+      cards: { name: '짝 맞추기', icon: '🃏', desc: '같은 그림 두 장을 찾아요', per: 6 },
+      hearts: { name: '하트 리듬', icon: '💓', desc: '하트가 원에 닿을 때 박자 맞춰 눌러요', per: 5 },
+    },
+    ARCADE_CAP: 150,
+    ARCADE_TOGETHER: 1.5,   // 둘이 동시에 하면 코인 1.5배
   };
 
   // ---------- 지도 (우리집 · 마을 · 바닷가 · 숲) ----------
@@ -286,6 +344,7 @@
       exits: [
         { x: 0, y: 11, to: 'home', sx: 20.5, sy: 11.5, arrow: '⬅' },
         { x: 11, y: 13, to: 'beach', sx: 11.5, sy: 1.5, arrow: '⬇' },
+        { x: 21, y: 7, to: 'hill', sx: 1.5, sy: 7.5, arrow: '➡' },
       ],
       buildings: [
         { x0: 1, y0: 0, x1: 5, y1: 2, name: '카페 달콤', roof: '#d9776f', wall: '#fff3e6', icon: '☕' },
@@ -336,6 +395,29 @@
         { x: 9, y: 11, k: 'berry' }, { x: 14, y: 4, k: 'herb' },
       ],
     },
+  };
+  // 꽃 언덕: 그네(둘이 같이), 망원경(별멍), 피크닉 돗자리, 꽃 따기
+  C.MAPS.hill = {
+    name: '꽃 언덕', icon: '🌸',
+    exits: [{ x: 0, y: 7, to: 'town', sx: 20.5, sy: 7.5, arrow: '⬅' }],
+    props: [
+      { x: 10, y: 4, w: 2, h: 1, icon: '', size: 0, kind: 'swing', r: 1.9, swing: true },
+      { x: 18, y: 2, icon: '🔭', size: 34, block: true, kind: 'scope', r: 1.6 },
+      { x: 6, y: 9, w: 2, h: 1, icon: '', size: 0, kind: 'picnic', r: 1.8, mat: true },
+      { x: 15, y: 10, icon: '🎐', size: 22 }, { x: 13, y: 2, icon: '🦋', size: 16 },
+      { x: 3, y: 2, icon: '🌸', size: 52, block: true, tree: true }, { x: 7, y: 1, icon: '🌸', size: 46, block: true, tree: true },
+      { x: 14, y: 5, icon: '🌸', size: 50, block: true, tree: true }, { x: 19, y: 8, icon: '🌸', size: 54, block: true, tree: true },
+      { x: 2, y: 11, icon: '🌸', size: 48, block: true, tree: true }, { x: 11, y: 11, icon: '🌸', size: 46, block: true, tree: true },
+      { x: 20, y: 12, icon: '🌳', size: 46, block: true, tree: true }, { x: 16, y: 12, icon: '🌷', size: 20 }, { x: 8, y: 6, icon: '🌷', size: 20 },
+      { x: 4, y: 6, icon: '🪨', size: 26, block: true }, { x: 17, y: 6, icon: '🌻', size: 24 }, { x: 9, y: 12, icon: '🌻', size: 24 },
+      { x: 9, y: 4, icon: '🏮', size: 24, light: 1 }, { x: 12, y: 5, icon: '🏮', size: 24, light: 1 }, { x: 5, y: 8, icon: '🏮', size: 24, light: 1 },
+      { x: 16, y: 2, icon: '🏮', size: 24, light: 0.8 }, { x: 2, y: 6, icon: '🏮', size: 24, light: 0.8 },
+    ],
+    // 꽃 자리 (3시간마다 다시 핌). 가끔 네잎클로버
+    forage: [
+      { x: 5, y: 4, k: 'daisy' }, { x: 12, y: 8, k: 'lavender' }, { x: 16, y: 3, k: 'daisy' }, { x: 9, y: 2, k: 'lavender' },
+      { x: 3, y: 8, k: 'daisy' }, { x: 14, y: 11, k: 'daisy' }, { x: 18, y: 10, k: 'lavender' }, { x: 7, y: 12, k: 'daisy' },
+    ],
   };
   // 숲 나무 (테두리 + 군데군데)
   (function () {
@@ -428,6 +510,70 @@
     return out;
   };
   C.forageSlot = t => Math.floor(t / C.FORAGE_SLOT);
+  // 채집 자리 기록 열쇠 (숲은 예전 저장과 맞추려고 번호만)
+  C.forageKey = (map, i) => map === 'forest' ? String(i) : `${map}:${i}`;
+
+  // ---------- 업그레이드 ----------
+  C.upLv = (state, k) => Math.min(((state && state.up) || {})[k] || 0, C.UPGRADES[k].prices.length);
+  C.upVal = (state, k) => C.UPGRADES[k].val[C.upLv(state, k)];
+  C.plotCount = state => C.upVal(state, 'field');
+  C.wetMs = state => C.upVal(state, 'can') * HOUR;
+
+  // ---------- 계절 ----------
+  C.season = function (dateKey) {
+    const m = Number(dateKey.slice(5, 7));
+    return m === 12 || m <= 2 ? 'winter' : m <= 5 ? 'spring' : m <= 8 ? 'summer' : 'autumn';
+  };
+  C.isXmas = dateKey => dateKey.slice(5) === '12-24' || dateKey.slice(5) === '12-25';
+
+  // ---------- 출석 ----------
+  // 이어서 n일째 출석하면 받는 코인 (7일마다 선물)
+  C.attendCoins = n => Math.min(10 + n * 3, 40);
+  C.prevDay = function (dateKey) {
+    const [y, m, d] = dateKey.split('-').map(Number);
+    return C.dateKey(new Date(y, m - 1, d - 1).getTime());
+  };
+
+  // ---------- 커플 퀴즈: 나에 대해 답하고, 상대의 답을 맞혀요 ----------
+  C.QUIZ = [
+    ['제일 좋아하는 계절은?', ['봄', '여름', '가을', '겨울']],
+    ['쉬는 날 제일 하고 싶은 건?', ['집에서 뒹굴', '맛집 탐방', '여행', '운동']],
+    ['스트레스 받을 때 나는?', ['잠', '먹기', '수다', '혼자 있기']],
+    ['제일 좋아하는 음식 종류는?', ['한식', '양식', '중식', '일식']],
+    ['아침형? 저녁형?', ['완전 아침형', '조금 아침형', '조금 저녁형', '완전 올빼미']],
+    ['데이트로 제일 좋은 곳은?', ['카페', '영화관', '공원 산책', '놀이공원']],
+    ['더 좋아하는 동물은?', ['강아지', '고양이', '둘 다', '둘 다 무서워']],
+    ['여행 가면 나는?', ['계획 꼼꼼히', '대충 정하고', '그때그때', '따라만 감']],
+    ['제일 받고 싶은 선물은?', ['손편지', '꽃', '맛있는 거', '필요한 물건']],
+    ['기분 좋을 때 나는?', ['노래 흥얼', '말이 많아짐', '애교 폭발', '티 안 남']],
+    ['좋아하는 디저트는?', ['케이크', '아이스크림', '빵', '떡']],
+    ['비 오는 날 하고 싶은 건?', ['부침개', '낮잠', '영화', '빗속 산책']],
+    ['우리 집에서 제일 좋아하는 곳은?', ['침대', '소파', '식탁', '베란다']],
+    ['커피는 어떻게?', ['아이스 아메리카노', '따뜻한 라떼', '달달한 거', '커피 안 마심']],
+    ['싸웠을 때 나는?', ['바로 풀고 싶음', '시간이 필요함', '먹으면 풀림', '안아 주면 풀림']],
+    ['가장 가고 싶은 여행지는?', ['제주도', '유럽', '동남아', '일본']],
+    ['주말 아침 메뉴는?', ['밥', '빵', '브런치 카페', '굶고 점심']],
+    ['나를 제일 설레게 하는 건?', ['깜짝 선물', '다정한 말', '스킨십', '챙겨 주기']],
+    ['영화 장르는?', ['로맨스', '액션', '공포', '애니메이션']],
+    ['요리할 때 나는?', ['요리사', '보조', '설거지 담당', '배달 담당']],
+    ['노래방 가면?', ['발라드', '댄스', '트로트', '듣기만']],
+    ['제일 좋아하는 시간은?', ['아침', '점심', '해 질 녘', '한밤중']],
+    ['아플 때 받고 싶은 건?', ['죽', '약', '옆에 있어 주기', '혼자 푹 자기']],
+    ['우리 첫인상은?', ['설렜다', '편했다', '별 느낌 없었다', '기억 안 남']],
+    ['로또 되면 제일 먼저?', ['집', '여행', '저금', '부모님 선물']],
+    ['잘 때 나는?', ['이불 꼭 덮음', '발 내놓음', '이리저리 굴러다님', '꼭 안고 잠']],
+    ['군것질 하나만 고르면?', ['과자', '초콜릿', '젤리', '아이스크림']],
+    ['기념일에 하고 싶은 건?', ['멋진 저녁', '여행', '집에서 조용히', '사진 찍기']],
+    ['나의 숨은 매력은?', ['웃음', '배려', '엉뚱함', '성실함']],
+    ['10년 뒤 우리는?', ['여전히 깨볶기', '아이와 북적', '세계 여행 중', '시골에서 여유']],
+  ];
+  C.QUIZ_N = 3;
+  C.quizFor = function (dateKey) {
+    const pool = C.QUIZ.map((_, i) => i), out = [];
+    let h = C.hash('quiz' + dateKey);
+    while (out.length < C.QUIZ_N) { out.push(pool.splice(h % pool.length, 1)[0]); h = C.hash(String(h)); }
+    return out;
+  };
   // 오늘 시장에서 두 배로 사 주는 것
   C.marketDeal = function (dateKey) {
     const list = Object.keys(C.SEEDS).concat(Object.keys(C.FORAGE), ['crucian', 'mackerel', 'squid', 'shrimp']);
@@ -563,6 +709,8 @@
       case 'seafish': return Object.entries(state.fishCaught || {}).reduce((a, [k, n]) => a + (C.FISH[k] && C.FISH[k].where === 'sea' ? n : 0), 0);
       case 'petmax': return (state.pets || []).reduce((a, p) => Math.max(a, C.petLevel(p.fr)), 0);
       case 'visited': return Object.keys(state.visited || {}).length;
+      case 'best_stars': case 'best_cards': case 'best_hearts': return Math.max(0, ...Object.values(((state.arcade || {}).best || {})[stat.slice(5)] || {}));
+      case 'uplv': return Object.keys(C.UPGRADES).reduce((a, k) => a + C.upLv(state, k), 0);
       default: return s[stat] || 0;
     }
   };

@@ -5,7 +5,7 @@ const $ = s => document.querySelector(s);
 const T = 40, W = C.COLS * T, H = C.ROWS * T;
 const EMOJI_FONT = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
 const UI_FONT = '"Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif';
-const SPEED = 3.4; // 칸/초
+const speed = () => (S ? C.upVal(S, 'shoes') : 3.4); // 칸/초 (👟 운동화로 빨라짐)
 
 const cv = $('#game');
 let ctx = cv.getContext('2d');
@@ -106,13 +106,75 @@ async function act(type, data = {}) {
     const r = await fetch('/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pid, type, ...data }) });
     const j = await r.json();
     if (!j.ok) { if (type !== 'move') { toast(j.error, true); SFX.err(); } return null; }
-    if (j.msg) toast(j.msg);
+    if (j.msg) { toast(j.msg); if (BIG.test(j.msg)) celebrate(j.msg.replace(/\(.*?\)/g, '').slice(0, 34)); }
     return j;
   } catch (e) {
     if (type !== 'move') toast('서버에 연결할 수 없어요', true);
     return null;
   }
 }
+
+// ---------- 움직임 효과 (코인 날아가기 · 축하 · 맵 전환) ----------
+let shownCoins = null, coinAnim = 0;
+function animateCoins(to) {
+  const elc = $('#coins');
+  if (shownCoins == null) { shownCoins = to; elc.textContent = to; return; }
+  const from = shownCoins, diff = to - from;
+  shownCoins = to;
+  if (!diff) return;
+  if (diff > 0) coinFly(Math.min(8, 2 + Math.floor(diff / 25)));
+  const start = performance.now(), id = ++coinAnim;
+  const stepC = t => {
+    if (id !== coinAnim) return;
+    const k = Math.min(1, (t - start) / 700), e = 1 - Math.pow(1 - k, 3);
+    elc.textContent = Math.round(from + diff * e);
+    if (k < 1) requestAnimationFrame(stepC);
+  };
+  requestAnimationFrame(stepC);
+  const pill = elc.parentElement; pill.classList.remove('bump'); void pill.offsetWidth; pill.classList.add('bump');
+}
+function coinFly(n) {
+  const r = cv.getBoundingClientRect(), tgt = $('#coins').getBoundingClientRect();
+  const sx = r.left + self.x / C.COLS * r.width, sy = r.top + self.y / C.ROWS * r.height;
+  for (let i = 0; i < n; i++) {
+    const d = document.createElement('div');
+    d.className = 'coinfly'; d.textContent = '🪙';
+    d.style.left = (sx + (Math.random() - 0.5) * 40) + 'px'; d.style.top = (sy + (Math.random() - 0.5) * 30) + 'px';
+    document.body.appendChild(d);
+    setTimeout(() => {
+      const b = d.getBoundingClientRect();
+      d.style.transform = `translate(${tgt.left - b.left}px, ${tgt.top - b.top}px) scale(.6)`;
+      d.style.opacity = '0.2';
+    }, 30 + i * 70);
+    setTimeout(() => d.remove(), 1100 + i * 70);
+  }
+}
+const confetti = [];
+function celebrate(text) {
+  const cols = ['#ff8fab', '#ffd25a', '#6ca0f6', '#7dcf8a', '#b18cf0', '#ff9f5a'];
+  for (let i = 0; i < 90; i++) confetti.push({ x: W / 2 + (Math.random() - 0.5) * 120, y: H * 0.35, vx: (Math.random() - 0.5) * 520, vy: -200 - Math.random() * 380, r: Math.random() * 6, vr: (Math.random() - 0.5) * 12, c: cols[i % cols.length], life: 2.6 + Math.random() });
+  if (text) {
+    const d = document.createElement('div'); d.className = 'celebrate'; d.textContent = text;
+    document.body.appendChild(d); setTimeout(() => d.remove(), 2900);
+  }
+  beep([784, 988, 1175, 1568], 'triangle');
+}
+function stepConfetti(dt) {
+  for (let i = confetti.length - 1; i >= 0; i--) {
+    const p = confetti[i];
+    p.vy += 520 * dt; p.vx *= 0.99; p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt; p.life -= dt;
+    if (p.life <= 0 || p.y > H + 20) confetti.splice(i, 1);
+  }
+}
+function drawConfetti(c) {
+  for (const p of confetti) {
+    c.save(); c.translate(p.x, p.y); c.rotate(p.r); c.globalAlpha = Math.min(1, p.life);
+    c.fillStyle = p.c; c.fillRect(-4, -2.5, 8, 5); c.restore();
+  }
+  c.globalAlpha = 1;
+}
+let fadeAt = 0;   // 지도 바뀔 때 살짝 어두워졌다 밝아짐
+const BIG = /애정 레벨|업적 달성|이심전심|황금|7일 선물|크리스마스|네잎클로버|최고 기록/;
 
 function connect() {
   if (es) es.close();
@@ -125,8 +187,11 @@ function connect() {
       storage: {}, dishes: {}, fishCaught: {}, stats: {}, achv: {}, love: 0, quests: { date: '', list: [] },
       photos: [], anniv: { met: '', wedding: '' }, bucket: [], petFed: {}, harvested: {}, pets: [], letters: [], chat: [],
       visited: {}, forage: {}, shells: { date: '', taken: [] }, wishDay: {}, diaryDay: { date: '', by: {} },
+      up: {}, attend: {}, surprises: [], quiz: { date: '', ans: {} }, swingAt: 0, santaDay: {}, treeDay: '',
     }, JSON.parse(e.data));
     offset = S.now - Date.now();
+    animateCoins(S.coins);
+    if (!itemSeen.size) for (const o of S.items) itemSeen.set(o.id, 0);   // 처음 보이는 물건은 튕기지 않게
     if (prevLetters >= 0 && S.letters.length > prevLetters) {
       const last = S.letters[S.letters.length - 1];
       if (last.from !== me.name) SFX.letter();
@@ -134,7 +199,7 @@ function connect() {
     renderPanels();
   });
   es.addEventListener('players', e => { others = JSON.parse(e.data); renderOnline(); if (S) renderPets(); });
-  es.addEventListener('notice', e => { toast(JSON.parse(e.data).text); });
+  es.addEventListener('notice', e => { const tx = JSON.parse(e.data).text; toast(tx); if (BIG.test(tx)) celebrate(tx.replace(/\(.*?\)/g, '').slice(0, 34)); });
   es.addEventListener('invite', e => inviteToast(JSON.parse(e.data)));
   es.onopen = () => { setConn(true); lastSent = ''; if (chillScene) setTimeout(() => act('chill', { scene: chillScene }), 300); };
   es.onerror = () => setConn(false);
@@ -164,6 +229,7 @@ function changeMap(ex) {
   path = []; pending = null; fishing = null; keys.clear();
   const m = C.MAPS[ex.to];
   banner = { text: `${m.icon} ${m.name}`, at: performance.now() };
+  fadeAt = performance.now();
   SFX.step();
   sendMove(true);
   renderTop();
@@ -257,6 +323,7 @@ const CRITTERS = {
   home: [{ icon: '🦋', x0: 13, x1: 20, y0: 1, y1: 8, fly: true }],
   town: [{ icon: '🐦', x0: 6, x1: 16, y0: 4, y1: 11 }, { icon: '🐈', x0: 2, x1: 8, y0: 4, y1: 11, stray: true }, { icon: '🕊️', x0: 9, x1: 14, y0: 8, y1: 11 }],
   beach: [{ icon: '🦀', x0: 2, x1: 20, y0: 7, y1: 9 }, { icon: '🦀', x0: 5, x1: 18, y0: 6, y1: 9 }, { icon: '🐦', x0: 3, x1: 19, y0: 2, y1: 6, fly: true }],
+  hill: [{ icon: '🐝', x0: 3, x1: 18, y0: 2, y1: 11, fly: true }, { icon: '🦋', x0: 2, x1: 19, y0: 2, y1: 12, fly: true }, { icon: '🐇', x0: 13, x1: 19, y0: 9, y1: 12 }],
   forest: [{ icon: '🐿️', x0: 2, x1: 19, y0: 2, y1: 11 }, { icon: '🦔', x0: 3, x1: 18, y0: 6, y1: 11 }, { icon: '🦋', x0: 4, x1: 18, y0: 2, y1: 10, fly: true }],
 };
 function critterPos(c, i) {
@@ -269,21 +336,26 @@ function critterPos(c, i) {
 }
 
 // 상호작용할 수 있는 것들 (지금 있는 지도 기준)
-function forageReady(i) { return S && S.forage[i] !== C.forageSlot(now()); }
+function forageReady(i, map = 'forest') { return S && S.forage[C.forageKey(map, i)] !== C.forageSlot(now()); }
+const plotsOpen = () => (S ? C.plotCount(S) : 9);
+const santaReady = () => S && C.season(todayKey()) === 'winter' && S.santaDay[me.name] !== todayKey();
+const appleReady = () => S && C.treeLevel(S.days.length) >= 3 && S.treeDay !== todayKey();
 function shellReady(i) { return S && !(S.shells.date === todayKey() && S.shells.taken.includes(i)); }
 function interactables() {
   const list = [], map = self.map;
   if (map === 'home') {
-    C.PLOTS.forEach(([x, y], i) => list.push({ kind: 'plot', i, x: x + 0.5, y: y + 0.5 }));
+    C.PLOTS.slice(0, plotsOpen()).forEach(([x, y], i) => list.push({ kind: 'plot', i, x: x + 0.5, y: y + 0.5 }));
     list.push({ kind: 'mail', x: C.MAILBOX.x + 0.5, y: C.MAILBOX.y + 0.5 });
     list.push({ kind: 'tree', x: C.TREE.x + 0.5, y: C.TREE.y + 0.5 });
     list.push({ kind: 'desk', x: C.DESK.x + 0.5, y: C.DESK.y + 0.5 });
   } else {
     for (const p of C.MAPS[map].props) if (p.kind) list.push({ kind: p.kind, x: p.x + (p.w || 1) / 2, y: p.y + (p.h || 1) / 2, r: p.r });
-    if (map === 'forest') C.MAPS.forest.forage.forEach((s, i) => { if (forageReady(i)) list.push({ kind: 'forage', idx: i, k: s.k, x: s.x + 0.5, y: s.y + 0.5 }); });
+    if (C.MAPS[map].forage) C.MAPS[map].forage.forEach((s, i) => { if (forageReady(i, map)) list.push({ kind: 'forage', idx: i, k: s.k, x: s.x + 0.5, y: s.y + 0.5 }); });
     if (map === 'beach') C.shellSpots(todayKey()).forEach((s, i) => { if (shellReady(i)) list.push({ kind: 'shell', idx: i, x: s.x + 0.5, y: s.y + 0.5 }); });
     (CRITTERS[map] || []).forEach((c, i) => { if (c.stray) { const p = critterPos(c, i); list.push({ kind: 'stray', x: p.x, y: p.y }); } });
   }
+  // 상대가 숨긴 깜짝 선물
+  if (S) for (const g of S.surprises) if (g.map === map && g.by !== me.name) list.push({ kind: 'gift', id: g.id, x: g.x, y: g.y, r: 1.5 });
   if (S) for (const pet of S.pets) {
     if (!C.PETS[pet.kind]) continue;
     const v = petView(pet);
@@ -312,7 +384,11 @@ function describe(it) {
   }
   if (!it || !S) return '';
   if (it.kind === 'mail') return '[Space] 💌 편지함 열기';
-  if (it.kind === 'tree') return `[Space] 🌳 우리 나무 보기 (함께한 날 ${S.days.length}일)`;
+  if (it.kind === 'tree') return `[Space] 🌳 우리 나무 보기 (함께한 날 ${S.days.length}일)` + (appleReady() ? ' · 🍎 사과가 열렸어요' : '') + (santaReady() ? ' · 🎁 산타 선물이 있어요!' : '');
+  if (it.kind === 'gift') return '[Space] 🎁 반짝이는 게 있어요! 열어 보기';
+  if (it.kind === 'swing') return '[Space] 🎠 그네 타기 (둘이 같이 타면 💗)';
+  if (it.kind === 'scope') return '[Space] 🔭 망원경으로 별 보기 (별멍)';
+  if (it.kind === 'picnic') return '[Space] 🧺 피크닉: 만든 요리를 둘이 나눠 먹으면 💗 2배';
   if (it.kind === 'pond') return self.map === 'beach' ? '[Space] 🎣 바다 낚시하기' : '[Space] 🎣 낚시하기';
   if (it.kind === 'desk') return '[Space] 📔 일기장 열기';
   if (it.kind === 'wish') return S.wishDay[me.name] === todayKey() ? '⛲ 오늘 소원은 빌었어요. 내일 또 와요' : '[Space] ⛲ 동전(5코인) 던지고 소원 빌기';
@@ -346,8 +422,21 @@ async function interact(it) {
   if (!it || !S) return;
   if (it.kind === 'mail') { setTab('letters'); return; }
   if (it.kind === 'tree') {
+    const r = await act('tree');
+    if (r && !(r.data && r.data.none)) { SFX.harvest(); burst(it.x, it.y - 1, r.data.icon, 6); return; }
     const d = S.days.length, next = C.TREE_STEPS.find(n => n > d);
-    toast(next ? `🌳 함께한 날 ${d}일 · ${next - d}일 더 함께하면 나무가 자라요` : `🌸 함께한 날 ${d}일 · 우리 나무가 활짝 폈어요!`);
+    toast(next ? `🌳 함께한 날 ${d}일 · ${next - d}일 더 함께하면 나무가 자라요` + (d < 7 ? ' (7일부터 사과가 열려요)' : '') : `🌸 함께한 날 ${d}일 · 우리 나무가 활짝 폈어요!`);
+    return;
+  }
+  if (it.kind === 'gift') {
+    const r = await act('find', { id: it.id });
+    if (r) { SFX.letter(); burst(it.x, it.y - 0.5, '💝', 10); showNote(r.data.from, r.data.text); }
+    return;
+  }
+  if (it.kind === 'scope') { enterChill('stars'); return; }
+  if (it.kind === 'swing' || it.kind === 'picnic') {
+    const r = await act(it.kind);
+    if (r) { SFX.pet(); burst(it.x, it.y - 0.8, it.kind === 'swing' ? '💗' : '😋', 8); }
     return;
   }
   if (it.kind === 'pond') { startFishing(); return; }
@@ -412,7 +501,7 @@ async function fishingPress() {
     const w = r.data.w;
     f.phase = 'reel'; f.start = t; f.pos = 0;
     f.speed = w >= 20 ? 0.9 : w >= 6 ? 1.3 : w >= 1.5 ? 1.75 : 2.3;
-    f.zone = w >= 20 ? 0.3 : w >= 6 ? 0.22 : w >= 1.5 ? 0.16 : 0.11;
+    f.zone = Math.min(0.45, (w >= 20 ? 0.3 : w >= 6 ? 0.22 : w >= 1.5 ? 0.16 : 0.11) * C.upVal(S, 'rod'));
     f.center = f.zone / 2 + Math.random() * (1 - f.zone);
     f.until = t + 6000;
     return;
@@ -463,7 +552,9 @@ async function takePhoto() {
 }
 
 // ---------- 파티클 ----------
+function ring(x, y, color) { particles.push({ x, y, vx: 0, vy: 0, life: 0.6, ring: true, color }); }
 function burst(x, y, emoji, n) {
+  ring(x, y, { '💧': '#7cc4e8', '🌱': '#7dcf8a', '💕': '#ff8fab', '💗': '#ff8fab', '✨': '#ffd25a', '🎁': '#f6b25c', '💝': '#ff6f91' }[emoji] || 'rgba(255,255,255,.9)');
   for (let i = 0; i < n; i++) particles.push({ x, y, vx: (Math.random() - 0.5) * 1.6, vy: -1.2 - Math.random() * 1.2, life: 1.1, emoji });
 }
 function floatText(x, y, text) { particles.push({ x, y, vx: 0, vy: -0.8, life: 1.4, text }); }
@@ -471,9 +562,10 @@ function floatText(x, y, text) { particles.push({ x, y, vx: 0, vy: -0.8, life: 1
 // ---------- 입력 ----------
 const keys = new Set();
 const typing = () => ['INPUT', 'TEXTAREA'].includes(document.activeElement && document.activeElement.tagName);
-const overlayOpen = () => !$('#login').classList.contains('hide') || !$('#viewer').classList.contains('hide');
+const overlayOpen = () => !$('#login').classList.contains('hide') || !$('#viewer').classList.contains('hide') || !$('#note').classList.contains('hide');
 addEventListener('keydown', e => {
-  if (!me || overlayOpen()) { if (e.key === 'Escape') closeViewer(); return; }
+  if (!me || overlayOpen()) { if (e.key === 'Escape') { closeViewer(); $('#note').classList.add('hide'); } return; }
+  if (arc && !typing()) { arcKeyDown(e); return; }
   if (e.key === 'Escape' && chillScene) { if (typing()) document.activeElement.blur(); else exitChill(); return; }
   if (e.key === 'Escape') { selItem = null; renderInventory(); if (fishing) stopFishing('🎣 낚시를 그만뒀어요'); document.activeElement.blur(); return; }
   if (typing()) {
@@ -492,6 +584,8 @@ addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if (k === 'f') { secondary(nearest()); return; }
   if (k === 'p') { takePhoto(); return; }
+  if (k === 'g') { hideGift(); return; }
+  if (k === 'o') { openArcade(); return; }
   if (k === 'h') { $('#chillBtn').click(); return; }
   const n = Number(e.key);
   if (n >= 1 && n <= C.EMOTES.length) { act('emote', { e: C.EMOTES[n - 1] }); return; }
@@ -558,10 +652,10 @@ cv.addEventListener('click', async e => {
 });
 
 // ---------- 루프 ----------
-let lastT = performance.now();
+let lastT = performance.now(), dustT = 0;
 function update(dt) {
   let vx = 0, vy = 0;
-  if (!typing() && !fishing && !chillScene) {
+  if (!typing() && !fishing && !chillScene && !arc) {
     if (keys.has('arrowleft') || keys.has('a')) vx -= 1;
     if (keys.has('arrowright') || keys.has('d')) vx += 1;
     if (keys.has('arrowup') || keys.has('w')) vy -= 1;
@@ -571,7 +665,7 @@ function update(dt) {
     const [tx, ty] = path[0];
     const dx = tx - self.x, dy = ty - self.y, d = Math.hypot(dx, dy);
     if (d < 0.08) { self.x = tx; self.y = ty; path.shift(); }
-    else { vx = dx / d; vy = dy / d; if (d < SPEED * dt) { vx *= d / (SPEED * dt); vy *= d / (SPEED * dt); } }
+    else { const sp = speed(); vx = dx / d; vy = dy / d; if (d < sp * dt) { vx *= d / (sp * dt); vy *= d / (sp * dt); } }
     if (!path.length && pending) {
       const it = pending; pending = null;
       if (it.kind === 'pond') { if (C.waterAt(self.map, self.x, self.y)) startFishing(); }
@@ -581,7 +675,7 @@ function update(dt) {
   const len = Math.hypot(vx, vy);
   if (len > 1) { vx /= len; vy /= len; }
   if (vx || vy) {
-    tryMove(vx * SPEED * dt, vy * SPEED * dt);
+    tryMove(vx * speed() * dt, vy * speed() * dt);
     if (vx < -0.1) self.dir = 'l'; else if (vx > 0.1) self.dir = 'r';
   }
   self.moving = !!(vx || vy);
@@ -592,11 +686,19 @@ function update(dt) {
   }
   stepFollowers(dt);
   updateFishing();
+  stepConfetti(dt);
+  dustT -= dt;
+  if (dustT <= 0) {
+    dustT = 0.16;
+    const movers = others.filter(o => o.pid !== pid && o.moving && mapOf(o) === self.map);
+    if (self.moving) movers.push(self);
+    for (const m of movers) particles.push({ x: m.x + (Math.random() - 0.5) * 0.2, y: m.y + 0.32, vx: (Math.random() - 0.5) * 0.4, vy: -0.15, life: 0.45, dust: true });
+  }
   if (S) sendMove(!self.moving);
 
   for (let i = particles.length - 1; i >= 0; i--) {
     const p = particles[i];
-    p.x += p.vx * dt; p.y += p.vy * dt; p.vy += (p.float ? -0.2 : 1.6) * dt; p.life -= dt;
+    p.x += p.vx * dt; p.y += p.vy * dt; if (!p.dust && !p.ring) p.vy += (p.float ? -0.2 : 1.6) * dt; p.life -= dt;
     if (p.text) p.vy = -0.8;
     if (p.life <= 0) particles.splice(i, 1);
   }
@@ -622,7 +724,7 @@ function frame(t) {
       fireAt = t;
       burst(2 + Math.random() * 18, 1 + Math.random() * 5, ['🎆', '🎇', '✨', '🎉'][Math.floor(Math.random() * 4)], 3);
     }
-    if (chillScene) drawChill(t); else draw(t / 1000);
+    if (arc) { /* 오락실 화면이 덮고 있음 */ } else if (chillScene) drawChill(t); else draw(t / 1000);
     if (t - hintAt > 120) {
       hintAt = t;
       const desc = describe(nearest());
@@ -680,6 +782,19 @@ function mapBg(id) {
     const g = c.createLinearGradient(0, sy, 0, H); g.addColorStop(0, '#7fd0ea'); g.addColorStop(1, '#3a97c9');
     c.fillStyle = g; c.fillRect(0, sy - 6, W, H - sy + 6);
     c.fillStyle = '#e9d39c'; c.fillRect(0, sy - 14, W, 8);
+  } else if (id === 'hill') {
+    for (let y = 0; y < C.ROWS; y++) for (let x = 0; x < C.COLS; x++) {
+      tile(x, y, '#b5e3a0', '#aedb98'); tuft(x, y, '#95cc82');
+      const r = rand(x * 41 + y * 23);
+      if (r < 0.32) { c.fillStyle = ['#ffd1dc', '#fff3a8', '#e3d1ff', '#ffffff'][Math.floor(r * 12.5) % 4]; c.beginPath(); c.arc(x * T + 8 + r * 70 % 26, y * T + 8 + rand(y * 5 + x) * 24, 2.6, 0, 7); c.fill(); }
+    }
+    // 구불구불 오솔길
+    for (let x = 0; x <= 10; x++) pathTile(x, 7, '#ecd9b4', '#dcc69c');
+    for (let y = 5; y <= 7; y++) pathTile(10, y, '#ecd9b4', '#dcc69c');
+    for (let x = 11; x <= 17; x++) pathTile(x, 3 + (x > 14 ? 0 : 0), '#ecd9b4', '#dcc69c');
+    for (let y = 3; y <= 6; y++) pathTile(11, y, '#ecd9b4', '#dcc69c');
+    // 벚꽃 잎 깔림
+    for (let i = 0; i < 70; i++) { c.fillStyle = 'rgba(255,183,200,.7)'; c.beginPath(); c.ellipse(rand(i * 7.7) * W, rand(i * 3.3) * H, 3, 1.8, rand(i) * 3, 0, 7); c.fill(); }
   } else if (id === 'forest') {
     for (let y = 0; y < C.ROWS; y++) for (let x = 0; x < C.COLS; x++) { tile(x, y, '#7fbf72', '#78b86b'); tuft(x, y, '#64a659'); }
     for (let y = 7; y <= 13; y++) pathTile(12, y, '#d9c29a', '#c4ab80');
@@ -713,7 +828,7 @@ function rr(c, x, y, w, h, r) {
 }
 function buildBg() {
   const wall = C.WALL_COLORS[S.wall] || C.WALL_COLORS[0], floor = C.FLOOR_COLORS[S.floor] || C.FLOOR_COLORS[0];
-  const key = wall + floor;
+  const key = wall + floor + plotsOpen();
   if (key === bgKey) return;
   bgKey = key;
   bg = document.createElement('canvas'); bg.width = W; bg.height = H;
@@ -739,7 +854,9 @@ function buildBg() {
   c.fillText('🪷', 4.1 * T, 11.7 * T); c.fillText('🪷', 2.1 * T, 12.5 * T);
   // 밭 둘레 울타리 느낌
   c.strokeStyle = '#c9a77a'; c.lineWidth = 3; c.setLineDash([10, 6]);
-  rr(c, 13.3 * T, 1.3 * T, 6.4 * T, 6.4 * T, 14); c.stroke(); c.setLineDash([]);
+  const open = C.PLOTS.slice(0, plotsOpen());
+  const fx1 = Math.max(...open.map(q => q[0])) + 1.7, fy1 = Math.max(...open.map(q => q[1])) + 1.7;
+  rr(c, 13.3 * T, 1.3 * T, (fx1 - 13.3) * T, (fy1 - 1.3) * T, 14); c.stroke(); c.setLineDash([]);
   // 집 바닥
   const h = C.HOUSE;
   for (let y = h.y0 + 1; y < h.y1; y++) for (let x = h.x0 + 1; x < h.x1; x++) {
@@ -813,9 +930,16 @@ function drawItem(o, alpha = 1) {
   ctx.globalAlpha = 0.18 * alpha; ctx.fillStyle = '#000';
   ctx.beginPath(); ctx.ellipse(o.x * T + T / 2, o.y * T + T - 6, 13 * sc, 4 * sc, 0, 0, 7); ctx.fill();
   ctx.globalAlpha = 1;
-  const size = 28 * sc;
+  let pop = 1;
+  if (o.id) {
+    if (!itemSeen.has(o.id)) itemSeen.set(o.id, performance.now());
+    const k = (performance.now() - itemSeen.get(o.id)) / 380;
+    if (k < 1) pop = 1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2);   // 살짝 튕기며 커짐
+  }
+  const size = 28 * sc * pop;
   emoji(it.icon, o.x * T + T / 2, o.y * T + T - 6 - size / 2 + 2, size, alpha);
 }
+const plotSeen = {}, plotPop = {}, itemSeen = new Map();
 function drawPlot(i, t) {
   const [x, y] = C.PLOTS[i], pl = S.plots[i], px = x * T, py = y * T;
   const wet = pl && pl.wetUntil > now();
@@ -826,6 +950,11 @@ function drawPlot(i, t) {
   if (!pl || !C.SEEDS[pl.seed]) return;
   const st = C.plotStage(pl), s = C.SEEDS[pl.seed];
   const bob = st === 3 ? Math.sin(t * 4 + i) * 2 : 0;
+  const pk = (pl.seed + ':' + st);
+  if (plotSeen[i] !== pk) { if (plotSeen[i] !== undefined) plotPop[i] = t; plotSeen[i] = pk; }
+  const pp = plotPop[i] != null ? (t - plotPop[i]) / 0.5 : 1;
+  const popS = pp < 1 ? 1 + Math.sin(pp * Math.PI) * 0.45 : 1;
+  ctx.save(); ctx.translate(px + T / 2, py + T / 2); ctx.scale(popS, popS); ctx.translate(-px - T / 2, -py - T / 2);
   if (st === 0) emoji('🌰', px + T / 2, py + T / 2 + 4, 14);
   else if (st === 1) emoji('🌱', px + T / 2, py + T / 2, 20);
   else if (st === 2) emoji('🌿', px + T / 2, py + T / 2 - 2, 26);
@@ -833,6 +962,7 @@ function drawPlot(i, t) {
     emoji(s.icon, px + T / 2, py + T / 2 - 3 + bob, 28);
     if (Math.sin(t * 3 + i * 2) > 0.6) emoji('✨', px + T - 6, py + 6, 12);
   }
+  ctx.restore();
   if (st < 3) {
     ctx.fillStyle = 'rgba(255,255,255,.75)'; rr(ctx, px + 5, py + T - 7, T - 10, 4, 2); ctx.fill();
     ctx.fillStyle = C.isCoop(pl, now()) ? '#ff7fa0' : '#5cc06c';
@@ -851,7 +981,19 @@ function drawTree(t) {
   emoji(icons[lv], 0, -sizes[lv] / 2 + 4, sizes[lv]);
   if (lv >= 4) for (let k = 0; k < 5; k++) emoji('🍎', Math.cos(k * 1.3) * 20, -48 + Math.sin(k * 2.1) * 14, 12);
   if (lv >= 5) for (let k = 0; k < 6; k++) emoji('🌸', Math.cos(k * 1.7 + 1) * 24, -56 + Math.sin(k * 1.1) * 16, 12);
+  // 겨울: 반짝이 전구
+  if (C.season(todayKey()) === 'winter' && lv >= 2) {
+    const cols = ['#ff5a5a', '#ffd25a', '#5ad1ff', '#8cff6a'], hgt = sizes[lv];
+    for (let k = 0; k < 9; k++) {
+      const a = k / 9, on = Math.sin(t * 3 + k * 1.7) > -0.2;
+      ctx.fillStyle = on ? cols[k % 4] : 'rgba(255,255,255,.3)';
+      ctx.beginPath(); ctx.arc(Math.sin(a * 12) * hgt * 0.28, -hgt * 0.25 - a * hgt * 0.55, 2.4, 0, 7); ctx.fill();
+    }
+    emoji('⭐', 0, -hgt - 2, 14);
+  }
   ctx.restore();
+  if (santaReady()) emoji('🎁', cx + 18, by - 8 + Math.sin(t * 3) * 1.5, 18);
+  if (appleReady()) emoji('🧺', cx - 20, by - 8, 16);
   // 팻말
   ctx.fillStyle = '#fff8ee'; rr(ctx, cx - 34, by + 2, 68, 18, 6); ctx.fill();
   ctx.strokeStyle = '#d8bfa0'; ctx.lineWidth = 1; ctx.stroke();
@@ -897,7 +1039,8 @@ function drawReel(f) {
   ctx.fillStyle = '#4a3b36'; ctx.fillRect(bx + f.pos * w - 2, y - 4, 4, h + 8);
 }
 function drawCharacter(p, t, isMe) {
-  const x = p.x * T, y = p.y * T;
+  const ja = p.emoteAt ? now() - p.emoteAt : 1e9;
+  const x = p.x * T, y = p.y * T - (ja < 520 ? Math.sin(ja / 520 * Math.PI) * 12 : 0);
   const walk = p.moving ? Math.sin(t * 14) : 0;
   const bob = Math.abs(walk) * 3;
   const face = p.dir === 'l' ? -1 : 1;
@@ -1080,7 +1223,32 @@ function drawDesk() {
   const mine = S.diaryDay && S.diaryDay.date === todayKey() && S.diaryDay.by[me.name];
   if (!mine) emoji('✨', x + 14, y - 18 + Math.sin(performance.now() / 300) * 2, 11);
 }
+function drawSwing(p, t) {
+  const x0 = p.x * T + 4, x1 = (p.x + p.w) * T - 4, top = p.y * T - 34, base = (p.y + 1) * T - 4;
+  ctx.strokeStyle = '#8a5a3a'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x0 - 6, base); ctx.lineTo(x0, top); ctx.lineTo(x1, top); ctx.lineTo(x1 + 6, base); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x0 + 6, base); ctx.lineTo(x0, top); ctx.moveTo(x1 - 6, base); ctx.lineTo(x1, top); ctx.stroke();
+  emoji('🌸', x0 + 4, top - 2, 14); emoji('🌸', x1 - 4, top - 2, 14);
+  const k = (now() - (S.swingAt || 0)) / 7000;
+  const ang = k < 1 ? Math.sin(t * 3.2) * 0.55 * (1 - k) : Math.sin(t * 0.9) * 0.04;
+  const cx = (x0 + x1) / 2, len = base - top - 14;
+  ctx.save(); ctx.translate(cx, top); ctx.rotate(ang);
+  ctx.strokeStyle = '#c9a77a'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(-18, 0); ctx.lineTo(-18, len); ctx.moveTo(18, 0); ctx.lineTo(18, len); ctx.stroke();
+  ctx.fillStyle = '#d98b5f'; rr(ctx, -24, len - 2, 48, 7, 3); ctx.fill();
+  if (k < 1) { emoji('💗', 0, len - 16, 14, 1 - k); }
+  ctx.restore(); ctx.lineCap = 'butt';
+}
+function drawMat(p) {
+  const x = p.x * T + 4, y = p.y * T + 8, w = p.w * T - 8, h = T - 12;
+  ctx.save(); ctx.beginPath(); rr(ctx, x, y, w, h, 6); ctx.clip();
+  for (let i = 0; i < 8; i++) for (let j = 0; j < 3; j++) { ctx.fillStyle = (i + j) % 2 ? '#fff' : '#ef6f7c'; ctx.fillRect(x + i * w / 8, y + j * h / 3, w / 8 + 1, h / 3 + 1); }
+  ctx.restore();
+  emoji('🧺', x + 14, y + 4, 20); emoji('🍓', x + w - 18, y + 10, 14); emoji('🥪', x + w / 2, y + 12, 14);
+}
 function drawProp(p, t) {
+  if (p.swing) return drawSwing(p, t);
+  if (p.mat) return drawMat(p);
   if (!p.size) return;
   const cx = p.x * T + (p.w || 1) * T / 2, by = p.y * T + (p.h || 1) * T - 4;
   if (p.block) { ctx.globalAlpha = 0.16; ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(cx, by - 2, p.size * 0.38, p.size * 0.12, 0, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
@@ -1099,7 +1267,7 @@ function draw(t) {
   else ctx.drawImage(mapBg(map), 0, 0);
   if (home) {
     for (const o of S.items) if (C.ITEMS[o.kind] && C.ITEMS[o.kind].layer !== 'furn') drawItem(o);
-    C.PLOTS.forEach((_, i) => drawPlot(i, t));
+    for (let i = 0; i < plotsOpen(); i++) drawPlot(i, t);
   }
   if (map === 'beach') {
     // 파도
@@ -1116,12 +1284,19 @@ function draw(t) {
       if (Math.sin(t * 3 + i * 1.7) > 0.5) emoji('✨', s.x * T + T - 8, s.y * T + 10, 10);
     });
   }
-  if (map === 'forest') {
-    C.MAPS.forest.forage.forEach((s, i) => {
-      const x = s.x * T + T / 2, y = s.y * T + T / 2;
-      emoji('🌿', x, y + 4, forageReady(i) ? 30 : 20, forageReady(i) ? 1 : 0.5);
-      if (forageReady(i)) { emoji(C.FORAGE[s.k].icon, x + 3, y - 2 + Math.sin(t * 2 + i) * 1.5, 16); }
+  if (C.MAPS[map] && C.MAPS[map].forage) {
+    C.MAPS[map].forage.forEach((s, i) => {
+      const x = s.x * T + T / 2, y = s.y * T + T / 2, ok = forageReady(i, map);
+      emoji(map === 'hill' ? '☘️' : '🌿', x, y + 4, ok ? 30 : 20, ok ? 1 : 0.5);
+      if (ok) { emoji(C.FORAGE[s.k].icon, x + 3, y - 2 + Math.sin(t * 2 + i) * 1.5, 16); }
     });
+  }
+  // 깜짝 선물 (상대 것은 반짝반짝, 내 것은 흐리게)
+  for (const g of S.surprises) {
+    if (g.map !== map) continue;
+    const x = g.x * T, y = g.y * T, mine = g.by === me.name;
+    if (mine) { emoji('🎁', x, y, 18, 0.45); ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.font = `bold 9px ${UI_FONT}`; ctx.textAlign = 'center'; ctx.fillText('숨김', x, y + 16); }
+    else { emoji('🎁', x, y + Math.sin(t * 4) * 2, 22); if (Math.sin(t * 5 + g.id) > 0.2) emoji('✨', x + 12, y - 12, 12); }
   }
 
   // 깊이 순서대로 (y가 작은 것부터)
@@ -1180,10 +1355,23 @@ function draw(t) {
   if (fishing && fishing.phase === 'reel') drawReel(fishing);
   for (const p of particles) {
     const a = Math.max(0, Math.min(1, p.life));
-    if (p.text) {
+    if (p.dust) {
+      ctx.globalAlpha = a * 0.55; ctx.fillStyle = self.map === 'beach' ? '#f3dca6' : '#fff';
+      ctx.beginPath(); ctx.arc(p.x * T, p.y * T, 3 + (0.45 - p.life) * 12, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+    } else if (p.ring) {
+      const k = 1 - p.life / 0.6;
+      ctx.globalAlpha = Math.max(0, 1 - k); ctx.strokeStyle = p.color; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(p.x * T, p.y * T, 8 + k * 30, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
+    } else if (p.text) {
       ctx.globalAlpha = a; ctx.fillStyle = '#c77a00'; ctx.font = `bold 15px ${UI_FONT}`; ctx.textAlign = 'center';
       ctx.fillText(p.text, p.x * T, p.y * T); ctx.globalAlpha = 1;
-    } else emoji(p.emoji, p.x * T, p.y * T, 16, a);
+    } else emoji(p.emoji, p.x * T, p.y * T, 16 * (p.life > 0.9 ? 1 + (p.life - 0.9) * 2 : 1), a);
+  }
+  drawConfetti(ctx);
+  if (fadeAt) {
+    const k = (performance.now() - fadeAt) / 450;
+    if (k >= 1) fadeAt = 0;
+    else { ctx.fillStyle = `rgba(30,24,40,${(1 - k) * 0.85})`; ctx.fillRect(0, 0, W, H); }
   }
 }
 
@@ -1206,11 +1394,11 @@ const loveLv = () => C.loveLevel(S.love || 0) + 1;
 let annivNow = [];
 function renderPanels() {
   if (!S) return;
-  $('#coins').textContent = S.coins;
+  if (shownCoins == null) $('#coins').textContent = S.coins;
   $('#days').textContent = S.days.length;
   annivNow = C.annivToday(S.anniv, now());
   renderTop(); renderSeeds(); renderPlots(); renderStorage(); renderShop(); renderInventory(); renderSwatches();
-  renderPets(); renderUs(); renderLetters(); renderAlbum(); renderChat(); renderDiaryGame();
+  renderPets(); renderUs(); renderLetters(); renderAlbum(); renderChat(); renderDiaryGame(); renderPlay();
 }
 function renderTop() {
   const lvIdx = C.loveLevel(S.love), lv = C.LOVE_LEVELS[lvIdx], next = C.LOVE_LEVELS[lvIdx + 1];
@@ -1244,7 +1432,7 @@ function renderSeeds() {
 }
 function renderPlots() {
   const n = now();
-  const rows = S.plots.map((pl, i) => {
+  const rows = S.plots.slice(0, plotsOpen()).map((pl, i) => {
     if (!pl || !C.SEEDS[pl.seed]) return `<div class="plotrow"><span class="ic">🟫</span>${i + 1}번 밭 <span class="muted">비어 있음</span></div>`;
     const s = C.SEEDS[pl.seed], st = C.plotStage(pl), pct = Math.floor(pl.growth / s.grow * 100);
     const coop = C.isCoop(pl, n), wet = pl.wetUntil > n;
@@ -1318,9 +1506,22 @@ function itemIcon(k) {
   return `<span class="ic">${it.icon}</span>`;
 }
 function renderShop() {
-  renderIf('shop', `${S.coins}|${S.pets.length}|${loveLv()}`, box => {
+  renderIf('shop', `${S.coins}|${S.pets.length}|${loveLv()}|${JSON.stringify(S.up)}|${todayKey()}`, box => {
     box.innerHTML = '';
     const lv = loveLv();
+    const season = C.season(todayKey());
+    const ups = el('div', 'shopcat', '<h3>🔧 업그레이드 <span class="muted small">(둘이 함께 쓰는 장비)</span></h3>');
+    for (const [k, u] of Object.entries(C.UPGRADES)) {
+      const cur = C.upLv(S, k), max = u.prices.length, price = u.prices[cur];
+      const locked = u.lv && lv < u.lv;
+      const row = el('div', 'upg', `<span class="ic">${u.icon}</span><div class="info"><b>${u.name}</b> <span class="stars">${'★'.repeat(cur)}${'☆'.repeat(max - cur)}</span><br>
+        <span class="muted small">${u.desc}<br>지금: ${u.fmt(u.val[cur])}${cur < max ? ` → <b>${u.fmt(u.val[cur + 1])}</b>` : ' (최고 단계)'}</span></div>`);
+      const b = el('button', '', cur >= max ? '최고 ✨' : locked ? `🔒 Lv${u.lv}` : `${price}🪙`);
+      b.disabled = cur >= max || locked || S.coins < price;
+      b.onclick = async () => { if (await act('upgrade', { key: k })) { SFX.coin(); burst(self.x, self.y - 1, u.icon, 6); bgKey = ''; } };
+      row.appendChild(b); ups.appendChild(row);
+    }
+    box.appendChild(ups);
     const tools = el('div', 'shopcat', '<h3>정원 도구</h3>');
     const tg = el('div', 'cards');
     for (const [k, t] of Object.entries(C.TOOLS)) {
@@ -1333,14 +1534,15 @@ function renderShop() {
     const cats = {};
     for (const [k, it] of Object.entries(C.ITEMS)) (cats[it.cat] = cats[it.cat] || []).push(k);
     for (const [cat, list] of Object.entries(cats)) {
-      const sec = el('div', 'shopcat', `<h3>${cat}${cat === '특별' ? ' <span class="muted small">(애정 레벨이 오르면 열려요)</span>' : ''}</h3>`);
+      const sec = el('div', 'shopcat', `<h3>${cat === '겨울 한정' ? '❄️ ' : ''}${cat}${cat === '특별' ? ' <span class="muted small">(애정 레벨이 오르면 열려요)</span>' : cat === '겨울 한정' ? ' <span class="muted small">(12~2월에만)</span>' : ''}</h3>`);
       const grid = el('div', 'cards');
       for (const k of list) {
         const it = C.ITEMS[k];
-        const locked = it.lv && lv < it.lv;
-        const b = el('button', 'cardbtn', `${locked ? `<span class="locked">🔒Lv${it.lv}</span>` : ''}${itemIcon(k)}${it.name}<span class="sub">${it.price}🪙</span>`);
+        const off = it.season && it.season !== season;
+        const locked = (it.lv && lv < it.lv) || off;
+        const b = el('button', 'cardbtn', `${off ? '<span class="locked">❄️겨울</span>' : locked ? `<span class="locked">🔒Lv${it.lv}</span>` : ''}${itemIcon(k)}${it.name}<span class="sub">${it.price}🪙</span>`);
         b.disabled = locked || S.coins < it.price;
-        if (locked) b.title = `애정 레벨 ${it.lv}부터 살 수 있어요`;
+        if (off) b.title = '겨울(12~2월)에만 팔아요'; else if (locked) b.title = `애정 레벨 ${it.lv}부터 살 수 있어요`;
         b.onclick = async () => { if (await act('buy', { kind: k })) SFX.buy(); };
         grid.appendChild(b);
       }
@@ -1574,7 +1776,7 @@ function setTab(t) {
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   document.querySelectorAll('.tab').forEach(s => s.classList.toggle('on', s.id === 'tab-' + t));
   if (t !== 'deco') { selItem = null; renderInventory(); }
-  if (S) { renderLetters(); renderUs(); }
+  if (S) { renderLetters(); renderUs(); renderPlay(); }
   if (t === 'diary') loadDiary();
 }
 document.querySelectorAll('#tabs button').forEach(b => { b.onclick = () => setTab(b.dataset.tab); });
@@ -1603,6 +1805,94 @@ setInterval(() => {
   $('#clock').textContent = new Date(now()).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
   if (S) { renderPlots(); renderTop(); renderPets(); }
 }, 1000);
+
+// ---------- 놀이: 출석 · 커플 퀴즈 · 깜짝 선물 ----------
+const quizSel = { date: '', self: [], guess: [] };
+function quizNow() { return S.quiz && S.quiz.date === todayKey() ? S.quiz : { ans: {} }; }
+function renderPlay() {
+  if (!S || !me) return;
+  const q = quizNow(), mine = q.ans[me.name];
+  const badge = $('#playBadge');
+  badge.textContent = mine ? '' : '1';
+  badge.classList.toggle('show', !mine && tab !== 'play');
+  // 출석
+  const people = [...new Set([me.name, ...others.map(o => o.name), ...Object.keys(S.attend || {})])];
+  const attHtml = people.filter(n => S.attend[n]).map(n => {
+    const a = S.attend[n], d = new Date(now());
+    const alive = a.last === todayKey() || a.last === C.prevDay(todayKey());
+    const streak = alive ? a.streak : 0;
+    const days = new Set(a.days || []);
+    let dots = '';
+    for (let i = 13; i >= 0; i--) { const k = C.dateKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() - i).getTime()); dots += `<i class="${days.has(k) ? 'on' : ''}" title="${k}">${days.has(k) ? '✓' : ''}</i>`; }
+    const toGift = 7 - (streak % 7);
+    return `<div class="att"><b>${esc(n)}</b> · 🔥 ${streak}일 연속 <span class="muted small">· 내일 오면 +${C.attendCoins(streak + 1)}코인 · 7일 선물까지 ${toGift}일</span><div class="dots">${dots}</div></div>`;
+  }).join('') || '<p class="muted small">아직 출석 기록이 없어요</p>';
+  renderIf('attend', attHtml, b => { b.innerHTML = attHtml; });
+  // 퀴즈
+  const qs = C.quizFor(todayKey());
+  if (quizSel.date !== todayKey()) { quizSel.date = todayKey(); quizSel.self = []; quizSel.guess = []; }
+  const partner = Object.keys(q.ans).find(n => n !== me.name);
+  const key = JSON.stringify(q) + JSON.stringify(quizSel) + others.map(o => o.name).join();
+  renderIf('quiz', key, box => {
+    const other = partner || others.map(o => o.name).find(n => n !== me.name) || '상대';
+    if (!mine) {
+      box.innerHTML = qs.map((qi, i) => {
+        const [text, opts] = C.QUIZ[qi];
+        const row = (arr, g) => `<div class="opts ${g ? 'g' : ''}">${opts.map((o, j) => `<button data-i="${i}" data-j="${j}" data-g="${g ? 1 : 0}" class="${arr[i] === j ? 'sel' : ''}">${esc(o)}</button>`).join('')}</div>`;
+        return `<div class="qz"><div class="q">Q${i + 1}. ${esc(text)}</div><div class="lab">🙋 나는?</div>${row(quizSel.self)}<div class="lab">💭 ${esc(other)}님은? (맞혀 보기)</div>${row(quizSel.guess, true)}</div>`;
+      }).join('') + `<button id="quizGo" class="primary" style="width:100%">🎯 답 내기</button>
+        <p class="muted small">둘 다 내면 결과가 나와요. 맞힌 만큼 +10코인 💗+3${partner ? ` · <b>${esc(partner)}님은 벌써 냈어요!</b>` : ''}</p>`;
+      box.querySelectorAll('.opts button').forEach(b => {
+        b.onclick = () => { (b.dataset.g === '1' ? quizSel.guess : quizSel.self)[+b.dataset.i] = +b.dataset.j; renderPlay(); };
+      });
+      $('#quizGo').onclick = async () => {
+        const full = a => qs.every((_, i) => Number.isInteger(a[i]));
+        if (!full(quizSel.self) || !full(quizSel.guess)) { toast('모든 문제에 나와 상대 답을 골라 주세요', true); return; }
+        if (await act('quiz', { self: quizSel.self.slice(0, qs.length), guess: quizSel.guess.slice(0, qs.length) })) { SFX.coin(); burst(self.x, self.y - 1, '🎯', 6); }
+      };
+      return;
+    }
+    if (!partner) {
+      box.innerHTML = qs.map((qi, i) => { const [text, opts] = C.QUIZ[qi]; return `<div class="qz"><div class="q">Q${i + 1}. ${esc(text)}</div><div class="res"><span>🙋 나: <b>${esc(opts[mine.self[i]])}</b></span><span>💭 내 예상: ${esc(opts[mine.guess[i]])}</span></div></div>`; }).join('')
+        + '<p class="muted small">⏳ 상대가 풀면 결과가 나와요. 살짝 알려 줘요 😉</p>';
+      return;
+    }
+    const his = q.ans[partner];
+    let mineRight = 0, hisRight = 0;
+    box.innerHTML = qs.map((qi, i) => {
+      const [text, opts] = C.QUIZ[qi];
+      const a = mine.guess[i] === his.self[i], b = his.guess[i] === mine.self[i];
+      mineRight += a; hisRight += b;
+      return `<div class="qz"><div class="q">Q${i + 1}. ${esc(text)}</div>
+        <div class="res"><span>🙋 나: <b>${esc(opts[mine.self[i]])}</b></span><span>${b ? '✅' : '❌'} ${esc(partner)}님 예상: ${esc(opts[his.guess[i]])}</span></div>
+        <div class="res"><span>💞 ${esc(partner)}: <b>${esc(opts[his.self[i]])}</b></span><span>${a ? '✅' : '❌'} 내 예상: ${esc(opts[mine.guess[i]])}</span></div></div>`;
+    }).join('') + `<p class="small"><b>나 ${mineRight}/${qs.length} · ${esc(partner)}님 ${hisRight}/${qs.length}</b> ${mineRight + hisRight === qs.length * 2 ? '💞 이심전심!' : ''} <span class="muted">내일 새 문제가 나와요</span></p>`;
+  });
+  // 깜짝 선물
+  const mineG = S.surprises.filter(g => g.by === me.name), theirs = S.surprises.filter(g => g.by !== me.name);
+  const where = list => [...new Set(list.map(g => `${C.MAPS[g.map].icon} ${C.MAPS[g.map].name}`))].join(', ');
+  const gHtml = (theirs.length ? `<div class="att">✨ 상대가 숨긴 선물 <b>${theirs.length}개</b>가 있어요 · ${where(theirs)} 어딘가!</div>` : '<div class="att muted">상대가 숨긴 선물은 지금 없어요</div>')
+    + `<div class="att">🤫 내가 숨긴 선물 ${mineG.length}/3${mineG.length ? ` · ${where(mineG)}` : ''}</div>`;
+  renderIf('gifts', gHtml, b => { b.innerHTML = gHtml; });
+  const other = [...new Set([...others.map(o => o.name), ...Object.values((S.arcade && S.arcade.best) || {}).flatMap(o => Object.keys(o))])].find(n => n !== me.name);
+  const aHtml = Object.entries(C.ARCADE).map(([k, g]) => `<div class="upg"><span class="ic">${g.icon}</span><div class="info"><b>${g.name}</b><br><span class="muted small">${g.desc}<br>🏆 나 ${arcBest(k, me.name)}점${other ? ` · ${esc(other)} ${arcBest(k, other)}점` : ''}</span></div><button data-arc="${k}">하기</button></div>`).join('')
+    + `<p class="muted small">오늘 받은 코인 ${arcToday(me.name)}/${C.ARCADE_CAP} · 둘이 동시에 하면 1.5배 · <kbd>O</kbd> 키로도 열려요</p>`;
+  renderIf('arcList', aHtml, b => { b.innerHTML = aHtml; b.querySelectorAll('button[data-arc]').forEach(x => { x.onclick = () => openArcade(x.dataset.arc); }); });
+}
+async function hideGift() {
+  if (!S || chillScene) return;
+  const m = C.MAPS[self.map];
+  const t = prompt(`🎁 ${m.icon} ${m.name}의 지금 자리에 깜짝 선물을 숨겨요.\n상대가 찾았을 때 읽을 쪽지를 적어 주세요 (200자까지)`, '');
+  if (t == null || !t.trim()) return;
+  if (await act('hide', { text: t })) { SFX.place(); burst(self.x, self.y - 0.5, '🎁', 5); }
+}
+function showNote(from, text) {
+  $('#noteFrom').textContent = `🎁 ${from}님이 숨겨 둔 쪽지`;
+  $('#noteText').textContent = text;
+  $('#note').classList.remove('hide');
+}
+$('#noteClose').onclick = () => $('#note').classList.add('hide');
+$('#giftBtn').onclick = hideGift;
 
 // ---------- 일기 (HomeManager 앱의 일기장과 연결) ----------
 // 앱(WebView2) 안에서 열렸을 때만 연결됨. 글은 이 PC의 HomeManager 일기장(diary.json)에 저장되고 동기화로 상대 기기에도 가요.
@@ -1725,6 +2015,7 @@ const MILKY = Array.from({ length: 500 }, (_, i) => { const k = rand(i * 3.7); r
 
 function enterChill(scene) {
   if (!C.CHILL[scene] || !S) return;
+  if (arc) { arc = null; $('#arcade').classList.add('hide'); }
   const was = chillScene;
   chillScene = scene;
   path = []; pending = null; fishing = null; keys.clear();
@@ -2326,6 +2617,414 @@ ccv.addEventListener('click', () => {
   if (shooting && (chillScene === 'stars' || chillScene === 'aurora')) { shooting = null; toast('🌠 소원을 빌었어요. 꼭 이루어지길 ✨'); SFX.coin(); }
 });
 setInterval(renderChillWith, 1000);
+
+// ---------- 🕹️ 오락실 (별똥별 받기 · 짝 맞추기 · 하트 리듬) ----------
+// 우리집과 다른 느낌의 짧은 게임. 둘이 동시에 하면 서로 점수가 보이고 코인 1.5배 (서버)
+let arc = null, arcLoop = false, arcLast = 0, arcLiveAt = 0;
+const acv = $('#arcCv'); acv.width = W; acv.height = H;
+const ac = acv.getContext('2d');
+const arcKeys = new Set();
+const ARC_STARS = Array.from({ length: 120 }, (_, i) => ({ x: rand(i * 2.1) * W, y: rand(i * 4.3) * H, r: 0.5 + rand(i * 7.7) * 1.6, p: rand(i * 3.9) * 6, z: 0.3 + rand(i * 1.7) }));
+const MELODY = [523.3, 587.3, 659.3, 784.0, 880.0, 784.0, 659.3, 587.3, 523.3, 659.3, 784.0, 1046.5, 880.0, 784.0, 659.3, 784.0];
+
+function openArcade(game) {
+  if (!S) return;
+  if (chillScene) exitChill();
+  path = []; pending = null; fishing = null; keys.clear();
+  arc = { game: C.ARCADE[game] ? game : (arc && arc.game) || 'stars', phase: 'menu' };
+  $('#arcade').classList.remove('hide');
+  renderArcUI();
+  if (!arcLoop) { arcLoop = true; arcLast = performance.now(); requestAnimationFrame(arcFrame); }
+}
+function closeArcade() {
+  if (!arc) return;
+  if (arc.phase === 'play' && !confirm('게임을 그만둘까요? 점수는 저장되지 않아요')) return;
+  arc = null;
+  $('#arcade').classList.add('hide');
+  arcKeys.clear();
+}
+function renderArcUI() {
+  const box = $('#arcGames'); box.innerHTML = '';
+  for (const [k, g] of Object.entries(C.ARCADE)) {
+    const b = el('button', arc && k === arc.game ? 'on' : '', `${g.icon} ${g.name}`);
+    b.title = g.desc;
+    b.onclick = () => { if (arc && arc.phase === 'play') return; arc = { game: k, phase: 'menu' }; renderArcUI(); };
+    box.appendChild(b);
+  }
+}
+function arcMate() {
+  if (!me) return null;
+  return others.find(o => o.name !== me.name && o.arc && now() - o.arc.at < 8000) || null;
+}
+function arcBest(game, name) { return ((S.arcade && S.arcade.best && S.arcade.best[game]) || {})[name] || 0; }
+function arcToday(name) { const d = S.arcade && S.arcade.day; return d && d.date === todayKey() ? (d.n[name] || 0) : 0; }
+
+function arcStart() {
+  const g = arc.game;
+  const base = { game: g, phase: 'play', score: 0, combo: 0, best: 0, pops: [], shake: 0, clock: 0 };
+  if (g === 'stars') Object.assign(base, { bx: W / 2, items: [], spawn: 0.4, time: 60, lives: 3, slow: 0, mx: null });
+  if (g === 'cards') {
+    const pool = ['🐈', '🐕', '🐰', '🦊', '🐼', '🐧', '🍓', '🌻', '🍰', '🎁', '🌙', '⭐', '🐳', '🍄', '🎈', '🦄', '🐢', '🍩'];
+    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    const deck = pool.slice(0, 8).flatMap(e => [e, e]);
+    for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
+    Object.assign(base, { cards: deck.map(e => ({ e, open: false, done: false, f: 0, doneAt: 0 })), sel: [], moves: 0, lock: 0, peek: 1.6 });
+    base.cards.forEach(c => { c.open = true; });   // 처음 1.6초 살짝 보여 주기
+  }
+  if (g === 'hearts') Object.assign(base, { hearts: [], nextBeat: 1.2, lives: 5, time: 60, mi: 0, pulse: 0, judge: null, travel: 1.7 });
+  arc = base;
+  beep([523, 659, 784], 'triangle');
+}
+async function arcEnd(reason) {
+  if (arc.phase !== 'play') return;
+  arc.phase = 'over'; arc.reason = reason; arc.result = null; arc.overAt = performance.now();
+  const score = Math.max(0, Math.floor(arc.score));
+  const r = await act('arcade', { game: arc.game, score });
+  if (arc && arc.phase === 'over') arc.result = r ? r.data : { coins: 0 };
+  if (r && r.data && r.data.newBest) celebrate(`${C.ARCADE[arc.game].icon} 최고 기록 ${score}점!`);
+}
+function arcPop(x, y, text, color = '#fff', size = 20) { arc.pops.push({ x, y, text, color, size, life: 0.9 }); }
+
+// --- 입력 ---
+function arcKeyDown(e) {
+  const k = e.key.toLowerCase();
+  if (e.key === 'Escape') { closeArcade(); return; }
+  if (e.key === ' ' || e.key === 'Enter') {
+    e.preventDefault();
+    if (e.repeat) return;
+    if (arc.phase === 'menu') arcStart();
+    else if (arc.phase === 'over') { if (performance.now() - arc.overAt > 700) { arc = { game: arc.game, phase: 'menu' }; } }
+    else if (arc.game === 'hearts') heartPress();
+    return;
+  }
+  if (['arrowleft', 'arrowright', 'a', 'd'].includes(k)) { arcKeys.add(k); e.preventDefault(); arc.mx = null; }
+}
+addEventListener('keyup', e => arcKeys.delete(e.key.toLowerCase()));
+function arcPoint(e) { const r = acv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H }; }
+acv.addEventListener('mousemove', e => { if (arc && arc.game === 'stars' && arc.phase === 'play') arc.mx = arcPoint(e).x; });
+acv.addEventListener('click', e => {
+  if (!arc) return;
+  const p = arcPoint(e);
+  if (arc.phase === 'menu') { arcStart(); return; }
+  if (arc.phase === 'over') { if (performance.now() - arc.overAt > 700) arc = { game: arc.game, phase: 'menu' }; return; }
+  if (arc.game === 'cards') cardClick(p.x, p.y);
+  else if (arc.game === 'hearts') heartPress();
+});
+
+// --- 별똥별 받기 ---
+const STAR_KINDS = [['⭐', 1], ['🌟', 3], ['💗', 5], ['💣', -1], ['🍀', 0]];
+function starsUpdate(dt) {
+  const a = arc;
+  a.time -= dt; a.clock += dt;
+  if (a.time <= 0) return arcEnd('time');
+  if (a.lives <= 0) return arcEnd('lives');
+  a.slow = Math.max(0, a.slow - dt);
+  let dir = 0;
+  if (arcKeys.has('arrowleft') || arcKeys.has('a')) dir -= 1;
+  if (arcKeys.has('arrowright') || arcKeys.has('d')) dir += 1;
+  if (dir) a.bx += dir * 560 * dt;
+  else if (a.mx != null) a.bx += (a.mx - a.bx) * Math.min(1, dt * 14);
+  a.bx = Math.max(50, Math.min(W - 50, a.bx));
+  const el2 = a.clock;
+  a.spawn -= dt;
+  if (a.spawn <= 0) {
+    a.spawn = Math.max(0.26, 0.72 - el2 * 0.008);
+    const w = [55, 14, 7, el2 > 4 ? 16 + el2 * 0.3 : 0, 3];
+    let r = Math.random() * w.reduce((x, y) => x + y, 0), k = 0;
+    while (r > w[k]) { r -= w[k]; k++; }
+    a.items.push({ k, x: 40 + Math.random() * (W - 80), y: -20, vy: 150 + el2 * 4 + Math.random() * 70, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 4 });
+  }
+  const sl = a.slow > 0 ? 0.45 : 1;
+  for (let i = a.items.length - 1; i >= 0; i--) {
+    const it = a.items[i];
+    it.y += it.vy * dt * sl; it.rot += it.vr * dt;
+    if (it.y > H - 92 && it.y < H - 46 && Math.abs(it.x - a.bx) < 54) {
+      a.items.splice(i, 1);
+      const [icon, pts] = STAR_KINDS[it.k];
+      if (pts < 0) {
+        a.lives--; a.combo = 0; a.shake = 0.35;
+        arcPop(it.x, it.y - 20, '💥 앗!', '#ff6b6b', 26);
+        if (soundOn) beep([196, 147], 'square');
+      } else if (pts === 0) {
+        a.slow = 4; arcPop(it.x, it.y - 20, '🍀 느릿느릿~', '#8cff9a', 22);
+        if (soundOn) beep([659, 523, 392], 'sine');
+      } else {
+        a.combo++;
+        const mult = Math.min(3, 1 + Math.floor(a.combo / 10));
+        a.score += pts * mult;
+        arcPop(it.x, it.y - 20, `+${pts * mult}${mult > 1 ? ` ×${mult}` : ''}`, pts >= 5 ? '#ffb3c6' : '#fff3a8', pts >= 3 ? 24 : 18);
+        if (soundOn) tone(MELODY[a.combo % MELODY.length] * (pts >= 3 ? 1.5 : 1), audio().currentTime, 0.18, 0.06, 'triangle');
+        if (a.combo % 10 === 0) arcPop(a.bx, H - 140, `${a.combo} 콤보! 🔥`, '#ffd25a', 28);
+      }
+      continue;
+    }
+    if (it.y > H + 30) {
+      a.items.splice(i, 1);
+      if (STAR_KINDS[it.k][1] > 0 && a.combo) { a.combo = 0; }
+    }
+  }
+}
+function starsDraw(t) {
+  const c = ac, a = arc;
+  const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#141a3e'); g.addColorStop(1, '#43306b');
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+  for (const s of ARC_STARS) { const tw = (Math.sin(t * 2 + s.p) + 1) / 2; c.globalAlpha = 0.3 + tw * 0.6; c.fillStyle = '#fff'; c.beginPath(); c.arc(s.x, (s.y + t * 12 * s.z) % H, s.r, 0, 7); c.fill(); }
+  c.globalAlpha = 1;
+  emoji2(c, '🌙', W - 90, 80, 54);
+  // 언덕
+  c.fillStyle = '#2b2350'; c.beginPath(); c.moveTo(0, H); c.quadraticCurveTo(W * 0.3, H - 80, W * 0.6, H - 40); c.quadraticCurveTo(W * 0.85, H - 10, W, H - 50); c.lineTo(W, H); c.fill();
+  if (a.phase !== 'play') return;
+  c.save();
+  if (a.shake > 0) { c.translate((Math.random() - 0.5) * 14 * a.shake / 0.35, (Math.random() - 0.5) * 14 * a.shake / 0.35); }
+  for (const it of a.items) {
+    const icon = STAR_KINDS[it.k][0];
+    if (it.k <= 2) { c.globalAlpha = 0.25; c.strokeStyle = '#fff6c8'; c.lineWidth = 3; c.beginPath(); c.moveTo(it.x, it.y); c.lineTo(it.x - it.vr * 4, it.y - 40); c.stroke(); c.globalAlpha = 1; }
+    c.save(); c.translate(it.x, it.y); c.rotate(it.k === 3 ? Math.sin(t * 8) * 0.2 : it.rot);
+    emoji2(c, icon, 0, 0, it.k === 2 ? 30 : 34); c.restore();
+  }
+  // 나 + 바구니
+  const real = ctx; ctx = c;
+  c.save(); c.translate(a.bx, H - 104); c.scale(1.5, 1.5);
+  drawCharacter({ x: 0, y: 0, dir: arcKeys.has('arrowleft') || arcKeys.has('a') ? 'l' : 'r', moving: arcKeys.size > 0, name: me.name, color: me.color, acc: me.acc }, t, true);
+  c.restore(); ctx = real;
+  emoji2(c, '🧺', a.bx, H - 64, 64);
+  if (a.slow > 0) { c.fillStyle = 'rgba(140,255,160,.12)'; c.fillRect(0, 0, W, H); }
+  c.restore();
+}
+
+// --- 짝 맞추기 ---
+const CARD = { cw: 90, ch: 100, gap: 12 };
+function cardRect(i) {
+  const col = i % 4, row = Math.floor(i / 4);
+  const tw = 4 * CARD.cw + 3 * CARD.gap, th = 4 * CARD.ch + 3 * CARD.gap;
+  return { x: (W - tw) / 2 + col * (CARD.cw + CARD.gap), y: (H - th) / 2 + 10 + row * (CARD.ch + CARD.gap), w: CARD.cw, h: CARD.ch };
+}
+function cardClick(x, y) {
+  const a = arc;
+  if (a.peek > 0 || a.lock > 0) return;
+  const i = a.cards.findIndex((_, k) => { const r = cardRect(k); return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h; });
+  if (i < 0) return;
+  const cd = a.cards[i];
+  if (cd.open || cd.done) return;
+  cd.open = true; a.sel.push(i);
+  if (soundOn) beep([880], 'triangle');
+  if (a.sel.length === 2) {
+    a.moves++;
+    const [p, q] = a.sel.map(k => a.cards[k]);
+    if (p.e === q.e) {
+      p.done = q.done = true; p.doneAt = q.doneAt = a.clock; a.sel = [];
+      a.combo++;
+      const r = cardRect(a.sel.length ? 0 : a.cards.indexOf(q));
+      arcPop(r.x + r.w / 2, r.y, a.combo > 1 ? `짝! ${a.combo}연속 💕` : '짝! 💕', '#ff6f91', 22);
+      if (soundOn) beep([659, 880, 1175], 'triangle');
+      if (a.cards.every(c => c.done)) {
+        const sec = Math.floor(a.clock);
+        a.score = Math.max(30, 320 - a.moves * 8 - sec * 2) + (a.moves <= 10 ? 60 : 0);
+        setTimeout(() => arcEnd('clear'), 600);
+      }
+    } else {
+      a.combo = 0;
+      a.lock = 0.75;
+    }
+  }
+}
+function cardsUpdate(dt) {
+  const a = arc;
+  if (a.peek > 0) { a.peek -= dt; if (a.peek <= 0) a.cards.forEach(c => { c.open = false; }); return; }
+  a.clock += dt;
+  if (a.lock > 0) { a.lock -= dt; if (a.lock <= 0) { for (const k of a.sel) a.cards[k].open = false; a.sel = []; } }
+  for (const c of a.cards) { const tgt = c.open || c.done ? 1 : 0; c.f += Math.sign(tgt - c.f) * Math.min(Math.abs(tgt - c.f), dt * 5); }
+  a.score = Math.max(30, 320 - a.moves * 8 - Math.floor(a.clock) * 2);
+}
+function cardsDraw(t) {
+  const c = ac, a = arc;
+  const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#fff0f4'); g.addColorStop(1, '#eaf2ff');
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+  for (let i = 0; i < 18; i++) emoji2(c, i % 2 ? '💗' : '✨', rand(i * 3.1) * W, (rand(i * 5.7) * H + t * 14 * (0.5 + rand(i))) % H, 14, 0.25);
+  if (a.phase !== 'play') return;
+  a.cards.forEach((cd, i) => {
+    const r = cardRect(i);
+    const f = a.peek > 0 ? 1 : cd.f;
+    const sx = Math.abs(Math.cos(f * Math.PI)), face = f > 0.5;
+    const bob = cd.done ? Math.sin(t * 3 + i) * 2 : 0;
+    c.save(); c.translate(r.x + r.w / 2, r.y + r.h / 2 + bob); c.scale(Math.max(0.04, sx), 1);
+    c.shadowColor = 'rgba(120,80,100,.18)'; c.shadowBlur = 10; c.shadowOffsetY = 4;
+    c.fillStyle = face ? (cd.done ? '#fff7d6' : '#fff') : '#ff9fb5';
+    rr(c, -r.w / 2, -r.h / 2, r.w, r.h, 14); c.fill();
+    c.shadowColor = 'transparent';
+    if (face) emoji2(c, cd.e, 0, 2, 46);
+    else {
+      c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 2; rr(c, -r.w / 2 + 7, -r.h / 2 + 7, r.w - 14, r.h - 14, 10); c.stroke();
+      c.fillStyle = 'rgba(255,255,255,.9)'; c.font = `26px ${UI_FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('♥', 0, 2);
+    }
+    c.restore();
+    if (cd.done && a.clock - cd.doneAt < 0.6) { const k = (a.clock - cd.doneAt) / 0.6; c.globalAlpha = 1 - k; c.strokeStyle = '#ffd25a'; c.lineWidth = 4; rr(c, r.x - k * 10, r.y - k * 10, r.w + k * 20, r.h + k * 20, 16); c.stroke(); c.globalAlpha = 1; }
+  });
+  if (a.peek > 0) { c.fillStyle = 'rgba(74,59,54,.85)'; c.font = `bold 20px ${UI_FONT}`; c.textAlign = 'center'; c.fillText('👀 잘 봐 두세요!', W / 2, 36); }
+}
+
+// --- 하트 리듬 ---
+function heartsUpdate(dt) {
+  const a = arc;
+  a.clock += dt; a.time -= dt;
+  if (a.time <= 0) return arcEnd('time');
+  if (a.lives <= 0) return arcEnd('lives');
+  a.pulse = Math.max(0, a.pulse - dt * 3);
+  const bpm = Math.min(150, 92 + a.clock * 0.9), beat = 60 / bpm;
+  while (a.nextBeat - a.clock <= a.travel) {
+    const r = Math.random();
+    if (r > 0.22) a.hearts.push({ tb: a.nextBeat, side: Math.random() < 0.5 ? -1 : 1, gold: Math.random() < 0.1 });
+    if (r > 0.9 && a.clock > 15) a.hearts.push({ tb: a.nextBeat + beat / 2, side: Math.random() < 0.5 ? -1 : 1, gold: false });
+    a.nextBeat += beat;
+  }
+  // 박자마다 쿵 (배경 박자)
+  if (Math.floor(a.clock / beat) !== a.lastBeat) {
+    a.lastBeat = Math.floor(a.clock / beat);
+    a.pulse = 1;
+    if (soundOn) { try { tone(110, audio().currentTime, 0.12, 0.05, 'sine'); } catch (e) { } }
+  }
+  for (let i = a.hearts.length - 1; i >= 0; i--) {
+    const h = a.hearts[i];
+    if (a.clock - h.tb > 0.16) {
+      a.hearts.splice(i, 1);
+      a.lives--; a.combo = 0;
+      a.judge = { text: '놓쳤어요 💦', color: '#9aa7c7', at: a.clock };
+    }
+  }
+}
+function heartPress() {
+  const a = arc;
+  if (!a || a.phase !== 'play') return;
+  let best = -1, bd = 9;
+  a.hearts.forEach((h, i) => { const d = Math.abs(h.tb - a.clock); if (d < bd) { bd = d; best = i; } });
+  if (best < 0 || bd > 0.16) { a.combo = 0; a.judge = { text: '앗, 너무 빨라요', color: '#9aa7c7', at: a.clock }; return; }
+  const h = a.hearts.splice(best, 1)[0];
+  const perfect = bd < 0.06;
+  a.combo++;
+  const mult = Math.min(4, 1 + Math.floor(a.combo / 8));
+  const pts = (perfect ? 10 : 5) * (h.gold ? 2 : 1) * mult;
+  a.score += pts;
+  a.judge = { text: perfect ? `Perfect! +${pts}` : `Good +${pts}`, color: perfect ? '#ff4f84' : '#f29b38', at: a.clock };
+  a.pulse = 1.4;
+  if (soundOn) { try { tone(MELODY[a.mi++ % MELODY.length], audio().currentTime, 0.32, 0.09, 'triangle'); if (perfect) tone(MELODY[(a.mi + 2) % MELODY.length] / 2, audio().currentTime, 0.4, 0.04, 'sine'); } catch (e) { } }
+  if (a.combo && a.combo % 8 === 0) arcPop(W / 2, H / 2 - 120, `${a.combo} 콤보! ×${Math.min(4, 1 + Math.floor(a.combo / 8))}`, '#ff6f91', 26);
+}
+function heartsDraw(t) {
+  const c = ac, a = arc;
+  const g = c.createRadialGradient(W / 2, H / 2, 40, W / 2, H / 2, W * 0.7);
+  g.addColorStop(0, '#ffe3ec'); g.addColorStop(1, '#c9b8f5');
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+  if (a.phase !== 'play') return;
+  const cx = W / 2, cy = H / 2 + 30, sp = (W / 2 - 70) / a.travel;
+  // 길
+  c.fillStyle = 'rgba(255,255,255,.45)'; rr(c, 40, cy - 34, W - 80, 68, 34); c.fill();
+  // 가운데 원 (박자에 맞춰 두근)
+  const pr = 40 + a.pulse * 6;
+  c.strokeStyle = '#ff6f91'; c.lineWidth = 5; c.beginPath(); c.arc(cx, cy, pr, 0, 7); c.stroke();
+  c.fillStyle = 'rgba(255,111,145,.12)'; c.beginPath(); c.arc(cx, cy, pr, 0, 7); c.fill();
+  for (const h of a.hearts) {
+    const x = cx + h.side * (h.tb - a.clock) * sp;
+    c.globalAlpha = 0.25; emoji2(c, h.gold ? '💛' : '💗', x + h.side * 16, cy, 26); c.globalAlpha = 1;
+    emoji2(c, h.gold ? '💛' : '💗', x, cy, 40);
+  }
+  // 둘이 춤추기
+  const real = ctx; ctx = c;
+  const mate = arcMate() || null;
+  const dancers = [{ name: me.name, color: me.color, acc: me.acc }];
+  if (mate) dancers.push({ name: mate.name, color: mate.color, acc: mate.acc });
+  dancers.forEach((p, i) => {
+    const x = cx + (dancers.length === 1 ? 0 : (i ? 70 : -70)), y = cy + 150 - Math.abs(Math.sin(a.clock * Math.PI * (a.pulse > 0.5 ? 2 : 1))) * 8;
+    c.save(); c.translate(x, y); c.scale(1.6, 1.6);
+    drawCharacter({ x: 0, y: 0, dir: i ? 'l' : 'r', moving: true, name: p.name, color: p.color, acc: p.acc }, a.clock * 0.6, i === 0);
+    c.restore();
+  });
+  ctx = real;
+  if (a.judge && a.clock - a.judge.at < 0.6) {
+    const k = (a.clock - a.judge.at) / 0.6;
+    c.globalAlpha = 1 - k; c.fillStyle = a.judge.color; c.font = `bold ${28 + (1 - k) * 8}px ${UI_FONT}`; c.textAlign = 'center';
+    c.fillText(a.judge.text, cx, cy - 80 - k * 20); c.globalAlpha = 1;
+  }
+  c.fillStyle = 'rgba(74,59,54,.6)'; c.font = `13px ${UI_FONT}`; c.textAlign = 'center';
+  c.fillText('하트가 가운데 원에 닿을 때 Space 또는 클릭', cx, H - 22);
+}
+
+// --- 공통 화면 (메뉴 · 결과 · 점수판) ---
+function arcPanel(c, x, y, w, h, alpha = 0.92) { c.fillStyle = `rgba(255,255,255,${alpha})`; rr(c, x, y, w, h, 22); c.fill(); }
+function arcText(c, text, x, y, size, color = '#4a3b36', bold = true, align = 'center') {
+  c.fillStyle = color; c.font = `${bold ? 'bold ' : ''}${size}px ${UI_FONT}, ${EMOJI_FONT}`; c.textAlign = align; c.textBaseline = 'middle'; c.fillText(text, x, y);
+}
+function arcMenuDraw(t) {
+  const c = ac, g = C.ARCADE[arc.game], mate = arcMate();
+  arcPanel(c, W / 2 - 230, 90, 460, 380);
+  const bob = Math.sin(t * 3) * 6;
+  emoji2(c, g.icon, W / 2, 150 + bob, 64);
+  arcText(c, g.name, W / 2, 215, 28);
+  arcText(c, g.desc, W / 2, 248, 15, '#9a8a83', false);
+  const other = [...new Set([...Object.keys(((S.arcade || {}).best || {})[arc.game] || {}), ...others.map(o => o.name)])].find(n => n !== me.name);
+  arcText(c, `🏆 내 최고 ${arcBest(arc.game, me.name)}점${other ? `   ·   ${other} 최고 ${arcBest(arc.game, other)}점` : ''}`, W / 2, 290, 15, '#4a3b36', false);
+  arcText(c, `오늘 받은 코인 ${arcToday(me.name)}/${C.ARCADE_CAP} · ${g.per}점마다 1코인`, W / 2, 316, 13, '#9a8a83', false);
+  arcText(c, mate ? `👫 ${mate.name}님이 지금 ${C.ARCADE[mate.arc.g].icon} 하는 중! 같이 하면 코인 1.5배` : '👫 둘이 동시에 하면 코인 1.5배 · 서로 점수가 보여요', W / 2, 344, 13.5, mate ? '#e86d8c' : '#9a8a83', !!mate);
+  const pulse = 1 + Math.sin(t * 5) * 0.04;
+  c.save(); c.translate(W / 2, 410); c.scale(pulse, pulse);
+  c.fillStyle = '#ff8fab'; rr(c, -110, -26, 220, 52, 26); c.fill();
+  arcText(c, '▶ 시작 (Space)', 0, 1, 20, '#fff');
+  c.restore();
+  const help = { stars: '← → 또는 마우스로 바구니 움직이기 · 💣 3번이면 끝', cards: '카드를 눌러 뒤집어요 · 적게 뒤집을수록 높은 점수', hearts: 'Space 또는 클릭 · 하트를 5번 놓치면 끝' }[arc.game];
+  arcText(c, help, W / 2, 448, 12.5, '#9a8a83', false);
+}
+function arcHudDraw() {
+  const c = ac, a = arc, dark = a.game === 'stars';
+  const ink = dark ? '#fff' : '#4a3b36';
+  arcText(c, `${Math.floor(a.score)}점`, 20, 28, 24, ink, true, 'left');
+  if (a.combo > 1) arcText(c, `🔥 ${a.combo} 콤보`, 20, 56, 14, dark ? '#ffd25a' : '#e86d8c', true, 'left');
+  if (a.time != null) {
+    c.fillStyle = dark ? 'rgba(255,255,255,.2)' : 'rgba(0,0,0,.08)'; rr(c, W / 2 - 120, 16, 240, 10, 5); c.fill();
+    c.fillStyle = a.time < 10 ? '#ff6b6b' : '#7ad48a'; rr(c, W / 2 - 120, 16, 240 * Math.max(0, a.time / 60), 10, 5); c.fill();
+    arcText(c, `${Math.ceil(a.time)}초`, W / 2, 40, 12, ink, false);
+  } else arcText(c, `⏱ ${Math.floor(a.clock)}초 · ${a.moves}번 뒤집음`, W / 2, 26, 14, ink, false);
+  if (a.lives != null) arcText(c, '❤️'.repeat(Math.max(0, a.lives)) + '🤍'.repeat(Math.max(0, (a.game === 'hearts' ? 5 : 3) - a.lives)), W - 20, 28, 18, ink, false, 'right');
+  const mate = arcMate();
+  if (mate) arcText(c, `👫 ${mate.name} ${C.ARCADE[mate.arc.g].icon} ${mate.arc.s}점`, W - 20, 56, 13, dark ? '#ffb3c6' : '#e86d8c', true, 'right');
+  for (const p of a.pops) { c.globalAlpha = Math.min(1, p.life * 1.6); arcText(c, p.text, p.x, p.y - (0.9 - p.life) * 50, p.size, p.color); }
+  c.globalAlpha = 1;
+}
+function arcOverDraw(t) {
+  const c = ac, a = arc, g = C.ARCADE[a.game];
+  c.fillStyle = 'rgba(30,24,40,.35)'; c.fillRect(0, 0, W, H);
+  const k = Math.min(1, (performance.now() - a.overAt) / 400), s = 0.85 + 0.15 * (1 - Math.pow(1 - k, 3));
+  c.save(); c.translate(W / 2, H / 2); c.scale(s, s); c.globalAlpha = k;
+  arcPanel(c, -210, -150, 420, 300, 0.96);
+  arcText(c, a.reason === 'clear' ? '🎉 다 맞췄어요!' : a.reason === 'lives' ? '아쉽다! 💦' : '⏰ 끝!', 0, -105, 24);
+  arcText(c, `${g.icon} ${Math.floor(a.score)}점`, 0, -55, 40, '#e86d8c');
+  const r = a.result;
+  arcText(c, r ? `+${r.coins}코인${r.together ? ' · 👫 같이 해서 1.5배' : ''}${r.newBest ? ' · 🏆 최고 기록!' : ''}` : '저장하는 중…', 0, 0, 16, '#4a3b36', false);
+  arcText(c, `내 최고 ${arcBest(a.game, me.name)}점`, 0, 30, 14, '#9a8a83', false);
+  arcText(c, 'Space 또는 클릭: 다시 하기', 0, 100, 15, '#9a8a83', false);
+  c.restore(); c.globalAlpha = 1;
+}
+function arcFrame(tMs) {
+  if (!arc) { arcLoop = false; return; }
+  const t = tMs / 1000, dt = Math.min(0.05, (tMs - arcLast) / 1000); arcLast = tMs;
+  const a = arc;
+  if (a.phase === 'play') {
+    if (a.game === 'stars') starsUpdate(dt);
+    else if (a.game === 'cards') cardsUpdate(dt);
+    else heartsUpdate(dt);
+    if (arc && arc.pops) for (let i = arc.pops.length - 1; i >= 0; i--) { arc.pops[i].life -= dt; if (arc.pops[i].life <= 0) arc.pops.splice(i, 1); }
+    if (arc && arc.shake > 0) arc.shake = Math.max(0, arc.shake - dt);
+    if (arc && arc.phase === 'play' && tMs - arcLiveAt > 1000) { arcLiveAt = tMs; act('arcadeLive', { game: arc.game, score: Math.floor(arc.score) }); }
+  }
+  if (!arc) { arcLoop = false; return; }
+  const game = arc.game;
+  $('#arcade').classList.toggle('playing', arc.phase === 'play');
+  if (game === 'stars') starsDraw(t); else if (game === 'cards') cardsDraw(t); else heartsDraw(t);
+  if (arc.phase === 'menu') arcMenuDraw(t);
+  else if (arc.phase === 'play') arcHudDraw();
+  else { if (arc.game === 'stars' || arc.game === 'hearts') { /* 바탕만 */ } arcOverDraw(t); }
+  requestAnimationFrame(arcFrame);
+}
+$('#arcBtn').onclick = () => (arc ? closeArcade() : openArcade());
+$('#arcExit').onclick = closeArcade;
 
 // ---------- 입장 ----------
 const pick = { color: (me && me.color) || C.PLAYER_COLORS[0], acc: (me && me.acc) || '' };

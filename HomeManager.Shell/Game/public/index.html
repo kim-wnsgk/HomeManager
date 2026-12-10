@@ -31,6 +31,11 @@
     <div id="canvasWrap">
       <canvas id="game"></canvas>
       <div id="flash"></div>
+      <!-- 오락실 (별똥별 받기 · 짝 맞추기 · 하트 리듬) -->
+      <div id="arcade" class="hide">
+        <canvas id="arcCv"></canvas>
+        <div class="atop"><div id="arcGames"></div><button id="arcExit" title="나가기 (Esc)">✕</button></div>
+      </div>
       <!-- 힐링 모드 (불멍·파도멍·빗소리·별멍·오로라) -->
       <div id="chill" class="hide">
         <canvas id="chillCv"></canvas>
@@ -56,6 +61,8 @@
       <input id="chatIn" maxlength="80" placeholder="Enter를 눌러 말하기…" autocomplete="off">
       <div id="emotes"></div>
       <button id="chillBtn" class="icon-btn big" title="힐링 모드: 불멍·파도멍·빗소리·별멍·오로라 (H)">🔥</button>
+      <button id="arcBtn" class="icon-btn big" title="오락실: 별똥별 받기 · 짝 맞추기 · 하트 리듬 (O)">🕹️</button>
+      <button id="giftBtn" class="icon-btn big" title="이 자리에 깜짝 선물 숨기기 (G)">🎁</button>
       <button id="photoBtn" class="icon-btn big" title="기념사진 찍기 (P)">📸</button>
     </div>
   </div>
@@ -72,6 +79,7 @@
       <button data-tab="letters">💌 편지 <span id="letterBadge" class="badge"></span></button>
       <button data-tab="album">📸 앨범</button>
       <button data-tab="talk">💬 대화</button>
+      <button data-tab="play">🎮 놀이 <span id="playBadge" class="badge"></span></button>
     </nav>
 
     <section id="tab-garden" class="tab on">
@@ -185,6 +193,18 @@
       <div id="album" class="album"></div>
     </section>
 
+    <section id="tab-play" class="tab">
+      <h3>🕹️ 오락실</h3>
+      <div id="arcList"></div>
+      <h3>📆 출석 <span class="muted small">(들어오면 저절로 · 이어서 오면 더 많이)</span></h3>
+      <div id="attend"></div>
+      <h3>🎯 오늘의 커플 퀴즈 <span class="muted small">(나를 답하고, 상대를 맞혀요)</span></h3>
+      <div id="quiz"></div>
+      <h3>🎁 깜짝 선물</h3>
+      <p class="tip">아무 데나 서서 <b>🎁 버튼</b>(또는 <kbd>G</kbd>)을 누르면 그 자리에 쪽지를 숨겨요.<br>상대 화면에는 반짝이는 🎁가 보여요. 찾으면 +20코인 💗+5</p>
+      <div id="gifts"></div>
+    </section>
+
     <section id="tab-talk" class="tab">
       <div id="chatLog"></div>
     </section>
@@ -204,6 +224,15 @@
   </div>
 </div>
 
+<div id="note" class="overlay hide">
+  <div class="card">
+    <div class="big">💝</div>
+    <h2 id="noteFrom"></h2>
+    <p id="noteText" class="notetext"></p>
+    <button id="noteClose" class="primary">고마워 💕</button>
+  </div>
+</div>
+
 <div id="login" class="overlay">
   <div class="card">
     <div class="big">🏡</div>
@@ -215,7 +244,7 @@
     <div id="accPick" class="acc"></div>
     <canvas id="preview" width="120" height="110"></canvas>
     <button id="enterBtn" class="primary">들어가기</button>
-    <p class="muted small">방향키/WASD 이동 · Space 행동 · F 비료·먹이 · Enter 말하기 · 1~8 감정표현 · P 사진 · H 힐링(불멍·오로라)<br>지도 끝 팻말로 걸어가면 🌲숲 · ⛲마을 · 🏖️바닷가로 가요</p>
+    <p class="muted small">방향키/WASD 이동 · Space 행동 · F 비료·먹이 · Enter 말하기 · 1~8 감정표현 · P 사진 · H 힐링(불멍·오로라) · G 깜짝 선물 · O 오락실<br>지도 끝 팻말로 걸어가면 🌲숲 · ⛲마을 · 🏖️바닷가 · 🌸꽃 언덕으로 가요</p>
   </div>
 </div>
 

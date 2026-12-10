@@ -35,6 +35,8 @@ function fresh() {
     bucket: [], petFed: {},
     visited: { home: 1 }, forage: {}, shells: { date: '', taken: [] }, wishDay: {}, diaryDay: { date: '', by: {} },
     lanterns: [],
+    arcade: { best: {}, day: { date: '', n: {} } },
+    up: {}, attend: {}, surprises: [], quiz: { date: '', ans: {} }, swingAt: 0, treeDay: '', santaDay: {},
     nextId: C.START.placed.length + 1, lastTick: Date.now(),
   };
 }
@@ -144,6 +146,24 @@ function weightedPick(entries) {
   let r = Math.random() * entries.reduce((a, [, w]) => a + w, 0);
   for (const [k, w] of entries) { r -= w; if (r <= 0) return k; }
   return entries[0][0];
+}
+
+// ---------- 출석 (사람마다 하루 한 번, 이어서 오면 더 많이) ----------
+function attend(name) {
+  const d = today();
+  const a = state.attend[name] || (state.attend[name] = { last: '', streak: 0, days: [] });
+  if (a.last === d) return null;
+  a.streak = a.last === C.prevDay(d) ? a.streak + 1 : 1;
+  a.last = d;
+  a.days.push(d);
+  if (a.days.length > 62) a.days.splice(0, a.days.length - 62);
+  const coins = C.attendCoins(a.streak);
+  state.coins += coins;
+  let extra = '';
+  if (a.streak % 7 === 0) { give(state.storage, 'fert', 2); give(state.storage, 'treat', 2); extra = ' · 🎁 7일 선물: 🧪 비료 2 · 🦴 간식 2'; }
+  state.stats.attendBest = Math.max(state.stats.attendBest || 0, a.streak);
+  checkAchievements();
+  return `📆 ${name}님 출석 ${a.streak}일째! +${coins}코인${extra}`;
 }
 
 // ---------- 애정·미션·업적 ----------
@@ -284,13 +304,13 @@ setInterval(() => {
 setInterval(() => {
   const now = Date.now();
   const from = Math.min(state.lastTick || now, now);
-  const rain = C.weather(today()) === 'rain';
+  const rain = C.weather(today()) === 'rain' || C.upLv(state, 'sprinkler') > 0;
   let changed = false;
   for (const p of state.plots) {
     if (!p) continue;
     const s = C.SEEDS[p.seed];
     if (!s || p.growth >= s.grow) continue;
-    // 비 오는 날은 저절로 촉촉
+    // 비 오는 날(또는 스프링클러)은 저절로 촉촉
     if (rain && p.wetUntil < now + 5 * 60 * 1000) { p.wetUntil = now + 30 * 60 * 1000; changed = true; }
     const wetEnd = Math.min(now, p.wetUntil);
     const active = wetEnd - from;
@@ -305,7 +325,7 @@ setInterval(() => {
 
 // ---------- 행동 ----------
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const plotIndex = b => { const i = Number(b.plot); return Number.isInteger(i) && i >= 0 && i < C.PLOTS.length ? i : -1; };
+const plotIndex = b => { const i = Number(b.plot); return Number.isInteger(i) && i >= 0 && i < C.plotCount(state) ? i : -1; };
 // 받침에 따라 조사 고르기: josa('딸기','을','를') -> '딸기를'
 function josa(word, withBatchim, without) {
   const c = word.charCodeAt(word.length - 1);
@@ -383,15 +403,16 @@ const ACTIONS = {
     if (C.plotStage(pl) === 3) return '다 자랐어요! 수확하세요';
     const now = Date.now();
     const wasCoop = C.isCoop(pl, now);
-    pl.wetUntil = now + C.WET_MS;
+    pl.wetUntil = Math.max(pl.wetUntil, now + C.wetMs(state));
     pl.waterers[p.name] = now;
     bump('water');
+    if (C.isCoop(pl, now)) pl.coop = true;
     if (!wasCoop && C.isCoop(pl, now)) {
       bump('coop');
       addLove(3, 'coop', 30);
       return { msg: '💕 둘이 함께 물을 줬어요! 1.5배로 자라요' };
     }
-    return { msg: '💧 물을 줬어요 (3시간 촉촉)' };
+    return { msg: `💧 물을 줬어요 (${C.upVal(state, 'can')}시간 촉촉)` };
   },
   fert(p, b) {
     const i = plotIndex(b);
@@ -409,17 +430,29 @@ const ACTIONS = {
     if (!pl) return '빈 밭이에요';
     if (C.plotStage(pl) !== 3) return '아직 덜 자랐어요';
     const s = C.SEEDS[pl.seed];
-    give(state.storage, pl.seed);
-    state.harvested[pl.seed] = (state.harvested[pl.seed] || 0) + 1;
+    const n = Math.random() < C.upVal(state, 'basket') ? 2 : 1;
+    give(state.storage, pl.seed, n);
+    state.harvested[pl.seed] = (state.harvested[pl.seed] || 0) + n;
     state.plots[i] = null;
     bump('harvest');
-    return { msg: `${s.icon} ${s.name} 수확! 창고에 넣었어요`, data: { icon: s.icon } };
+    // 둘이 함께 키운 작물은 가끔 황금 작물 (그 자리에서 코인 3배)
+    if (pl.coop && Math.random() < C.GOLD_CHANCE) {
+      const bonus = s.sell * 3;
+      state.coins += bonus;
+      bump('gold');
+      const t = `🌟 황금 ${s.name}! 둘이 정성껏 키워서 반짝반짝 · +${bonus}코인`;
+      sysChat(t); notice(t, p.pid);
+      return { msg: t, data: { icon: '🌟', gold: true } };
+    }
+    return { msg: `${s.icon} ${s.name}${n > 1 ? ' 2개' : ''} 수확! 창고에 넣었어요${n > 1 ? ' 🧺✨' : ''}`, data: { icon: s.icon } };
   },
   // 낚시: 입질 → 서버가 물고기를 정함 → 끌어올리기 성공하면 창고로
   bite(p) {
     const where = C.waterAt(p.map, p.x, p.y);
     if (!where) return '물가 가까이 가야 해요';
-    const key = weightedPick(Object.entries(C.FISH).filter(([, f]) => f.where === where).map(([k, f]) => [k, f.w]));
+    // 좋은 낚싯대일수록 귀한 것(잘 안 잡히는 것)이 더 잘 물어요
+    const boost = 1 + (C.upVal(state, 'rod') - 1) * 1.6;
+    const key = weightedPick(Object.entries(C.FISH).filter(([, f]) => f.where === where).map(([k, f]) => [k, f.w < 6 ? f.w * boost : f.w]));
     p.pendingFish = key; p.pendingAt = Date.now();
     return { quiet: true, data: { w: C.FISH[key].w } };
   },
@@ -570,17 +603,20 @@ const ACTIONS = {
   },
   // 숲에서 채집 (3시간마다 다시 열림)
   forage(p, b) {
-    if ((p.map || 'home') !== 'forest') return '숲에서만 할 수 있어요';
-    const i = Number(b.idx), spot = C.MAPS.forest.forage[i];
+    const map = p.map || 'home', m = C.MAPS[map];
+    if (!m || !m.forage) return '숲이나 꽃 언덕에서만 할 수 있어요';
+    const i = Number(b.idx), spot = m.forage[i];
     if (!spot) return '없는 자리예요';
     if (Math.hypot(spot.x + 0.5 - p.x, spot.y + 0.5 - p.y) > 2) return '더 가까이 가야 해요';
-    const slot = C.forageSlot(Date.now());
-    if (state.forage[i] === slot) return '이미 따 갔어요. 조금 뒤에 다시 열려요';
-    state.forage[i] = slot;
+    const slot = C.forageSlot(Date.now()), fk = C.forageKey(map, i);
+    if (state.forage[fk] === slot) return '이미 따 갔어요. 조금 뒤에 다시 열려요';
+    state.forage[fk] = slot;
     const n = Math.random() < 0.25 ? 2 : 1;
-    give(state.storage, spot.k, n);
+    const k = map === 'hill' && Math.random() < 0.08 ? 'clover' : spot.k;
+    give(state.storage, k, n);
     bump('forage');
-    const g = C.FORAGE[spot.k];
+    const g = C.FORAGE[k];
+    if (k === 'clover') { const t = `🍀 ${p.name}님이 네잎클로버를 찾았어요! 행운이 와요`; sysChat(t); notice(t, p.pid); }
     return { msg: `${g.icon} ${g.name} ${n}개를 땄어요! 창고에 넣었어요`, data: { icon: g.icon } };
   },
   // 바닷가 조개 줍기 (날마다 새로)
@@ -718,6 +754,7 @@ const ACTIONS = {
     const it = C.ITEMS[b.kind];
     if (!it) return '없는 물건이에요';
     if (it.lv && C.loveLevel(state.love) + 1 < it.lv) return `애정 레벨 ${it.lv}부터 살 수 있어요`;
+    if (it.season && C.season(today()) !== it.season) return '지금 계절에는 팔지 않아요';
     if (state.coins < it.price) return `코인이 부족해요 (${it.price}코인 필요)`;
     state.coins -= it.price;
     give(state.inventory, b.kind);
@@ -789,6 +826,169 @@ const ACTIONS = {
     if (i < 0) return '없는 항목이에요';
     state.bucket.splice(i, 1);
   },
+  // 업그레이드 (물뿌리개·낚싯대·운동화·바구니·밭 넓히기·스프링클러)
+  upgrade(p, b) {
+    const u = C.UPGRADES[b.key];
+    if (!u || !Object.prototype.hasOwnProperty.call(C.UPGRADES, b.key)) return '없는 업그레이드예요';
+    const lv = C.upLv(state, b.key);
+    if (lv >= u.prices.length) return '이미 최고 단계예요';
+    if (u.lv && C.loveLevel(state.love) + 1 < u.lv) return `애정 레벨 ${u.lv}부터 할 수 있어요`;
+    const price = u.prices[lv];
+    if (state.coins < price) return `코인이 부족해요 (${price}코인 필요)`;
+    state.coins -= price;
+    state.up[b.key] = lv + 1;
+    if (b.key === 'field') {
+      // 새로 열린 밭 자리에 놓인 물건은 가방으로
+      const n = C.plotCount(state);
+      for (let i = state.items.length - 1; i >= 0; i--) {
+        const o = state.items[i], k = C.plotAt(o.x, o.y), it = C.ITEMS[o.kind];
+        if (k >= 0 && k < n && it && it.layer !== 'wall') { give(state.inventory, o.kind); state.items.splice(i, 1); }
+      }
+      while (state.plots.length < C.PLOTS.length) state.plots.push(null);
+    }
+    bump('upgrade');
+    checkAchievements();
+    const t = `🔧 ${p.name}님이 ${u.icon} ${u.name} ${lv + 2}단계로 올렸어요! (${u.fmt(u.val[lv + 1])})`;
+    sysChat(t); notice(t, p.pid);
+    return { msg: t };
+  },
+  // 우리 나무: 크면 하루 한 번 사과, 겨울엔 사람마다 하루 한 번 산타 선물
+  tree(p) {
+    const lv = C.treeLevel(state.days.length), out = [];
+    if (lv >= 3 && state.treeDay !== today()) {
+      state.treeDay = today();
+      const n = lv - 1;
+      give(state.storage, 'apple', n);
+      out.push(`🍎 사과 ${n}개를 땄어요`);
+    }
+    if (C.season(today()) === 'winter' && state.santaDay[p.name] !== today()) {
+      state.santaDay[p.name] = today();
+      bump('santa');
+      const r = Math.random();
+      let got;
+      if (r < 0.45) { const c = 15 + Math.floor(Math.random() * 36); state.coins += c; got = `🪙 ${c}코인`; }
+      else if (r < 0.8) { const list = ['sock', 'bell', 'bigstar', 'globe', 'santa', 'candle', 'gift', 'snowman']; const k = list[Math.floor(Math.random() * list.length)]; give(state.inventory, k); got = `${C.ITEMS[k].icon} ${C.ITEMS[k].name}`; }
+      else { give(state.storage, 'treat'); give(state.storage, 'fert'); got = '🦴 펫 간식 · 🧪 비료'; }
+      if (C.isXmas(today())) { state.coins += 100; addLove(10); got += ' · 🎄 메리 크리스마스! +100코인 💗+10'; }
+      out.push(`🎅 나무 아래 산타 선물: ${got}`);
+    }
+    if (!out.length) return { quiet: true, data: { none: true } };
+    return { msg: out.join(' · '), data: { icon: out.some(x => x.startsWith('🎅')) ? '🎁' : '🍎' } };
+  },
+  // 깜짝 선물: 지금 서 있는 곳에 쪽지를 숨김 → 상대가 찾으면 코인·애정
+  hide(p, b) {
+    const text = String(b.text || '').trim().slice(0, 200);
+    if (!text) return '쪽지를 적어 주세요';
+    if (state.surprises.filter(x => x.by === p.name).length >= 3) return '숨겨 둔 선물은 3개까지예요. 상대가 찾으면 또 숨길 수 있어요';
+    const map = p.map || 'home';
+    state.surprises.push({ id: state.nextId++, by: p.name, color: p.color, map, x: +p.x.toFixed(2), y: +p.y.toFixed(2), text, at: Date.now() });
+    bump('surprise');
+    notice(`🎁 ${p.name}님이 어딘가에 깜짝 선물을 숨겼어요! 반짝이는 곳을 찾아보세요`, p.pid);
+    return { msg: `🎁 ${C.MAPS[map].icon} ${C.MAPS[map].name}에 선물을 숨겼어요. 상대가 찾으면 알려 줄게요` };
+  },
+  find(p, b) {
+    const s = state.surprises.find(x => x.id === Number(b.id));
+    if (!s) return '이미 찾은 선물이에요';
+    if (s.by === p.name) return '내가 숨긴 선물이에요. 상대가 찾을 때까지 기다려요 🤫';
+    if ((p.map || 'home') !== s.map || Math.hypot(s.x - p.x, s.y - p.y) > 1.8) return '더 가까이 가야 해요';
+    state.surprises = state.surprises.filter(x => x !== s);
+    state.coins += 20;
+    bump('surpriseFound');
+    const got = addLove(5);
+    state.letters.push({ id: state.nextId++, from: s.by, color: s.color, text: `🎁 (깜짝 선물 쪽지) ${s.text}`, at: Date.now() });
+    if (state.letters.length > 300) state.letters.splice(0, state.letters.length - 300);
+    const t = `🎁 ${p.name}님이 ${s.by}님의 깜짝 선물을 찾았어요! +20코인 💗+${got}`;
+    sysChat(t); notice(t, p.pid);
+    return { msg: t, data: { text: s.text, from: s.by } };
+  },
+  // 커플 퀴즈: 나에 대한 답(self) + 상대 답 맞히기(guess). 둘 다 내면 결과
+  quiz(p, b) {
+    const qs = C.quizFor(today());
+    if (state.quiz.date !== today()) state.quiz = { date: today(), ans: {}, paid: false };
+    const ok = a => Array.isArray(a) && a.length === qs.length && a.every(v => Number.isInteger(v) && v >= 0 && v < 4);
+    if (!ok(b.self) || !ok(b.guess)) return '모든 문제에 답해 주세요';
+    if (state.quiz.ans[p.name]) return '오늘 퀴즈는 이미 풀었어요';
+    state.quiz.ans[p.name] = { self: b.self, guess: b.guess, at: Date.now() };
+    bump('quiz');
+    const names = Object.keys(state.quiz.ans);
+    if (names.length >= 2 && !state.quiz.paid) {
+      state.quiz.paid = true;
+      const [a, c] = names, A = state.quiz.ans[a], B = state.quiz.ans[c];
+      const ra = A.guess.filter((g, i) => g === B.self[i]).length, rb = B.guess.filter((g, i) => g === A.self[i]).length;
+      const right = ra + rb;
+      state.coins += right * 10;
+      if (right) bump('quizRight', right);
+      if (right === qs.length * 2) bump('quizPerfect');
+      const got = right ? addLove(right * 3) : 0;
+      const t = `🎯 커플 퀴즈 결과! ${a}님 ${ra}/${qs.length} · ${c}님 ${rb}/${qs.length} 맞힘 → +${right * 10}코인 💗+${got}` + (right === qs.length * 2 ? ' 💞 이심전심!' : '');
+      sysChat(t); notice(t);
+      return {};
+    }
+    notice(`🎯 ${p.name}님이 오늘 커플 퀴즈를 풀었어요. 같이 풀면 결과가 나와요!`, p.pid);
+    return { msg: '🎯 답을 냈어요! 상대도 풀면 결과가 나와요' };
+  },
+  // 꽃 언덕 그네 (둘이 같이 타면 💗)
+  swing(p) {
+    if (!nearProp(p, 'hill', 'swing')) return '그네 가까이 가야 해요';
+    const o = partnerNear(p, 3), now = Date.now();
+    state.swingAt = now;
+    if (!o) return { msg: '🎠 혼자 그네를 탔어요. 둘이 타면 더 신나요!' };
+    p.emote = '🥰'; p.emoteAt = now; o.emote = '🥰'; o.emoteAt = now; dirtyPlayers = true;
+    bump('swing');
+    const got = addLove(4, 'swing', 12);
+    const t = `🎠 ${p.name}님과 ${o.name}님이 그네를 같이 탔어요${got ? ` 💗+${got}` : ' (오늘 애정은 다 받았어요)'}`;
+    sysChat(t); notice(t, p.pid);
+    return { msg: t };
+  },
+  // 꽃 언덕 피크닉: 만든 요리를 둘이 나눠 먹으면 애정 2배
+  picnic(p, b) {
+    if (!nearProp(p, 'hill', 'picnic')) return '돗자리 가까이 가야 해요';
+    const o = partnerNear(p, 3);
+    if (!o) return '🧺 피크닉은 둘이 함께 와야 해요 (상대를 데려오세요)';
+    const keys = Object.keys(state.dishes).filter(k => state.dishes[k] > 0 && C.RECIPES[k]).sort((x, y) => C.RECIPES[x].sell - C.RECIPES[y].sell);
+    if (!keys.length) return '🧺 가져갈 요리가 없어요. 창고·요리 탭에서 만들어 오세요';
+    const k = keys.includes(b.recipe) ? b.recipe : keys[0], r = C.RECIPES[k];
+    take(state.dishes, k);
+    const now = Date.now();
+    p.emote = '😋'; p.emoteAt = now; o.emote = '😋'; o.emoteAt = now; dirtyPlayers = true;
+    bump('picnic'); bump('eat');
+    const got = addLove(r.love * 2);
+    const t = `🧺 꽃 언덕 피크닉! ${p.name}님과 ${o.name}님이 ${r.icon} ${josa(r.name, '을', '를')} 나눠 먹었어요 💗+${got} (2배)`;
+    sysChat(t); notice(t, p.pid);
+    return { msg: t };
+  },
+  // 오락실: 하는 중 점수 (상대 화면에 보여요)
+  arcadeLive(p, b) {
+    if (!C.ARCADE[b.game]) return { quiet: true };
+    p.arc = { g: b.game, s: Math.max(0, Math.min(99999, Number(b.score) || 0)), at: Date.now() };
+    dirtyPlayers = true;
+    return { quiet: true };
+  },
+  // 오락실: 한 판 끝
+  arcade(p, b) {
+    const g = C.ARCADE[b.game];
+    if (!g || !Object.prototype.hasOwnProperty.call(C.ARCADE, b.game)) return '없는 게임이에요';
+    const score = Math.max(0, Math.min(5000, Math.floor(Number(b.score) || 0)));
+    const now = Date.now();
+    const mate = [...players.values()].find(o => o.name !== p.name && o.arc && o.arc.g === b.game && now - o.arc.at < 15000);
+    p.arc = null; dirtyPlayers = true;
+    const ar = state.arcade;
+    if (ar.day.date !== today()) ar.day = { date: today(), n: {} };
+    let coins = Math.floor(score / g.per);
+    if (mate) coins = Math.round(coins * C.ARCADE_TOGETHER);
+    coins = Math.max(0, Math.min(coins, C.ARCADE_CAP - (ar.day.n[p.name] || 0)));
+    ar.day.n[p.name] = (ar.day.n[p.name] || 0) + coins;
+    state.coins += coins;
+    const best = (ar.best[b.game] = ar.best[b.game] || {});
+    const newBest = score > (best[p.name] || 0);
+    if (newBest) best[p.name] = score;
+    bump('arcade');
+    if (mate) { bump('arcadeTogether'); addLove(2, 'arcade', 10); }
+    checkAchievements();
+    if (newBest && score >= 50) { const t = `${g.icon} ${p.name}님 ${g.name} 최고 기록 ${score}점!`; sysChat(t); notice(t, p.pid); }
+    const capMsg = coins === 0 && score >= g.per ? ' (오늘 받을 코인은 다 받았어요)' : '';
+    return { msg: `${g.icon} ${score}점${newBest ? ' 🏆 최고 기록!' : ''} · +${coins}코인${mate ? ` · 👫 ${mate.name}님과 같이 해서 1.5배` : ''}${capMsg}`, data: { coins, newBest, together: !!mate } };
+  },
   delphoto(p, b) {
     const i = state.photos.findIndex(x => x.id === Number(b.id));
     if (i < 0) return '이미 지워졌어요';
@@ -842,7 +1042,10 @@ const server = http.createServer((req, res) => {
     });
     dirtyPlayers = true;
     ensureQuests();
+    const at = attend(name);
+    if (at) { sysChat(at); save(); }
     send(res, 'state', publicState());
+    if (at) send(res, 'notice', { text: at });
     if (!wasHere) notice(`🏡 ${name}님이 집에 왔어요`, pid);
     checkTogether();
     const ka = setInterval(() => res.write(': ka\n\n'), 20000);
