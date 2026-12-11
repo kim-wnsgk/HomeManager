@@ -1124,6 +1124,13 @@ const ACTIONS = {
       if (mate) notice(`🌠 ${p.name}님이 별똥별에 소원을 빌었어요`, p.pid);
       return { msg: `🌠 별똥별에 소원을 빌었어요 +15코인${love ? ` 💗+${love} (같이 봤어요)` : ''}` };
     }
+    if (b.kind === 'eat') {
+      const k = String(b.key || ''), it = L[k];
+      if (!it || !(w.bag[k] > 0) || (it.cat !== 'fruit' && it.cat !== 'fish')) return '먹을 수 없어요';
+      w.bag[k]--; if (!w.bag[k]) delete w.bag[k];
+      const food = it.cat === 'fruit' ? 30 : Math.min(60, 18 + Math.round(it.sell / 25));
+      return { msg: `😋 ${it.icon} ${it.name} 냠냠 (배부름 +${food})`, data: { food } };
+    }
     if (b.kind === 'sell') {
       const keys = b.all ? Object.keys(w.bag).filter(k => w.bag[k] > 0 && L[k]) : [String(b.key)];
       let coins = 0, cnt = 0;

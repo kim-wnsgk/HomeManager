@@ -579,10 +579,11 @@ function ensure() {
     if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift', 'q', 'e'].includes(k)) { keys.add(k); e.preventDefault(); }
     if (e.repeat) return;
     if (k === 'e') { e.preventDefault(); interact(); }
-    if (k === ' ') { e.preventDefault(); if (!me3.jy && !me3.jv && !boat) { me3.sit = null; me3.jv = 5.6; } }
+    if (k === ' ') { e.preventDefault(); if (!me3.jy && !me3.jv && !boat && surv.e > 2) { me3.sit = null; me3.jv = 5.6; surv.e = Math.max(0, surv.e - 1.5); } }
     if (k === 'v') { cam3 = !cam3; localStorage.setItem('ourhome.cam3', cam3 ? '1' : '0'); say(cam3 ? '🎥 내 캐릭터가 보이는 시점' : '👀 내 눈으로 보는 시점'); }
     if (k === 'q') { const ks = Object.keys(C.SEEDS), cur = OH().seed ? OH().seed() : ks[0], nx = ks[(ks.indexOf(cur) + 1) % ks.length]; OH().setSeed && OH().setSeed(nx); say(`🌱 심을 씨앗: ${C.SEEDS[nx].icon} ${C.SEEDS[nx].name} (${C.SEEDS[nx].cost}코인)`); }
     if (k === 'r') { auto = !auto; me3.sit = null; if (auto) { let b = 0, bd = 1e9; PATH.forEach((p, i) => { const d = Math.hypot(p[0] - me3.x, p[1] - me3.z); if (d < bd) { bd = d; b = i; } }); const f = fwd(), nx = PATH[(b + 3) % PATH.length]; autoI = (f[0] * (nx[0] - PATH[b][0]) + f[2] * (nx[1] - PATH[b][1])) >= 0 ? 1 : -1; me3.autoAt = b; } say(auto ? '🚶 자동 산책을 시작해요 · 마우스로 둘러보세요 (R 또는 걷기 키로 멈춤)' : '🚶 자동 산책을 멈췄어요'); }
+    if (k === 'f') { eatSomething(); return; }
     if (k === 'b') { if (!indoor) { say(PL === 'valley' ? '🏠 우리집 문 앞에서 E로 들어가서 꾸며요' : '🏠 꾸미기는 🌳 골짜기의 우리집 안에서 해요'); return; } if (panel && panel.tab === 'deco') closePanel(); else openPanel('deco'); return; }
     if (k === 'm') { if (panel && panel.tab === 'travel') closePanel(); else openPanel('travel'); return; }
     if (k === 't') { mood = MOOD_KEYS[(MOOD_KEYS.indexOf(mood) + 1) % 3]; say(MOODS[mood].name + ' 로 바꿨어요'); }
@@ -700,7 +701,8 @@ function update(dt) {
   }
   const moving = mx || mz;
   if (moving && me3.sit) me3.sit = null;
-  const sp = boat ? (keys.has('shift') ? 5 : 3) : (keys.has('shift') ? 7.5 : 3.6) * (auto ? 0.72 : 1);
+  const running = keys.has('shift') && surv.e > 3 && !boat;
+  const sp = (boat ? (keys.has('shift') ? 5 : 3) : (running ? 7.5 : 3.6) * (auto ? 0.72 : 1)) * (surv.h < 15 ? 0.65 : 1);
   const l = Math.hypot(mx, mz) || 1;
   me3.vx = lerp(me3.vx, moving ? mx / l * sp : 0, Math.min(1, dt * (auto ? 3 : 8)));
   me3.vz = lerp(me3.vz, moving ? mz / l * sp : 0, Math.min(1, dt * (auto ? 3 : 8)));
@@ -711,6 +713,7 @@ function update(dt) {
   for (const [cx, cz, r] of (indoor ? indoorCol : colliders)) { const dx = nx - cx, dz = nz - cz, d = Math.hypot(dx, dz), rr = r + 0.35; if (d < rr && d > 0.001) { nx = cx + dx / d * rr; nz = cz + dz / d * rr; } }
   if (walkable(nx, me3.z)) me3.x = nx; if (walkable(me3.x, nz)) me3.z = nz;
   const spd = Math.hypot(me3.vx, me3.vz);
+  survTick(dt, spd, running && spd > 4);
   me3.bob += spd * dt * 2.2;
   stepAcc += spd * dt; if (stepAcc > (boat ? 2.6 : 1.7)) { stepAcc = 0; if (boat) plop(0.2); else footstep(); }
   if (boat) { boat.x = me3.x; boat.z = me3.z; if (spd > 0.3) { const want = Math.atan2(-me3.vx, -me3.vz); let dd = want - boat.yaw; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); boat.yaw += dd * Math.min(1, dt * 2); } }
@@ -794,6 +797,25 @@ const wst = () => { const S = OH().S(); return (S && S.walk) || {}; };
 const todayList = k => { const w = wst()[k]; return w && w.date === OH().today() ? (w.got || []) : []; };
 let life = null;            // 지금 여행지의 생활 상태
 let cam3 = localStorage.getItem('ourhome.cam3') !== '0', camP = [0, 0, 0];
+// 🍎 생존: 배부름·기운 (0~100, 내 PC에 저장) — 걸으면 배가 고프고, 뛰면 지쳐요. 먹고(F) 쉬면(앉기·집) 회복
+const surv = (() => { try { const v = JSON.parse(localStorage.getItem('ourhome.surv')); if (v && isFinite(v.h)) return { h: v.h, e: v.e }; } catch (e) {} return { h: 80, e: 100 }; })();
+let survSaveAt = 0, survWarnAt = 0;
+function survTick(dt, spd, running) {
+  surv.h = Math.max(0, surv.h - dt * (0.05 + (spd > 0.5 ? 0.06 : 0) + (running ? 0.12 : 0)));
+  const rest = me3.sit ? 6 : indoor ? 4 : spd < 0.3 ? 0.8 : 0;
+  surv.e = Math.max(0, Math.min(100, surv.e + dt * (rest * (surv.h > 0 ? 1 : 0.3) - (running ? 5 : 0))));
+  const now = performance.now();
+  if (now - survSaveAt > 3000) { survSaveAt = now; localStorage.setItem('ourhome.surv', JSON.stringify({ h: +surv.h.toFixed(1), e: +surv.e.toFixed(1) })); }
+  if (now - survWarnAt > 30000 && (surv.h < 15 || surv.e < 10)) { survWarnAt = now; say(surv.h < 15 ? '🍎 배가 고파서 느려졌어요 · F로 열매·물고기를 먹어요' : '😮‍💨 지쳤어요 · 벤치에 앉거나 집에서 쉬어요'); }
+}
+async function eatSomething() {
+  const bag = wst().bag || {}, L = LIFE();
+  const ks = Object.keys(bag).filter(k => bag[k] > 0 && L[k] && (L[k].cat === 'fruit' || L[k].cat === 'fish')).sort((a, b) => (L[a].cat === 'fruit' ? 0 : 1) - (L[b].cat === 'fruit' ? 0 : 1) || L[a].sell - L[b].sell);
+  if (!ks.length) { say('🍎 먹을 게 없어요 · 나무를 흔들어 열매를 따거나 낚시해요'); return; }
+  if (surv.h > 95) { say('😊 아직 배불러요'); return; }
+  const r = await OH().act('walk', { kind: 'eat', key: ks[0] });
+  if (r && r.data && r.data.food) { surv.h = Math.min(100, surv.h + r.data.food); surv.e = Math.min(100, surv.e + 10); chime(4); }
+}
 let star = null, starNext = 0, boat = null, myEm = null, pets3 = [], petsKey = '';
 const EMS = ['❤️', '😊', '👋', '😂', '🎵'];
 const PET_LOOK = { cat: ['cat', [1, 0.75, 0.4], [1, 0.92, 0.8]], blackcat: ['cat', [0.2, 0.2, 0.22], [0.95, 0.8, 0.3]], dog: ['bear', [0.85, 0.65, 0.4], [1, 0.9, 0.8]], poodle: ['sheep', [0.98, 0.9, 0.88], [0.95, 0.78, 0.78]],
@@ -1626,7 +1648,7 @@ function drawHud(T) {
   else if (b) hint = '🪑 [E] 벤치에 앉아 쉬기';
   else if (waterNear(me3.x, me3.z) || onDeck(me3.x, me3.z)) hint = '🎣 [E] 낚시하기 (물 쪽을 바라보고)';
   else if (auto) hint = '🚶 자동 산책 중 · 마우스로 둘러보세요 · R 멈춤';
-  else if (document.pointerLockElement !== cv) hint = '클릭하면 마우스로 둘러봐요 · WASD 걷기 · E 하기 · Space 점프 · V 시점 · B 꾸미기 · 1~5 표정 · I 가방·도감 · M 여행 · R 자동 산책 · T 시간대 · Esc 나가기';
+  else if (document.pointerLockElement !== cv) hint = '클릭하면 마우스로 둘러봐요 · WASD 걷기 · E 하기 · Space 점프 · V 시점 · F 먹기 · B 꾸미기 · 1~5 표정 · I 가방·도감 · M 여행 · R 자동 산책 · T 시간대 · Esc 나가기';
   if (hint) { c.font = font(14, true); const tw = c.measureText(hint).width + 30 * k; c.fillStyle = 'rgba(0,0,0,.4)'; c.fillRect(W / 2 - tw / 2, H - 50 * k, tw, 30 * k); c.fillStyle = '#fff'; c.fillText(hint, W / 2, H - 35 * k); }
   if (msg) {
     const a = 1 - Math.max(0, (performance.now() - msg.at - 2600) / 900);
@@ -1634,6 +1656,14 @@ function drawHud(T) {
     else { c.globalAlpha = a; c.font = font(16, true); c.fillStyle = 'rgba(255,255,255,.9)'; const tw = c.measureText(msg.t).width + 30 * k; c.fillRect(W / 2 - tw / 2, 54 * k, tw, 34 * k); c.fillStyle = '#4a3b36'; c.fillText(msg.t, W / 2, 71 * k); c.globalAlpha = 1; }
   }
   lifeHud(c, W, H, k, font, T);
+  // 배부름 · 기운 막대
+  const bx = 14 * k, by = H - 96 * k, bw = 120 * k, bh = 10 * k;
+  [['🍎', surv.h, surv.h < 15 ? '#ff6b6b' : '#ffb347'], ['⚡', surv.e, surv.e < 10 ? '#ff6b6b' : '#7bd389']].forEach(([ic, v, col], i) => {
+    const y = by + i * 18 * k;
+    c.globalAlpha = 1; c.textAlign = 'left'; c.font = `${Math.round(12 * k)}px 'Segoe UI Emoji',sans-serif`; c.fillStyle = '#fff'; c.fillText(ic, bx, y + bh / 2);
+    c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(bx + 18 * k, y, bw, bh); c.fillStyle = col; c.fillRect(bx + 18 * k, y, bw * v / 100, bh);
+  });
+  c.textAlign = 'center';
 }
 async function takePhoto(v) {
   const o = OH();
