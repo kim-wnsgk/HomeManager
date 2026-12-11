@@ -581,6 +581,7 @@ function ensure() {
     if (k === 'm') { if (panel && panel.tab === 'travel') closePanel(); else openPanel('travel'); return; }
     if (k === 't') { mood = MOOD_KEYS[(MOOD_KEYS.indexOf(mood) + 1) % 3]; say(MOODS[mood].name + ' 로 바꿨어요'); }
     if (k === 'f') { const d = fwd(); addRipple(me3.x + d[0] * 6, me3.z + d[2] * 6, true); }
+    if (/^[1-5]$/.test(k)) { myEm = { e: EMS[+k - 1], at: performance.now() }; liveAt = 0; chime(+k); }
   });
   addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
   addEventListener('resize', () => open && size());
@@ -619,7 +620,7 @@ function closeWalk() {
 window.openWalk = openWalk;
 window.__walkMe = me3;   // 테스트용 (위치 확인)
 window.__walkViews = VIEWS;
-window.__walkLife = () => ({ life, fishing, dlg, me3, treeList, interact, lifeHint });
+window.__walkLife = () => ({ life, fishing, dlg, me3, treeList, interact, lifeHint, pets3 });
 window.closeWalk = closeWalk;
 
 // ---------- 소리 ----------
@@ -733,7 +734,7 @@ function update(dt) {
   if (dlg && Math.hypot(dlg.n.x - me3.x, dlg.n.z - me3.z) > 4.5) dlg = null;
   // 상대에게 내 위치 보내기
   const now = performance.now();
-  if (now - liveAt > 400) { liveAt = now; OH().act('walkLive', { pl: PL, x: +me3.x.toFixed(2), z: +me3.z.toFixed(2), ry: +me3.yaw.toFixed(2), mv: spd > 0.5 ? 1 : 0, sit: me3.sit ? 1 : 0 }); }
+  if (now - liveAt > 400) { liveAt = now; OH().act('walkLive', { pl: PL, x: +me3.x.toFixed(2), z: +me3.z.toFixed(2), ry: +me3.yaw.toFixed(2), mv: spd > 0.5 ? 1 : 0, sit: me3.sit ? 1 : 0, em: myEm && now - myEm.at < 3000 ? myEm.e : '' }); }
   // 손잡기 표시
   const was = hand; hand = !!(m && m.d < 3.2);
   if (hand && !was) { handAt = now; say(`🤝 ${m.name}님과 손잡고 걷는 중`); chime(4); }
@@ -745,7 +746,7 @@ function mates3() {
   for (const p of o.others()) {
     if (p.name === meName || !p.walk || t - p.walk.at > 6000 || (p.walk.pl || 'valley') !== PL) continue;
     const s = mates[p.name] || (mates[p.name] = { x: p.walk.x, z: p.walk.z, ry: p.walk.ry, ph: 0 });
-    s.tx = p.walk.x; s.tz = p.walk.z; s.try = p.walk.ry; s.mv = p.walk.mv; s.sit = p.walk.sit; s.name = p.name; s.color = p.color;
+    s.tx = p.walk.x; s.tz = p.walk.z; s.try = p.walk.ry; s.mv = p.walk.mv; s.sit = p.walk.sit; s.name = p.name; s.color = p.color; s.em = p.walk.em;
     out.push(s);
   }
   return out;
@@ -770,7 +771,17 @@ const tod = () => mood === 'night' ? 'night' : 'day';
 const wst = () => { const S = OH().S(); return (S && S.walk) || {}; };
 const todayList = k => { const w = wst()[k]; return w && w.date === OH().today() ? (w.got || []) : []; };
 let life = null;            // 지금 여행지의 생활 상태
-let star = null, starNext = 0, boat = null;
+let star = null, starNext = 0, boat = null, myEm = null, pets3 = [], petsKey = '';
+const EMS = ['❤️', '😊', '👋', '😂', '🎵'];
+const PET_LOOK = { cat: ['cat', [1, 0.75, 0.4], [1, 0.92, 0.8]], blackcat: ['cat', [0.2, 0.2, 0.22], [0.95, 0.8, 0.3]], dog: ['bear', [0.85, 0.65, 0.4], [1, 0.9, 0.8]], poodle: ['sheep', [0.98, 0.9, 0.88], [0.95, 0.78, 0.78]],
+  hamster: ['squirrel', [1, 0.8, 0.55], [1, 1, 0.95]], rabbit: ['rabbit', [1, 1, 1], [1, 0.7, 0.75]], chick: ['penguin', [1, 0.88, 0.3], [1, 0.6, 0.2]], duck: ['penguin', [1, 1, 1], [1, 0.65, 0.15]],
+  penguin: ['penguin', [0.2, 0.22, 0.3], [1, 0.75, 0.2]], fox: ['cat', [0.95, 0.5, 0.2], [1, 1, 1]], panda: ['bear', [1, 1, 1], [0.15, 0.15, 0.15]], unicorn: ['sheep', [1, 0.97, 1], [1, 0.75, 0.9]] };
+function petsSync() {
+  const S = OH().S(), list = ((S && S.pets) || []).slice(0, 3), key = list.map(p => p.id + p.kind).join();
+  if (key === petsKey) return;
+  petsKey = key;
+  pets3 = list.map((p, i) => { const L = PET_LOOK[p.kind] || PET_LOOK.dog; return { p, i, x: me3.x, z: me3.z + 2, ry: 0, ph: Math.random() * 9, mesh: npcMesh({ id: 'pet' + p.id, kind: L[0], body: L[1], acc: L[2] }) }; });
+}
 const boats = {};   // 여행지마다 매어 둔 배
 function dockFor() {
   if (boats[PL]) return boats[PL];
@@ -915,6 +926,18 @@ function lifeUpdate(dt, spd) {
     }
     if (dme < 0.95 && dme > 0.01) { me3.x = n.x + (me3.x - n.x) / dme * 0.95; me3.z = n.z + (me3.z - n.z) / dme * 0.95; }
   }
+  // 우리 펫: 뒤에서 졸졸
+  petsSync();
+  pets3.forEach((q, i) => {
+    const keep = 1.8 + i * 0.6, ra = [-0.5, 0.5, 0][i], ex0 = q.x - me3.x, ez0 = q.z - me3.z, ex = ex0 * Math.cos(ra) - ez0 * Math.sin(ra), ez = ex0 * Math.sin(ra) + ez0 * Math.cos(ra), el = Math.hypot(ex, ez) || 1;
+    let tx = el > keep ? me3.x + ex / el * keep : q.x, tz = el > keep ? me3.z + ez / el * keep : q.z;
+    for (const o of pets3) if (o !== q) { const ox = q.x - o.x, oz = q.z - o.z, od = Math.hypot(ox, oz); if (od < 0.9 && od > 0.01) { tx += ox / od * 0.5; tz += oz / od * 0.5; } }
+    if (boat) { const d = dockFor(); tx = d.x + 2 + i; tz = d.z + 2; }
+    const dx = tx - q.x, dz = tz - q.z, l = Math.hypot(dx, dz);
+    if (l > 30) { q.x = tx; q.z = tz; }
+    else if (l > 0.4 && (land(q.x + dx / l * 0.5, q.z + dz / l * 0.5) || onDeck(q.x, q.z))) { const sp = Math.min(7, l * 2); q.x += dx / l * sp * dt; q.z += dz / l * sp * dt; q.ry += Math.atan2(Math.sin(Math.atan2(-dx, -dz) - q.ry), Math.cos(Math.atan2(-dx, -dz) - q.ry)) * Math.min(1, dt * 6); q.ph += dt * 12; q.mv = 1; }
+    else { q.mv = 0; const want = Math.atan2(-(me3.x - q.x), -(me3.z - q.z)); q.ry += Math.atan2(Math.sin(want - q.ry), Math.cos(want - q.ry)) * Math.min(1, dt * 3); }
+  });
   // 곤충
   if (life.bugs.length < 8 && Math.random() < dt * 1.5) spawnBug();
   for (const b of life.bugs) {
@@ -1023,6 +1046,8 @@ function lifeInteract() {
   const bt = dockFor();
   if (Math.hypot(bt.x - me3.x, bt.z - me3.z) < 2.6) { boat = { x: bt.x, z: bt.z, yaw: bt.yaw }; me3.x = bt.x; me3.z = bt.z; me3.sit = null; auto = false; say('🚣 배를 탔어요 · WASD로 노 젓기 · E 낚시 · 물가에서 E 내리기'); chime(3); return true; }
   const n = nearNpc(); if (n) { talkTo(n); return true; }
+  const pq = pets3.find(q => Math.hypot(q.x - me3.x, q.z - me3.z) < 1.6);
+  if (pq) { const P = C.PETS[pq.p.kind] || {}; say(`${P.icon || '🐾'} ${pq.p.name}: ${P.sound || '💕'} 💕`); pq.ph += 3; chime(6); return true; }
   const dg = nearDig();
   if (dg) { digAnim = 0.7; shake = 0.2; const o = OH(); try { const a = o.audio(); for (let i = 0; i < 3; i++) o.tone(120 + Math.random() * 60, a.currentTime + i * 0.12, 0.1, 0.04, 'triangle'); } catch (e) { } setTimeout(() => lifeCatch('dig', '', { spot: dg.i }), 600); return true; }
   const b = nearBug();
@@ -1056,6 +1081,7 @@ function lifeHint() {
   if (nearDig()) return '🦴 [E] 땅 파기';
   const b = nearBug(); if (b) return `${b.it.icon} [E] ${b.it.name} 잡기`;
   const t = nearTree(); if (t) return '🌳 [E] 나무 흔들기';
+  const pq = pets3.find(q => Math.hypot(q.x - me3.x, q.z - me3.z) < 1.6); if (pq) return `🐾 [E] ${pq.p.name} 쓰다듬기`;
   return '';
 }
 // ---- 대화 ----
@@ -1168,6 +1194,7 @@ function lifeDraw(drawMesh, T) {
       drawMesh(figs.bug, M.mul(M.mul(M.tr(b.x, b.y + Math.abs(Math.sin(T * 9 + b.ph)) * 0.02, b.z), M.rotY(b.dir)), M.sc(s, s, s)), c);
     }
   }
+  for (const q of pets3) drawMesh(q.mesh, M.mul(M.mul(M.tr(q.x, (onDeck(q.x, q.z) ? 0.42 : groundY(q.x, q.z)) + (q.mv ? Math.abs(Math.sin(q.ph)) * 0.18 : 0), q.z), M.rotY(q.ry)), M.sc(0.45, 0.45, 0.45)));
   const digGot = todayList('dig');
   for (const s of life.digs) {
     const y = groundY(s.x, s.z);
@@ -1367,7 +1394,10 @@ function drawHud(T) {
     c.font = font(13, true); const tw = c.measureText(s.name).width + 16 * k;
     c.fillStyle = 'rgba(255,255,255,.85)'; c.beginPath(); c.roundRect ? c.roundRect(p[0] - tw / 2, p[1] - 11 * k, tw, 22 * k, 11 * k) : c.rect(p[0] - tw / 2, p[1] - 11 * k, tw, 22 * k); c.fill();
     c.fillStyle = '#4a3b36'; c.fillText(s.name, p[0], p[1]);
+    if (s.em) { c.font = `${Math.round(30 * k)}px 'Segoe UI Emoji',sans-serif`; c.fillText(s.em, p[0], p[1] - 30 * k + Math.sin(T * 5) * 3 * k); }
   }
+  if (myEm && performance.now() - myEm.at < 3000) { c.font = `${Math.round(40 * k)}px 'Segoe UI Emoji',sans-serif`; c.globalAlpha = 1 - Math.max(0, (performance.now() - myEm.at - 2200) / 800); c.fillText(myEm.e, W / 2, H - 100 * k - (performance.now() - myEm.at) / 60 * k); c.globalAlpha = 1; }
+  for (const q of pets3) { const d = Math.hypot(q.x - me3.x, q.z - me3.z); if (d > 9) continue; const p = project(q.x, groundY(q.x, q.z) + 1.15, q.z); if (!p) continue; c.font = font(11, true); c.fillStyle = 'rgba(255,255,255,.8)'; c.fillText(q.p.name, p[0], p[1]); }
   // 왼쪽 위: 시간대 · 클로버
   const gs = gotClovers(), n = clovers.length, got = clovers.filter(c => gs.has(c.id)).length;
   c.textAlign = 'left'; c.font = font(14, true);
@@ -1404,7 +1434,7 @@ function drawHud(T) {
   else if (b) hint = '🪑 [E] 벤치에 앉아 쉬기';
   else if (waterNear(me3.x, me3.z) || onDeck(me3.x, me3.z)) hint = '🎣 [E] 낚시하기 (물 쪽을 바라보고)';
   else if (auto) hint = '🚶 자동 산책 중 · 마우스로 둘러보세요 · R 멈춤';
-  else if (document.pointerLockElement !== cv) hint = '클릭하면 마우스로 둘러봐요 · WASD 걷기 · E 하기 · I 가방·도감 · M 여행 · R 자동 산책 · T 시간대 · Esc 나가기';
+  else if (document.pointerLockElement !== cv) hint = '클릭하면 마우스로 둘러봐요 · WASD 걷기 · E 하기 · 1~5 표정 · I 가방·도감 · M 여행 · R 자동 산책 · T 시간대 · Esc 나가기';
   if (hint) { c.font = font(14, true); const tw = c.measureText(hint).width + 30 * k; c.fillStyle = 'rgba(0,0,0,.4)'; c.fillRect(W / 2 - tw / 2, H - 50 * k, tw, 30 * k); c.fillStyle = '#fff'; c.fillText(hint, W / 2, H - 35 * k); }
   if (msg) {
     const a = 1 - Math.max(0, (performance.now() - msg.at - 2600) / 900);
