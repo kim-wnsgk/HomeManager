@@ -397,7 +397,7 @@ function buildWorld() {
   built = true;
 }
 function setPlace(pl) {
-  PL = pl; LAKE = LAKES[pl] || LAKES.valley; PATH = makePath(); VIEWS = makeViews(); auto = false; me3.sit = null;
+  PL = pl; LAKE = LAKES[pl] || LAKES.valley; PATH = makePath(); boat = null; VIEWS = makeViews(); auto = false; me3.sit = null;
   const w = worlds[pl];
   if (w && w.world) ({ world, water, colliders, benches, lamps, clovers, cherryPts, flies } = w), me3.deck = w.deck, treeList = w.trees;
   else buildWorld();
@@ -609,7 +609,7 @@ function openWalk() {
 }
 function closeWalk() {
   if (!open) return;
-  open = false; keys.clear(); me3.sit = null; closePanel(); fishing = null; dlg = null;
+  open = false; keys.clear(); me3.sit = null; closePanel(); if (boat) { boats[PL] = { x: boat.x, z: boat.z, yaw: boat.yaw }; boat = null; const s = shoreNear(); if (s) { me3.x = s[0]; me3.z = s[1]; } else { const p = pathPt(Math.PI / 2); me3.x = p[0]; me3.z = p[1]; } } fishing = null; dlg = null;
   if (document.pointerLockElement === cv) document.exitPointerLock();
   document.getElementById('walk').classList.add('hide');
   ambience(false);
@@ -659,6 +659,7 @@ const fwd = () => [-Math.sin(me3.yaw), 0, -Math.cos(me3.yaw)];
 function onDeck(x, z) { const d = me3.deck; if (!d) return false; const px = x - d.x0, pz = z - d.z0, along = px * d.ux + pz * d.uz, side = Math.abs(-px * d.uz + pz * d.ux); return along > -1 && along < d.len + 0.5 && side < 1.2; }
 function groundY(x, z) { return onDeck(x, z) ? Math.max(0.42, height(x, z)) : height(x, z); }
 function walkable(x, z) {
+  if (boat) return height(x, z) < -0.45 && !onDeck(x, z) && (PL === 'beach' ? Math.abs(x) < 100 && z > -100 : Math.hypot(x, z) < 95);
   if (PL === 'beach' ? (Math.abs(x) > 86 || z > 54) : Math.hypot(x, z) > 88) return false;
   if (height(x, z) < -0.15 && !onDeck(x, z)) return false;
   return true;
@@ -682,22 +683,23 @@ function update(dt) {
   }
   const moving = mx || mz;
   if (moving && me3.sit) me3.sit = null;
-  const sp = (keys.has('shift') ? 7.5 : 3.6) * (auto ? 0.72 : 1);
+  const sp = boat ? (keys.has('shift') ? 5 : 3) : (keys.has('shift') ? 7.5 : 3.6) * (auto ? 0.72 : 1);
   const l = Math.hypot(mx, mz) || 1;
   me3.vx = lerp(me3.vx, moving ? mx / l * sp : 0, Math.min(1, dt * (auto ? 3 : 8)));
   me3.vz = lerp(me3.vz, moving ? mz / l * sp : 0, Math.min(1, dt * (auto ? 3 : 8)));
   // 손잡고 걷기: 내가 가만히 있으면 상대 옆으로 살짝 따라감
   const m = mateNear();
-  if (m && !moving && !me3.sit && m.d > 2.0 && m.d < 6) { me3.vx = lerp(me3.vx, (m.x - me3.x) / m.d * 3.4, dt * 3); me3.vz = lerp(me3.vz, (m.z - me3.z) / m.d * 3.4, dt * 3); }
+  if (m && !boat && !moving && !me3.sit && m.d > 2.0 && m.d < 6) { me3.vx = lerp(me3.vx, (m.x - me3.x) / m.d * 3.4, dt * 3); me3.vz = lerp(me3.vz, (m.z - me3.z) / m.d * 3.4, dt * 3); }
   let nx = me3.x + me3.vx * dt, nz = me3.z + me3.vz * dt;
   for (const [cx, cz, r] of colliders) { const dx = nx - cx, dz = nz - cz, d = Math.hypot(dx, dz), rr = r + 0.35; if (d < rr && d > 0.001) { nx = cx + dx / d * rr; nz = cz + dz / d * rr; } }
   if (walkable(nx, me3.z)) me3.x = nx; if (walkable(me3.x, nz)) me3.z = nz;
   const spd = Math.hypot(me3.vx, me3.vz);
   me3.bob += spd * dt * 2.2;
-  stepAcc += spd * dt; if (stepAcc > 1.7) { stepAcc = 0; footstep(); }
+  stepAcc += spd * dt; if (stepAcc > (boat ? 2.6 : 1.7)) { stepAcc = 0; if (boat) plop(0.2); else footstep(); }
+  if (boat) { boat.x = me3.x; boat.z = me3.z; if (spd > 0.3) { const want = Math.atan2(-me3.vx, -me3.vz); let dd = want - boat.yaw; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); boat.yaw += dd * Math.min(1, dt * 2); } }
   if (me3.sit) { me3.x = lerp(me3.x, me3.sit.x, dt * 4); me3.z = lerp(me3.z, me3.sit.z, dt * 4); }
   const eye = me3.sit ? 1.15 : 1.65;
-  const ty = groundY(me3.x, me3.z) + eye + Math.sin(me3.bob) * 0.04 * Math.min(1, spd / 3);
+  const ty = boat ? 1.2 + Math.sin(performance.now() / 700) * 0.05 : groundY(me3.x, me3.z) + eye + Math.sin(me3.bob) * 0.04 * Math.min(1, spd / 3);
   me3.y = me3.y ? lerp(me3.y, ty, Math.min(1, dt * 10)) : ty;
   // 시간대 부드럽게
   const tgt = MOODS[mood];
@@ -768,7 +770,16 @@ const tod = () => mood === 'night' ? 'night' : 'day';
 const wst = () => { const S = OH().S(); return (S && S.walk) || {}; };
 const todayList = k => { const w = wst()[k]; return w && w.date === OH().today() ? (w.got || []) : []; };
 let life = null;            // 지금 여행지의 생활 상태
-let star = null, starNext = 0;
+let star = null, starNext = 0, boat = null;
+const boats = {};   // 여행지마다 매어 둔 배
+function dockFor() {
+  if (boats[PL]) return boats[PL];
+  let x, z;
+  if (me3.deck && (PL === 'valley' || PL === 'beach')) { const d = me3.deck; x = d.x0 + d.ux * (d.len + 1.6); z = d.z0 + d.uz * (d.len + 1.6); }
+  else { const p = pathPt(Math.PI / 2), dx = p[0] - LAKE.x, dz = p[1] - LAKE.z, l = Math.hypot(dx, dz); let r = 0; while (r < 40 && height(LAKE.x + dx / l * r, LAKE.z + dz / l * r) < -0.5) r += 0.5; r = Math.max(2, r - 1.6); x = LAKE.x + dx / l * r; z = LAKE.z + dz / l * r; }
+  return (boats[PL] = { x, z, yaw: 0 });
+}
+function shoreNear() { for (let r = 1.6; r <= 3.4; r += 0.6) for (let a = 0; a < 6.28; a += 0.35) { const x = me3.x + Math.cos(a) * r, z = me3.z + Math.sin(a) * r; if ((height(x, z) > -0.1 || onDeck(x, z)) && (PL !== 'beach' || Math.abs(x) < 86)) return [x, z]; } return null; }
 let fishing = null, dlg = null, banner = null, net = null, shake = 0, digAnim = 0, panel = null, fleeSaid = 0;
 const pickW = (list, rnd = Math.random) => { const tot = list.reduce((a, [, it]) => a + (it.w || 1), 0); let r = rnd() * tot; for (const e of list) if ((r -= e[1].w || 1) < 0) return e; return list[0]; };
 const speciesFor = (cat, extra) => Object.entries(LIFE()).filter(([k, it]) => it.cat === cat && (it.pl || []).includes(PL) && (it.when === '*' || it.when === tod()) && (!extra || extra(it)));
@@ -781,6 +792,7 @@ function lifeMeshes() {
   figs.wing = part(q => { q.tri([0, 0, 0], [0.28, 0, -0.16], [0.26, 0, 0.12], [1, 1, 1]); q.tri([0, 0, 0], [0.18, 0, 0.12], [0.1, 0, 0.24], [1, 1, 1]); });
   figs.bug = part(q => { q.blob(0, 0, 0, 0.1, [1, 1, 1], mulberry(8), 0.7); q.blob(0, 0.01, -0.09, 0.055, [0.15, 0.12, 0.1], mulberry(9)); });
   figs.x = part(q => { q.box(0, 0.03, 0, 1.0, 0.05, 0.2, [0.36, 0.24, 0.15], 0.785); q.box(0, 0.03, 0, 1.0, 0.05, 0.2, [0.36, 0.24, 0.15], -0.785); });
+  figs.boat = part(q => { q.box(0, 0.25, 0, 1.5, 0.4, 3.4, [0.62, 0.42, 0.28]); q.box(0, 0.48, 0, 1.6, 0.08, 3.5, [0.75, 0.55, 0.38]); q.box(0, 0.32, -1.85, 1.0, 0.36, 0.5, [0.62, 0.42, 0.28]); q.box(0, 0.5, 0.6, 1.4, 0.08, 0.4, [0.85, 0.7, 0.5]); q.box(0, 0.5, -0.7, 1.4, 0.08, 0.4, [0.85, 0.7, 0.5]); for (const s of [-1, 1]) q.box(s * 0.95, 0.6, 0, 0.08, 0.08, 2.2, [0.5, 0.36, 0.25], s * 0.35); });
   figs.hole = part(q => { q.cone(0, 0.01, 0, 0.55, 0.01, 10, [0.25, 0.17, 0.1]); q.blob(0.55, 0.05, 0.2, 0.3, [0.5, 0.36, 0.24], mulberry(10), 0.4); });
 }
 // 주민 모양 (앞쪽 = -z)
@@ -1003,6 +1015,13 @@ function lifeInteract() {
     } else endFish('너무 일찍 당겼어요! 물고기가 놀라서 도망갔어요');
     return true;
   }
+  if (boat) {
+    const s = shoreNear();
+    if (s && !fishing) { boats[PL] = { x: me3.x, z: me3.z, yaw: boat.yaw }; boat = null; me3.x = s[0]; me3.z = s[1]; say('🚣 배에서 내렸어요'); return true; }
+    startFish(); return true;
+  }
+  const bt = dockFor();
+  if (Math.hypot(bt.x - me3.x, bt.z - me3.z) < 2.6) { boat = { x: bt.x, z: bt.z, yaw: bt.yaw }; me3.x = bt.x; me3.z = bt.z; me3.sit = null; auto = false; say('🚣 배를 탔어요 · WASD로 노 젓기 · E 낚시 · 물가에서 E 내리기'); chime(3); return true; }
   const n = nearNpc(); if (n) { talkTo(n); return true; }
   const dg = nearDig();
   if (dg) { digAnim = 0.7; shake = 0.2; const o = OH(); try { const a = o.audio(); for (let i = 0; i < 3; i++) o.tone(120 + Math.random() * 60, a.currentTime + i * 0.12, 0.1, 0.04, 'triangle'); } catch (e) { } setTimeout(() => lifeCatch('dig', '', { spot: dg.i }), 600); return true; }
@@ -1031,6 +1050,8 @@ function lifeHint() {
   if (dlg) return '💬 [E] 다음';
   if (star && !star.wished && me3.pitch > 0.18) return '🌠 별똥별! [E] 소원 빌기';
   if (fishing) return fishing.phase === 'bite' ? '❗❗ 지금! [E] 당기기' : '🎣 찌를 보고 있어요… 쑥 들어가면 [E] · 움직이면 거둬요';
+  if (boat) return shoreNear() ? '🚣 [E] 배에서 내리기' : '🚣 WASD 노 젓기 · [E] 배에서 낚시';
+  if (life && Math.hypot(dockFor().x - me3.x, dockFor().z - me3.z) < 2.6) return '🚣 [E] 배 타기';
   const n = nearNpc(); if (n) return `💬 [E] ${n.v.name}에게 말 걸기${n.v.shop ? ' (팔기)' : ''}`;
   if (nearDig()) return '🦴 [E] 땅 파기';
   const b = nearBug(); if (b) return `${b.it.icon} [E] ${b.it.name} 잡기`;
@@ -1157,6 +1178,7 @@ function lifeDraw(drawMesh, T) {
     drawMesh(figs.shadow, M.mul(M.mul(M.tr(f.x, -0.42, f.z), M.rotY(f.dir + wob)), M.sc(f.len * 0.32, 1, f.len * 0.5)));
   }
   if (fishing) { const F = fishing, bob = Math.sin(T * 3) * 0.03 - F.dip * 0.22; drawMesh(figs.bob, M.tr(F.x, 0.08 + bob, F.z)); }
+  const bt = boat || dockFor(); drawMesh(figs.boat, M.mul(M.tr(bt.x, 0.02 + Math.sin(T * 1.3) * 0.04, bt.z), M.mul(M.rotY(bt.yaw), M.rotZ(Math.sin(T * 1.1) * 0.03))));
 }
 function lifePts(pts, T) {
   if (!life) return;
@@ -1262,7 +1284,9 @@ function frame(tMs) {
   if (PL === 'field' && me3.mill && figs.blades) drawMesh(figs.blades, M.mul(M.tr(...me3.mill), M.rotZ(T * 0.45)));
   // 상대
   for (const s of mates3()) {
-    const base = M.mul(M.mul(M.tr(s.x, groundY(s.x, s.z) + (s.sit ? 0.3 : 0), s.z), M.rotY(s.ry)), M.sc(0.8, 0.8, 0.8));
+    const onW = height(s.x, s.z) < -0.45 && !onDeck(s.x, s.z);
+    if (onW && figs.boat) drawMesh(figs.boat, M.mul(M.tr(s.x, 0.05, s.z), M.rotY(s.ry)));
+    const base = M.mul(M.mul(M.tr(s.x, onW ? 0.25 : groundY(s.x, s.z) + (s.sit ? 0.3 : 0), s.z), M.rotY(s.ry)), M.sc(0.8, 0.8, 0.8));
     const col = hex(s.color), sw = Math.sin(s.ph) * 0.6;
     drawMesh(figs.body, M.mul(base, M.tr(0, 0.75, 0)), col);
     drawMesh(figs.head, M.mul(base, M.tr(0, 2.05 + (s.mv ? Math.abs(Math.sin(s.ph)) * 0.05 : 0), 0)));
