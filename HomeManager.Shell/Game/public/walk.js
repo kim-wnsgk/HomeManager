@@ -83,6 +83,17 @@ class Geo {
       else this.tri(b1, b0, [cx, cy + h, cz], col, sw);
     }
   }
+  // 매끈한 공 (캐릭터용): sq = 세로 비율
+  sphere(cx, cy, cz, r, col, sq = 1, seg = 14, sx = 1) {
+    const P = (i, j) => { const th = i / seg * Math.PI, ph = j / seg * Math.PI * 2; return [Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)]; };
+    for (let i = 0; i < seg; i++) for (let j = 0; j < seg; j++) {
+      const q = [P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)];
+      const V = u => [cx + u[0] * r * sx, cy + u[1] * r * sq, cz + u[2] * r];
+      const L = this.n.length;
+      this.tri(V(q[0]), V(q[2]), V(q[1]), col); this.tri(V(q[0]), V(q[3]), V(q[2]), col);
+      [q[0], q[2], q[1], q[0], q[3], q[2]].forEach((u, k) => { const nx = u[0] / sx, ny = u[1] / sq, nz = u[2], m = Math.hypot(nx, ny, nz) || 1; this.n[L + k * 3] = nx / m; this.n[L + k * 3 + 1] = ny / m; this.n[L + k * 3 + 2] = nz / m; });
+    }
+  }
   blob(cx, cy, cz, r, col, rnd, sq = 1, sw = 0, em = 0) {
     // 정팔면체를 한 번 쪼개서 울퉁불퉁하게
     const V = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
@@ -95,6 +106,11 @@ class Geo {
       for (const t of [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]) {
         const k = 0.9 + rnd() * 0.2;
         this.tri(pt(t[0]), pt(t[1]), pt(t[2]), col.map(x => Math.min(1, x * k)), sw, em);
+        // 둥근 법선을 섞어서 부드럽게 (조금은 각진 느낌 남김)
+        const L = this.n.length - 9;
+        for (let v = 0; v < 3; v++) { const px = this.p[L + v * 3] - cx, py = (this.p[L + v * 3 + 1] - cy) / (sq * sq || 1), pz = this.p[L + v * 3 + 2] - cz, l = Math.hypot(px, py, pz) || 1;
+          let nx = this.n[L + v * 3] * 0.35 + px / l * 0.65, ny = this.n[L + v * 3 + 1] * 0.35 + py / l * 0.65, nz = this.n[L + v * 3 + 2] * 0.35 + pz / l * 0.65; const m = Math.hypot(nx, ny, nz) || 1;
+          this.n[L + v * 3] = nx / m; this.n[L + v * 3 + 1] = ny / m; this.n[L + v * 3 + 2] = nz / m; }
       }
     }
   }
@@ -104,23 +120,49 @@ class Geo {
 const VS_LIT = `
 attribute vec3 aP; attribute vec3 aN; attribute vec3 aC; attribute vec2 aE;
 uniform mat4 uPV; uniform mat4 uM; uniform float uT; uniform vec3 uTint;
-varying vec3 vC; varying vec3 vN; varying vec3 vW; varying float vEm;
+varying vec3 vC; varying vec3 vN; varying vec3 vW; varying float vEm; varying float vSw;
 void main(){
   vec4 w = uM * vec4(aP,1.0);
   float s = aE.x; w.x += s * sin(uT*1.3 + w.x*0.35 + w.z*0.2) * 0.12; w.z += s * cos(uT*1.1 + w.z*0.3) * 0.08;
-  vW = w.xyz; vN = mat3(uM) * aN; vC = aC * uTint; vEm = aE.y;
+  vW = w.xyz; vN = mat3(uM) * aN; vC = aC * uTint; vEm = aE.y; vSw = aE.x;
   gl_Position = uPV * w;
 }`;
 const FS_LIT = `
 precision highp float;
-varying vec3 vC; varying vec3 vN; varying vec3 vW; varying float vEm;
+varying vec3 vC; varying vec3 vN; varying vec3 vW; varying float vEm; varying float vSw;
 uniform vec3 uSun; uniform vec3 uSunC; uniform vec3 uSky; uniform vec3 uGnd; uniform vec3 uFog; uniform vec3 uCam; uniform float uFogD; uniform float uEmit;
+uniform vec4 uLamp[8]; uniform float uLampK;
+float hs(vec3 p){ return fract(sin(dot(p, vec3(127.1,311.7,74.7))) * 43758.5453); }
+float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+  return mix(mix(mix(hs(i), hs(i+vec3(1,0,0)), f.x), mix(hs(i+vec3(0,1,0)), hs(i+vec3(1,1,0)), f.x), f.y),
+             mix(mix(hs(i+vec3(0,0,1)), hs(i+vec3(1,0,1)), f.x), mix(hs(i+vec3(0,1,1)), hs(i+vec3(1,1,1)), f.x), f.y), f.z); }
 void main(){
   vec3 n = normalize(vN);
-  vec3 amb = mix(uGnd, uSky, n.y*0.5+0.5);
-  vec3 col = vC * (amb + uSunC * max(dot(n, uSun), 0.0));
-  col += vC * vEm * uEmit * 1.6 + vec3(1.0,0.8,0.45) * vEm * uEmit * 0.5;
+  vec3 V = normalize(uCam - vW);
+  if (dot(n, V) < 0.0) n = -n;                       // 양면: 보이는 쪽으로
   float d = length(vW - uCam);
+  // 재질 결: 가까울수록 잔결이 보이는 얼룩 (흙·풀·나무·돌 느낌)
+  float det = 1.0 - smoothstep(20.0, 70.0, d);
+  float tex = 0.93 + 0.12 * vn(vW * 0.9) + det * (0.07 * vn(vW * 4.3) - 0.035 + 0.04 * (vn(vW * 13.0) - 0.5));
+  vec3 base = vC * tex;
+  float nd = dot(n, uSun);
+  float wrap = max(nd * 0.6 + 0.4, 0.0);               // 부드러운 감싸는 빛
+  float ao = mix(0.72, 1.0, smoothstep(-0.6, 0.6, n.y));   // 아래쪽 면은 살짝 어둡게
+  vec3 amb = mix(uGnd, uSky, n.y * 0.5 + 0.5) * ao;
+  vec3 col = base * (amb * 0.95 + uSunC * wrap * wrap * 0.98);
+  col += base * uSunC * 0.22 * max(-n.y, 0.0) * step(0.5, vSw);
+  vec3 H = normalize(uSun + V);
+  col += uSunC * pow(max(dot(n, H), 0.0), 40.0) * 0.16 * step(0.0, nd) * (0.5 + tex * 0.5);   // 은은한 반짝임
+  col += uSky * pow(1.0 - max(dot(n, V), 0.0), 3.0) * 0.22;                                  // 가장자리 빛
+  // 등불 · 조명 (밤에 둘레가 따뜻하게)
+  if (uLampK > 0.01) for (int i = 0; i < 8; i++) {
+    vec3 L = uLamp[i].xyz - vW; float d2 = dot(L, L);
+    col += base * vec3(1.0, 0.7, 0.38) * uLamp[i].w * uLampK * (max(dot(n, normalize(L)), 0.0) * 0.8 + 0.2) * 3.2 / (1.0 + d2 * 0.35 + d2 * d2 * 0.004);
+  }
+  col += vC * vEm * uEmit * 1.6 + vec3(1.0,0.8,0.45) * vEm * uEmit * 0.5;
+  // 색감: 살짝 선명하게
+  float lum = dot(col, vec3(0.299, 0.587, 0.114));
+  col = mix(vec3(lum), col, 1.05);
   float f = 1.0 - exp(-pow(d * uFogD, 2.0));
   gl_FragColor = vec4(mix(col, uFog, clamp(f,0.0,1.0)), 1.0);
 }`;
@@ -173,12 +215,15 @@ varying vec3 vW; varying float vR;
 uniform vec3 uCam; uniform vec3 uSun; uniform vec3 uDisc; uniform vec3 uTop; uniform vec3 uHor; uniform vec3 uFog; uniform float uFogD; uniform float uT; uniform float uEmit;
 void main(){
   vec3 v = normalize(uCam - vW);
-  vec3 n = normalize(vec3(sin(vW.x*1.7+uT*1.5)*0.05 + vR*0.3, 1.0, cos(vW.z*1.9+uT*1.3)*0.05));
-  float fr = pow(1.0 - max(dot(v, n), 0.0), 3.0);
-  vec3 deep = mix(vec3(0.06,0.22,0.3), uTop*0.6, 0.35);
-  vec3 col = mix(deep, mix(uHor, uTop, 0.3), 0.25 + fr*0.7);
+  vec3 n = normalize(vec3(sin(vW.x*1.7+uT*1.5)*0.05 + sin(vW.x*4.1 - vW.z*3.3 + uT*2.6)*0.025 + sin(vW.z*9.0 + vW.x*2.0 + uT*3.7)*0.012 + vR*0.3,
+                          1.0, cos(vW.z*1.9+uT*1.3)*0.05 + cos(vW.z*4.7 + vW.x*2.9 - uT*2.2)*0.025 + cos(vW.x*8.3 - uT*3.1)*0.012));
+  float fr = 0.04 + 0.96 * pow(1.0 - max(dot(v, n), 0.0), 4.0);
+  vec3 deep = mix(vec3(0.04,0.2,0.27), uTop*0.55, 0.3);
   vec3 r = reflect(-v, n);
-  col += uDisc * pow(max(dot(r, uSun), 0.0), 120.0) * 1.6;
+  vec3 sky = mix(uHor, uTop, smoothstep(0.0, 0.5, r.y));
+  vec3 col = mix(deep, sky, clamp(0.18 + fr * 0.85, 0.0, 1.0));
+  col += vec3(0.05, 0.12, 0.1) * (0.5 + 0.5 * sin(vW.x * 0.3 + vW.z * 0.2 + uT * 0.4)) * (1.0 - fr);
+  col += uDisc * pow(max(dot(r, uSun), 0.0), 220.0) * 2.4 + uDisc * pow(max(dot(r, uSun), 0.0), 18.0) * 0.12;
   col += vec3(1.0,0.85,0.5) * uEmit * 0.05 * (0.5+0.5*sin(vW.x*3.0+uT));
   float d = length(vW - uCam);
   float f = 1.0 - exp(-pow(d * uFogD, 2.0));
@@ -281,6 +326,7 @@ function buildWorld() {
   const tree = (x, z, kind) => {
     const y = height(x, z) - 0.1, s = 0.8 + rnd() * 0.5;
     colliders.push([x, z, 0.55 * s]); treeList.push({ x, z, kind, y, s });
+    { const sc = PL === 'snow' ? [0.72, 0.76, 0.86] : [0.22, 0.36, 0.2], r0 = (kind === 'pine' || kind === 'snowpine' ? 1.9 : 1.7) * s; for (let q = 0; q < 10; q++) { const a0 = q / 10 * 6.283, a1 = (q + 1) / 10 * 6.283, p0 = [x + Math.cos(a0) * r0, 0, z + Math.sin(a0) * r0], p1 = [x + Math.cos(a1) * r0, 0, z + Math.sin(a1) * r0]; p0[1] = height(p0[0], p0[2]) + 0.04; p1[1] = height(p1[0], p1[2]) + 0.04; g.tri([x, y + 0.14, z], p1, p0, sc); } }
     if (kind === 'pine' || kind === 'snowpine') {
       g.cone(x, y, z, 0.32 * s, 1.4 * s, 6, [0.4, 0.28, 0.2], 0, 0.25 * s);
       const gc = kind === 'snowpine' ? [0.12, 0.3, 0.24] : [0.16 + rnd() * 0.05, 0.38 + rnd() * 0.08, 0.24];
@@ -322,6 +368,13 @@ function buildWorld() {
       rockList.push({ i: rockList.length, x, z, y, s, ore }); colliders.push([x, z, 0.6 + s * 0.2]);
     }
     else g.blob(x, y + 0.35, z, 0.6 + rnd() * 0.4, PL === 'snow' ? [0.93, 0.96, 1] : [0.3, 0.55, 0.28], rnd, 0.7, 0.4);
+  }
+  if (PL !== 'snow') for (let k = 0; k < 5200; k++) {
+    const x = (rnd() - 0.5) * 176, z = (rnd() - 0.5) * 176;
+    if (!free(x, z, 1.6) || (PL === 'beach' && z < 30)) continue;
+    const y = height(x, z) - 0.02, nb = 3 + Math.floor(rnd() * 3), gc = PL === 'field' ? [0.62, 0.66, 0.3] : [0.32, 0.56, 0.24];
+    for (let b = 0; b < nb; b++) { const a = rnd() * 6.28, h = 0.25 + rnd() * 0.35, w = 0.05, dx = Math.cos(a) * w, dz = Math.sin(a) * w, lx = Math.cos(a + 1.2) * 0.12, lz = Math.sin(a + 1.2) * 0.12, c = gc.map(v => v * (0.85 + rnd() * 0.3));
+      g.tri([x - dx, y, z - dz], [x + dx, y, z + dz], [x + lx, y + h, z + lz], c, 0.35); }
   }
   const FL = [[1, 0.55, 0.7], [1, 0.9, 0.4], [1, 1, 1], [0.75, 0.6, 1], [0.5, 0.75, 1], [1, 0.6, 0.45]];
   for (let k = 0; k < 2600; k++) {
@@ -390,6 +443,21 @@ function buildWorld() {
   figs.body = part(q => q.cone(0, 0, 0, 0.36, 0.95, 8, [1, 1, 1], 0, 0.24));
   figs.head = part(q => { q.blob(0, 0, 0, 0.33, [1, 0.86, 0.76], mulberry(3)); q.blob(0, 0.12, 0.03, 0.34, [0.32, 0.22, 0.18], mulberry(4), 0.75); });
   figs.limb = part(q => q.box(0, -0.3, 0, 0.13, 0.6, 0.13, [1, 1, 1]));
+  // 🧑 새 캐릭터 부품 (앞쪽 = -z). 흰 부분은 옷 색(uTint)으로 물들어요
+  const SK = [1, 0.85, 0.74], HAIR = [0.36, 0.24, 0.18], DK = [0.1, 0.08, 0.1];
+  figs.torso = part(q => { q.sphere(0, 0.52, 0, 0.33, [1, 1, 1], 1.3, 12, 1.05); q.cone(0, 0.02, 0, 0.4, 0.55, 12, [1, 1, 1], 0, 0.27); q.box(0, 0.86, -0.02, 0.36, 0.08, 0.3, [0.95, 0.95, 0.95]); for (const y of [0.62, 0.42]) q.box(0, y, -0.33, 0.06, 0.06, 0.03, [0.85, 0.85, 0.85]); });
+  figs.head2 = part(q => {
+    q.sphere(0, 0, 0, 0.4, SK, 0.94, 16, 1.04);
+    q.sphere(0, 0.09, 0.07, 0.42, HAIR, 0.9, 16, 1.06);                                // 머리카락
+    q.sphere(0, 0.22, -0.2, 0.3, HAIR, 0.42, 12, 1.25);                                // 앞머리
+    for (const s of [-1, 1]) { q.sphere(s * 0.38, -0.12, 0.08, 0.13, HAIR, 1.6, 8); q.sphere(s * 0.405, -0.03, -0.02, 0.07, SK, 1.2, 8); q.sphere(s * 0.2, -0.1, -0.33, 0.07, [1, 0.62, 0.66], 0.6, 8); }
+    q.box(0, -0.17, -0.375, 0.09, 0.025, 0.02, [0.7, 0.35, 0.35]);                // 입
+  });
+  figs.eyes = part(q => { for (const s of [-1, 1]) { q.box(s * 0.14, 0, -0.385, 0.075, 0.12, 0.03, DK); q.box(s * 0.13 + 0.015, 0.03, -0.402, 0.028, 0.035, 0.01, [1, 1, 1]); } });
+  figs.arm = part(q => { q.cone(0, -0.42, 0, 0.075, 0.42, 8, [1, 1, 1], 0, 0.095); q.sphere(0, -0.02, 0, 0.11, [1, 1, 1], 1, 8); });
+  figs.hand = part(q => q.sphere(0, -0.47, 0, 0.09, SK, 1, 8));
+  figs.leg = part(q => { q.cone(0, -0.42, 0, 0.085, 0.44, 8, [0.3, 0.32, 0.45], 0, 0.1); q.box(0, -0.45, -0.05, 0.19, 0.12, 0.28, [0.45, 0.3, 0.22]); q.box(0, -0.505, -0.05, 0.2, 0.03, 0.29, [0.25, 0.18, 0.14]); });
+  figs.tool = part(q => { q.box(0, -0.2, 0, 0.06, 0.75, 0.06, [0.55, 0.4, 0.26]); q.box(0.1, -0.55, 0, 0.22, 0.14, 0.05, [0.75, 0.78, 0.82]); });
   }
   // 반딧불 · 꽃잎 · 클로버
   const r2 = mulberry(77);
@@ -766,7 +834,7 @@ function update(dt) {
   if (dlg && Math.hypot(dlg.n.x - me3.x, dlg.n.z - me3.z) > 4.5) dlg = null;
   // 상대에게 내 위치 보내기
   const now = performance.now();
-  if (!indoor && now - liveAt > 400) { liveAt = now; OH().act('walkLive', { pl: PL, x: +me3.x.toFixed(2), z: +me3.z.toFixed(2), ry: +(cam3 ? me3.face : me3.yaw).toFixed(2), j: +me3.jy.toFixed(2), mv: spd > 0.5 ? 1 : 0, sit: me3.sit ? 1 : 0, em: myEm && now - myEm.at < 3000 ? myEm.e : '' }); }
+  if (!indoor && now - liveAt > 400) { liveAt = now; OH().act('walkLive', { pl: PL, x: +me3.x.toFixed(2), z: +me3.z.toFixed(2), ry: +(cam3 ? me3.face : me3.yaw).toFixed(2), j: +me3.jy.toFixed(2), mv: spd > 5.2 ? 2 : spd > 0.5 ? 1 : 0, sit: me3.sit ? 1 : 0, em: myEm && now - myEm.at < 3000 ? myEm.e : '' }); }
   // 손잡기 표시
   const was = hand; hand = !!(m && m.d < 3.2);
   if (hand && !was) { handAt = now; say(`🤝 ${m.name}님과 손잡고 걷는 중`); chime(4); }
@@ -1266,7 +1334,7 @@ function nextLine() {
 // ---------- 🏠 집 안 (3D로 들어가서 꾸미기) ----------
 // 2D 집 칸(x 2~10, y 2~8)을 1.6m 칸으로: X = (x-6)*1.6, Z = (y-5)*1.6. 문은 앞벽(+Z) 가운데.
 let indoor = false, room = null, roomKey = '', indoorCol = [], P_BB = null, bbTex = null, bbCanvas = null, bbMap = {}, bbBuf = null;
-const CELL = 1.6, cellX = gx => (gx - 6) * CELL, cellZ = gy => (gy - 5) * CELL;
+const CELL = 1.6, cellX = gx => (gx - 6) * CELL, cellZ = gy => (gy - 5) * CELL, wallZ = () => -5.5;
 const VS_BB = `attribute vec3 aP; attribute vec2 aT; uniform mat4 uPV; varying vec2 vT; void main(){ vT = aT; gl_Position = uPV * vec4(aP, 1.0); }`;
 const FS_BB = `precision highp float; varying vec2 vT; uniform sampler2D uTex; uniform vec3 uTint; void main(){ vec4 c = texture2D(uTex, vT); if (c.a < 0.35) discard; gl_FragColor = vec4(c.rgb * uTint, 1.0); }`;
 function bbCell(e) {
@@ -1423,7 +1491,8 @@ function lifeDraw(drawMesh, T) {
   for (const n of life.npcs) {
     if (Math.hypot(n.x - me3.x, n.z - me3.z) > 90) continue;
     const hop = n.mv ? Math.abs(Math.sin(n.ph)) * 0.1 : Math.sin(T * 2 + n.ph) * 0.02;
-    drawMesh(n.mesh, M.mul(M.mul(M.tr(n.x, groundY(n.x, n.z) + hop, n.z), M.rotY(n.ry)), M.rotZ(n.mv ? Math.sin(n.ph) * 0.06 : 0)));
+    const br = n.mv ? 1 + Math.abs(Math.sin(n.ph)) * 0.06 : 1 + Math.sin(T * 2.3 + n.ph) * 0.03;   // 숨쉬기·통통 걷기
+    drawMesh(n.mesh, M.mul(M.mul(M.mul(M.tr(n.x, groundY(n.x, n.z) + hop, n.z), M.rotY(n.ry + (dlg && dlg.n === n ? 0 : Math.sin(T * 0.6 + n.ph) * 0.12))), M.rotZ(n.mv ? Math.sin(n.ph) * 0.06 : 0)), M.sc(2 - br, br, 2 - br)));
     if (n.stall) drawMesh(n.stall, M.tr(0, 0, 0));
   }
   const fruitGot = todayList('fruit');
@@ -1523,24 +1592,63 @@ function lifeHud(c, W, H, k, font, T) {
 }
 
 // ---------- 그리기 ----------
-function drawPerson(drawMesh, x, y, z, ry, color, ph, mv, sit, holdSide, air) {
-  const base = M.mul(M.mul(M.tr(x, y, z), M.rotY(ry)), M.sc(0.8, 0.8, 0.8));
-  const col = hex(color), sw = air ? 0.9 : Math.sin(ph) * 0.6;
-  drawMesh(figs.body, M.mul(base, M.tr(0, 0.75, 0)), col);
-  drawMesh(figs.head, M.mul(base, M.tr(0, 2.05 + (mv ? Math.abs(Math.sin(ph)) * 0.05 : 0), 0)));
+// 🧑 사람 그리기: 걷기·뛰기(mv 1·2) · 점프 · 앉기 · 숨쉬기 · 눈 깜빡임 · 손 흔들기(wave) · 도구 휘두르기(swing 0~1)
+let nowT = 0;
+function drawPerson(drawMesh, x, y, z, ry, color, ph, mv, sit, holdSide, air, ex = {}) {
+  const T = nowT, seed = ex.seed || 0, run = mv >= 2, amp = run ? 0.95 : 0.6;
+  const bob = mv && !air && !sit ? Math.abs(Math.sin(ph)) * (run ? 0.09 : 0.055) : Math.sin(T * 2.1 + seed) * 0.012;
+  const lean = mv && !sit ? (run ? 0.22 : 0.08) : 0, breathe = 1 + Math.sin(T * 2.1 + seed) * 0.018;
+  const base = M.mul(M.mul(M.tr(x, y + bob, z), M.rotY(ry)), M.sc(0.8, 0.8, 0.8));
+  const col = hex(color), sw = air ? 0 : Math.sin(ph) * amp;
+  const hip = M.mul(base, M.tr(0, 0.58, 0));
+  // 다리
   for (const sd of [-1, 1]) {
-    drawMesh(figs.limb, M.mul(M.mul(base, M.tr(sd * 0.14, 0.75, 0)), M.rotX(sit ? -1.4 : air ? 0.5 * sd : mv ? sw * sd : 0)), [0.35, 0.33, 0.42]);
-    const holding = holdSide && sd === holdSide;
-    drawMesh(figs.limb, M.mul(M.mul(base, M.tr(sd * 0.42, 1.55, 0)), holding ? M.rotZ(0.7 * sd) : air ? M.rotZ(-2.4 * sd) : M.rotX(mv ? -sw * sd * 0.8 : 0)), col);
+    const lr = sit ? 1.45 : air ? (sd > 0 ? 0.7 : -0.35) : mv ? sw * sd : 0;
+    drawMesh(figs.leg, M.mul(M.mul(hip, M.tr(sd * 0.13, 0, 0)), M.rotX(lr)));
   }
+  // 몸 (앞으로 살짝 기울이고 숨쉬기)
+  const body = M.mul(M.mul(hip, M.rotX(-lean)), M.rotZ(mv && !air ? Math.sin(ph) * 0.04 : 0));
+  drawMesh(figs.torso, M.mul(body, M.sc(1, breathe, 1)), col);
+  // 팔
+  for (const sd of [-1, 1]) {
+    const holding = holdSide && sd === holdSide, waving = ex.wave && sd === 1, swinging = ex.swing != null && sd === 1;
+    let A;
+    if (swinging) A = M.rotX(2.8 - 1.9 * Math.sin(Math.min(1, ex.swing * 1.4) * Math.PI / 2));
+    else if (waving) A = M.rotZ(2.6 + Math.sin(T * 12) * 0.35);
+    else if (holding) A = M.rotZ(0.75 * sd);
+    else if (air) A = M.rotZ(2.3 * sd + Math.sin(T * 9) * 0.1);
+    else if (sit) A = M.rotX(0.9);
+    else A = M.mul(M.rotX(mv ? -sw * sd * 0.9 : Math.sin(T * 2.1 + seed) * 0.04), M.rotZ(sd * (0.12 + (mv ? 0.05 : 0))));
+    const sh = M.mul(M.mul(body, M.tr(sd * 0.4, 0.88, 0)), A);
+    drawMesh(figs.arm, sh, col); drawMesh(figs.hand, sh);
+    if (swinging && figs.tool) drawMesh(figs.tool, M.mul(sh, M.tr(0, -0.42, 0)));
+  }
+  // 머리 (살짝 갸웃 · 깜빡)
+  const tilt = mv ? 0 : Math.sin(T * 0.7 + seed * 2) * 0.06;
+  const head = M.mul(M.mul(M.mul(body, M.tr(0, 1.42 + (mv ? Math.abs(Math.sin(ph)) * 0.03 : 0), 0)), M.rotZ(tilt)), M.rotX(lean * 0.5 - (ex.look || 0)));
+  drawMesh(figs.head2, head);
+  const bl = (T + seed * 1.7) % 3.6, blink = bl < 0.12 ? 0.12 : 1;
+  drawMesh(figs.eyes, M.mul(head, M.sc(1, blink, 1)));
 }
 let lastPV = null;
+// 💡 가까운 등불 8개 (집 안이면 빛나는 가구)
+const lampBuf = new Float32Array(32);
+function setLights(L) {
+  lampBuf.fill(0); let src = [], k = 0;
+  if (indoor) { src = homeItems().filter(o => C.ITEMS[o.kind].light).map(o => C.ITEMS[o.kind].layer === 'wall' ? [cellX(o.x), 2.1, wallZ() + 0.4, C.ITEMS[o.kind].light] : [cellX(o.x), 1.1, cellZ(o.y), C.ITEMS[o.kind].light]); k = 0.35 + cur.emit * 0.65; }
+  else { src = lamps.map(l => [l[0], l[1], l[2], 1, (l[0] - me3.x) ** 2 + (l[2] - me3.z) ** 2]).sort((a, b) => a[4] - b[4]).slice(0, 8); k = Math.max(0, cur.emit - 0.08); }
+  src.slice(0, 8).forEach((l, i) => lampBuf.set([l[0], l[1], l[2], l[3]], i * 4));
+  if (L.uLamp) gl.uniform4fv(L.uLamp, lampBuf); if (L.uLampK) gl.uniform1f(L.uLampK, k);
+}
+const myMv = () => { const s = Math.hypot(me3.vx, me3.vz); return s > 0.4 && !me3.jy ? (s > 5.2 ? 2 : 1) : 0; };
+const myEx = () => ({ wave: !!(myEm && performance.now() - myEm.at < 1800 && (myEm.e === '👋' || myEm.e === '❤️')), swing: chop ? chop.t / 0.35 : null, look: fishing ? 0.25 : 0 });
 function frame(tMs) {
   if (!open) return;
+  nowT = (tMs - t0) / 1000;
   const dt = Math.min(0.05, (tMs - lastT) / 1000); lastT = tMs;
   const T = (tMs - t0) / 1000;
   update(dt);
-  for (const s of mates3()) { s.x = lerp(s.x, s.tx, Math.min(1, dt * 6)); s.z = lerp(s.z, s.tz, Math.min(1, dt * 6)); s.ry = s.try; s.ph += dt * (s.mv ? 9 : 0); }
+  for (const s of mates3()) { s.x = lerp(s.x, s.tx, Math.min(1, dt * 6)); s.z = lerp(s.z, s.tz, Math.min(1, dt * 6)); s.ry = s.try; s.ph += dt * (s.mv ? (s.mv >= 2 ? 13 : 9) : 0); }
   const W = cv.width, H = cv.height;
   gl.viewport(0, 0, W, H);
   gl.clearColor(...cur.fog, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -1575,13 +1683,14 @@ function frame(tMs) {
   gl.uniformMatrix4fv(L.uPV, false, PV); gl.uniform1f(L.uT, T);
   gl.uniform3fv(L.uSun, sun); gl.uniform3fv(L.uSunC, cur.sunC); gl.uniform3fv(L.uSky, cur.sky); gl.uniform3fv(L.uGnd, cur.gnd);
   gl.uniform3fv(L.uFog, cur.fog); gl.uniform3fv(L.uCam, camP); gl.uniform1f(L.uFogD, cur.fogD); gl.uniform1f(L.uEmit, cur.emit);
+  setLights(L);
   const drawMesh = (m, model, tint = [1, 1, 1]) => {
     gl.uniformMatrix4fv(L.uM, false, model); gl.uniform3fv(L.uTint, tint);
     for (const [k, n] of [['p', 'aP'], ['n', 'aN'], ['c', 'aC'], ['e', 'aE']]) { gl.bindBuffer(gl.ARRAY_BUFFER, m[k]); gl.enableVertexAttribArray(P_LIT.a[n]); gl.vertexAttribPointer(P_LIT.a[n], k === 'e' ? 2 : 3, gl.FLOAT, false, 0, 0); }
     gl.drawArrays(gl.TRIANGLES, 0, m.count);
   };
   if (indoor) {
-    if (cam3) drawPerson(drawMesh, me3.x, (me3.sit ? 0.3 : 0) + me3.jy, me3.z, me3.face, OH().me().color, me3.ph, Math.hypot(me3.vx, me3.vz) > 0.4 && !me3.jy ? 1 : 0, me3.sit, 0, me3.jy > 0);
+    if (cam3) drawPerson(drawMesh, me3.x, (me3.sit ? 0.3 : 0) + me3.jy, me3.z, me3.face, OH().me().color, me3.ph, myMv(), me3.sit, 0, me3.jy > 0, myEx());
     homeDraw(drawMesh, PV, T);
     drawHud(T); raf = requestAnimationFrame(frame); return;
   }
@@ -1591,11 +1700,11 @@ function frame(tMs) {
   for (const s of mates3()) {
     const onW = height(s.x, s.z) < -0.45 && !onDeck(s.x, s.z);
     if (onW && figs.boat) drawMesh(figs.boat, M.mul(M.tr(s.x, 0.05, s.z), M.rotY(s.ry)));
-    drawPerson(drawMesh, s.x, onW ? 0.25 : groundY(s.x, s.z) + (s.sit ? 0.3 : 0) + (s.j || 0), s.z, s.ry, s.color, s.ph, s.mv, s.sit, hand ? 1 : 0);
+    drawPerson(drawMesh, s.x, onW ? 0.25 : groundY(s.x, s.z) + (s.sit ? 0.3 : 0) + (s.j || 0), s.z, s.ry, s.color, s.ph, s.mv, s.sit, hand ? 1 : 0, (s.j || 0) > 0.05, { seed: 3.3, wave: s.em === '👋' || s.em === '❤️' });
   }
   if (cam3) {
     const onW = boat, by = onW ? 0.25 : (onDeck(me3.x, me3.z) ? Math.max(0.42, height(me3.x, me3.z)) : height(me3.x, me3.z)) + (me3.sit ? 0.3 : 0) + me3.jy;
-    drawPerson(drawMesh, me3.x, by, me3.z, me3.face, OH().me().color, me3.ph, Math.hypot(me3.vx, me3.vz) > 0.4 && !me3.jy ? 1 : 0, me3.sit, hand ? -1 : 0, me3.jy > 0);
+    drawPerson(drawMesh, me3.x, by, me3.z, me3.face, OH().me().color, me3.ph, myMv(), me3.sit, hand ? -1 : 0, me3.jy > 0, myEx());
   }
   lifeDraw(drawMesh, T);
   // 물
@@ -1657,6 +1766,8 @@ function project(x, y, z) { if (indoor) return null; const p = M.apply(lastPV, x
 function drawHud(T) {
   const c = hc, W = hud.width, H = hud.height, k = W / 880;
   c.clearRect(0, 0, W, H);
+  if (!drawHud.vg || drawHud.vgW !== W || drawHud.vgH !== H) { drawHud.vgW = W; drawHud.vgH = H; const g = c.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.42, W / 2, H / 2, Math.hypot(W, H) * 0.56); g.addColorStop(0, 'rgba(20,15,30,0)'); g.addColorStop(1, 'rgba(20,15,30,.28)'); drawHud.vg = g; }
+  c.fillStyle = drawHud.vg; c.fillRect(0, 0, W, H);
   const font = (s, b) => `${b ? 'bold ' : ''}${Math.round(s * k)}px 'Pretendard','Malgun Gothic',sans-serif`;
   c.textAlign = 'center'; c.textBaseline = 'middle';
   // 가운데 점
