@@ -315,3 +315,24 @@ button.link { border: none; background: none; padding: 0 4px; cursor: pointer; c
 .walk-cta.wide { display: block; width: 100%; height: 46px; font-size: 16px; border-radius: 12px; margin: 2px 0 8px; }
 .walk-cta.wide .em { font-size: 20px; }
 @keyframes walkGlow { 0%,100% { box-shadow: 0 2px 8px rgba(63,154,110,.35); } 50% { box-shadow: 0 2px 16px rgba(111,191,115,.75); } }
+
+/* 3D 산책: 가방 · 도감 · 주민 창 */
+#walkPanel { position: absolute; top: 44px; right: 12px; bottom: 12px; width: min(420px, 62%); min-width: 300px; background: rgba(255,250,244,.97); border-radius: 16px; box-shadow: 0 8px 30px rgba(0,0,0,.25); display: flex; flex-direction: column; overflow: hidden; z-index: 2; animation: tabIn .25s ease; }
+#walkPanel.hide { display: none; }
+#walkPanel .wp-head { display: flex; gap: 4px; padding: 8px; background: #fde8ee; }
+#walkPanel .wp-head button { white-space: nowrap; border: none; border-radius: 10px; padding: 5px 8px; background: #fff; cursor: pointer; font: inherit; font-size: 13px; }
+#walkPanel .wp-head button.on { background: #ff8fab; color: #fff; font-weight: 700; }
+#walkPanel .wp-head .x { margin-left: auto; }
+#walkPanel .wp-body { flex: 1; overflow-y: auto; padding: 10px; }
+#walkPanel .wp-foot { padding: 6px 10px; font-size: 12px; color: #9a8178; background: #fbf3ee; }
+#walkPanel h4 { margin: 10px 0 6px; font-size: 14px; color: #6a4a40; } #walkPanel h4 span { color: #c08a9a; font-weight: 400; }
+#walkPanel .wp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+#walkPanel .wp-it { background: #fff; border-radius: 10px; padding: 6px 4px; text-align: center; font-size: 12px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+#walkPanel .wp-it .ic { font-family: var(--emoji); font-size: 26px; }
+#walkPanel .wp-it span { color: #9a8178; font-size: 11px; }
+#walkPanel .wp-it button { border: none; border-radius: 8px; background: #ffe0e8; padding: 2px 8px; margin: 1px; cursor: pointer; font: inherit; font-size: 11px; }
+#walkPanel .wp-it.unk { opacity: .55; } #walkPanel .wp-it.unk .ic { filter: grayscale(1); }
+#walkPanel .wp-big { width: 100%; margin-top: 10px; border: none; border-radius: 12px; padding: 10px; background: linear-gradient(135deg, #ffcf4d, #ffab3d); color: #5a3a10; font-weight: 700; cursor: pointer; font: inherit; }
+#walkPanel .wp-tip { color: #9a8178; font-size: 12px; text-align: center; line-height: 1.6; }
+#walkPanel .wp-fr { background: #fff; border-radius: 12px; padding: 8px 10px; margin-bottom: 6px; font-size: 13px; line-height: 1.6; }
+#walkPanel .wp-fr .hearts { color: #ff6b8b; } #walkPanel .wp-fr .req { color: #7a6a60; font-size: 12px; }

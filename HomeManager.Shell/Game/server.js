@@ -36,7 +36,7 @@ function fresh() {
     visited: { home: 1 }, forage: {}, shells: { date: '', taken: [] }, wishDay: {}, diaryDay: { date: '', by: {} },
     lanterns: [],
     arcade: { best: {}, day: { date: '', n: {} } },
-    walk: { day: { date: '', got: {} }, views: {}, hand: { date: '', n: 0 } },
+    walk: { day: { date: '', got: {} }, views: {}, hand: { date: '', n: 0 }, bag: {}, dex: {}, friend: {} },
     up: {}, attend: {}, surprises: [], quiz: { date: '', ans: {} }, swingAt: 0, treeDay: '', santaDay: {},
     nextId: C.START.placed.length + 1, lastTick: Date.now(),
   };
@@ -1060,6 +1060,92 @@ const ACTIONS = {
       bump('walkview');
       if (first) { state.coins += C.WALK.viewFirst; return { msg: `📸 '${C.WALK.views[id]}' 처음 와 봤어요! +${C.WALK.viewFirst}코인`, data: { first: true } }; }
       return { quiet: true, data: { first: false } };
+    }
+    // ---- 🎣🦋🍎🦴 산책 생활 ----
+    const L = C.LIFE, td = today();
+    for (const k of ['bag', 'dex', 'friend']) if (!w[k]) w[k] = {};
+    for (const k of ['talk', 'req', 'fruit', 'dig', 'cnt']) if (!w[k] || w[k].date !== td) w[k] = { date: td, got: [], by: {}, n: 0 };
+    const pl = ['valley', 'beach', 'field', 'snow'].includes(b.pl) ? b.pl : 'valley';
+    if (b.kind === 'catch') {
+      if (w.cnt.n >= C.LIFE_DAY_CAP) return '오늘은 가방이 꽉 찼어요. 내일 또 와요';
+      let key = String(b.key || ''), n = 1;
+      if (b.cat === 'fruit') {
+        const tid = pl + ':' + Math.floor(Number(b.tree));
+        if (w.fruit.got.includes(tid)) return '오늘은 이미 흔든 나무예요';
+        if (!L[key] || L[key].cat !== 'fruit') return '없는 열매예요';
+        w.fruit.got.push(tid); n = 3;
+      } else if (b.cat === 'dig') {
+        const si = Math.floor(Number(b.spot));
+        if (!(si >= 0 && si < C.LIFE_DIG)) return '없는 자리예요';
+        const sid = pl + ':' + si;
+        if (w.dig.got.includes(sid)) return '이미 판 자리예요';
+        w.dig.got.push(sid); w.cnt.n++;
+        bump('dig3d');
+        if (Math.random() < 0.15) { const c = 30 + Math.floor(Math.random() * 71); state.coins += c; checkAchievements(); return { data: { coins: c } }; }
+        const ks = Object.keys(L).filter(k => L[k].cat === 'dig'), tot = ks.reduce((a, k) => a + L[k].w, 0);
+        let r = Math.random() * tot; key = ks.find(k => (r -= L[k].w) < 0) || ks[0];
+      } else {
+        const it = L[key];
+        if (!it || it.cat !== b.cat || !(it.pl || []).includes(pl)) return '여기선 안 잡혀요';
+      }
+      const it = L[key];
+      const size = it.sz ? Math.max(it.sz[0], Math.min(it.sz[1], Math.round(Number(b.size) || it.sz[0]))) : 0;
+      give(w.bag, key, n); w.cnt.n += b.cat === 'dig' ? 0 : n;
+      const d = w.dex[key] || (w.dex[key] = { n: 0, best: 0, by: p.name, at: Date.now() });
+      const first = d.n === 0; d.n += n;
+      const record = size > d.best && d.n > n; if (size > d.best) d.best = size;
+      if (b.cat !== 'dig') bump(it.cat === 'fish' ? 'fish3d' : it.cat === 'bug' ? 'bug3d' : 'fruit3d', n);
+      let bonus = 0, done = false, love = 0;
+      if (first) {
+        bonus = Math.max(10, Math.round(it.sell * 0.5)); state.coins += bonus;
+        if (Object.keys(L).filter(k => L[k].cat === it.cat).every(k => w.dex[k])) { done = true; state.coins += 300; addLove(10); const t = `🏆 ${C.LIFE_CAT[it.cat]} 도감을 다 채웠어요! +300코인 💗+10`; sysChat(t); notice(t); }
+      }
+      const mate = p.walk && [...players.values()].find(q => q.name !== p.name && q.walk && q.walk.pl === pl && Date.now() - q.walk.at < 5000 && Math.hypot(q.walk.x - p.walk.x, q.walk.z - p.walk.z) < 14);
+      if (mate) love = addLove(1, 'life', 15);
+      if (it.sell >= 250) sysChat(`✨ ${p.name}님이 산책길에서 ${it.icon} ${josa(it.name, '을', '를')} 찾았어요${size ? ` (${size}cm)` : ''}!`);
+      checkAchievements();
+      return { data: { key, size, n, first, bonus, done, love, record, dex: Object.keys(w.dex).length } };
+    }
+    if (b.kind === 'sell') {
+      const keys = b.all ? Object.keys(w.bag).filter(k => w.bag[k] > 0 && L[k]) : [String(b.key)];
+      let coins = 0, cnt = 0;
+      for (const k of keys) {
+        if (!L[k] || !(w.bag[k] > 0)) continue;
+        const n = b.all || b.many ? w.bag[k] : 1;
+        take(w.bag, k, n); coins += L[k].sell * n; cnt += n;
+      }
+      if (!cnt) return '팔 물건이 없어요';
+      state.coins += coins;
+      bump('sell3d', cnt);
+      return { msg: `🪙 ${cnt}개를 팔았어요 +${coins}코인`, data: { coins, cnt } };
+    }
+    const v = C.VILLAGERS.find(x => x.id === b.npc);
+    if (b.kind === 'talk' || b.kind === 'give') { if (!v) return '없는 주민이에요'; }
+    const friendUp = (n) => {
+      const before = w.friend[v.id] || 0, after = before + n; w.friend[v.id] = after;
+      let gift = null;
+      if (Math.floor(after / C.FRIEND_STEP) > Math.floor(before / C.FRIEND_STEP)) {
+        const k = C.FRIEND_GIFTS[Math.floor(after / C.FRIEND_STEP - 1) % C.FRIEND_GIFTS.length];
+        if (C.ITEMS[k]) { give(state.inventory, k); gift = `${C.ITEMS[k].icon} ${C.ITEMS[k].name}`; const t = `🐾 ${josa(v.name, '과', '와')} 더 친해졌어요! 선물로 ${gift} 받았어요 (꾸미기 가방에 있어요)`; sysChat(t); }
+      }
+      checkAchievements();
+      return { friend: after, gift };
+    };
+    if (b.kind === 'talk') {
+      const k = p.name + ':' + v.id;
+      if (w.talk.got.includes(k)) return { quiet: true, data: { friend: w.friend[v.id] || 0, again: true } };
+      w.talk.got.push(k);
+      return { data: { ...friendUp(1), again: false } };
+    }
+    if (b.kind === 'give') {
+      const want = C.lifeRequest(v.id, td);
+      if (!want) return '부탁이 없어요';
+      if (w.req.got.includes(v.id)) return '오늘 부탁은 벌써 들어줬어요';
+      if (!(w.bag[want] > 0)) return `가방에 ${L[want].icon} ${josa(L[want].name, '이', '가')} 없어요`;
+      take(w.bag, want); w.req.got.push(v.id);
+      const coins = L[want].sell * 2 + 30; state.coins += coins;
+      bump('request3d'); addLove(1, 'life', 15);
+      return { data: { ...friendUp(3), coins, want } };
     }
     return '알 수 없는 동작이에요';
   },

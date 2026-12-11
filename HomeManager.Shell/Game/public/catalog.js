@@ -309,6 +309,15 @@
       { id: 'balloon300', name: '풍선 사냥꾼', icon: '🎈', stat: 'best_balloon', n: 300, reward: 80 },
       { id: 'fever1', name: '피버 타임!', icon: '🔥', stat: 'fever', n: 1, reward: 20 },
       { id: 'puzzle200', name: '퍼즐 장인', icon: '🧩', stat: 'best_puzzle', n: 200, reward: 80 },
+      { id: 'fish3d1', name: '첫 손맛', icon: '🎣', stat: 'fish3d', n: 1, reward: 20 },
+      { id: 'fish3d50', name: '산책길 낚시꾼', icon: '🎣', stat: 'fish3d', n: 50, reward: 150 },
+      { id: 'bug3d30', name: '곤충 채집가', icon: '🦋', stat: 'bug3d', n: 30, reward: 100 },
+      { id: 'fruit30', name: '열매 부자', icon: '🍎', stat: 'fruit3d', n: 30, reward: 60 },
+      { id: 'dig10', name: '보물 사냥꾼', icon: '🦴', stat: 'dig3d', n: 10, reward: 100 },
+      { id: 'lifedex20', name: '도감 20종', icon: '📖', stat: 'lifedex', n: 20, reward: 150 },
+      { id: 'lifedexall', name: '도감 완성', icon: '🏆', stat: 'lifedex', n: 44, reward: 1000 },
+      { id: 'friend30', name: '산책길 단짝', icon: '🐾', stat: 'friendmax', n: 30, reward: 120 },
+      { id: 'request10', name: '친절한 이웃', icon: '📦', stat: 'request3d', n: 10, reward: 100 },
     ],
 
     WALL_COLORS: ['#f3e3d3', '#fde2e4', '#e2ece9', '#dfe7fd', '#fff1c1', '#e8dff5', '#d6e5c3', '#c9b8a8'],
@@ -345,6 +354,77 @@
     // 🌳 3D 힐링 산책
     WALK: { clovers: 14, cloverCoins: 3, viewFirst: 25, views: ['우리집 앞 오솔길', '벚꽃 언덕', '소나무 숲길', '단풍 쉼터', '호숫가 벤치', '별 보는 언덕', '파도 소리 벤치', '등대가 보이는 끝', '바닷가 마을 골목'] },
     ARCADE_TOGETHER: 1.5,   // 둘이 동시에 하면 코인 1.5배
+    // 🌳 3D 산책 생활: 낚시 · 곤충 · 열매 · 화석 (pl: 나오는 곳, when: day/night/*, sz: 크기 cm, w: 잘 나오는 정도)
+    LIFE: {
+      // 물고기
+      f_crucian: { cat: 'fish', name: '붕어', icon: '🐟', sell: 30, w: 30, pl: ['valley', 'field'], when: '*', sz: [12, 30] },
+      f_minnow: { cat: 'fish', name: '피라미', icon: '🐟', sell: 20, w: 34, pl: ['valley', 'field', 'snow'], when: 'day', sz: [6, 14] },
+      f_carp: { cat: 'fish', name: '잉어', icon: '🐠', sell: 110, w: 10, pl: ['valley', 'field'], when: '*', sz: [35, 80] },
+      f_catfish: { cat: 'fish', name: '메기', icon: '🐟', sell: 140, w: 8, pl: ['valley', 'field'], when: 'night', sz: [40, 90] },
+      f_trout: { cat: 'fish', name: '무지개송어', icon: '🐠', sell: 200, w: 6, pl: ['valley', 'snow'], when: '*', sz: [30, 60] },
+      f_smelt: { cat: 'fish', name: '빙어', icon: '🐟', sell: 60, w: 30, pl: ['snow'], when: '*', sz: [8, 15] },
+      f_salmon: { cat: 'fish', name: '연어', icon: '🍣', sell: 260, w: 7, pl: ['snow'], when: '*', sz: [50, 90] },
+      f_gold: { cat: 'fish', name: '황금 잉어', icon: '✨', sell: 900, w: 1, pl: ['valley', 'field'], when: '*', sz: [40, 70] },
+      f_mackerel: { cat: 'fish', name: '고등어', icon: '🐟', sell: 40, w: 30, pl: ['beach'], when: '*', sz: [25, 45] },
+      f_horse: { cat: 'fish', name: '전갱이', icon: '🐟', sell: 35, w: 30, pl: ['beach'], when: 'day', sz: [15, 35] },
+      f_bream: { cat: 'fish', name: '도미', icon: '🐠', sell: 150, w: 10, pl: ['beach'], when: '*', sz: [30, 60] },
+      f_puffer: { cat: 'fish', name: '복어', icon: '🐡', sell: 90, w: 12, pl: ['beach'], when: '*', sz: [15, 35] },
+      f_squid: { cat: 'fish', name: '오징어', icon: '🦑', sell: 110, w: 12, pl: ['beach'], when: 'night', sz: [20, 50] },
+      f_octopus: { cat: 'fish', name: '문어', icon: '🐙', sell: 160, w: 8, pl: ['beach'], when: '*', sz: [30, 90] },
+      f_ray: { cat: 'fish', name: '가오리', icon: '🐟', sell: 320, w: 4, pl: ['beach'], when: '*', sz: [60, 150] },
+      f_tuna: { cat: 'fish', name: '참치', icon: '🐟', sell: 650, w: 2, pl: ['beach'], when: '*', sz: [100, 220] },
+      f_boot: { cat: 'fish', name: '낡은 장화', icon: '👢', sell: 5, w: 6, pl: ['valley', 'beach', 'field', 'snow'], when: '*', sz: [26, 29] },
+      // 곤충 (m: fly 날아다님 / tree 나무에 붙음 / ground 땅에서 기어감)
+      b_white: { cat: 'bug', name: '배추흰나비', icon: '🦋', sell: 25, w: 30, pl: ['valley', 'field'], when: 'day', m: 'fly', c: [1, 1, 0.95] },
+      b_swallow: { cat: 'bug', name: '호랑나비', icon: '🦋', sell: 90, w: 8, pl: ['valley', 'field', 'beach'], when: 'day', m: 'fly', c: [1, 0.8, 0.25] },
+      b_bee: { cat: 'bug', name: '꿀벌', icon: '🐝', sell: 45, w: 16, pl: ['field', 'valley'], when: 'day', m: 'fly', c: [1, 0.85, 0.2] },
+      b_ladybug: { cat: 'bug', name: '무당벌레', icon: '🐞', sell: 30, w: 20, pl: ['valley', 'field'], when: 'day', m: 'ground', c: [0.95, 0.2, 0.15] },
+      b_cater: { cat: 'bug', name: '애벌레', icon: '🐛', sell: 15, w: 18, pl: ['valley', 'field'], when: 'day', m: 'tree', c: [0.5, 0.85, 0.3] },
+      b_beetle: { cat: 'bug', name: '장수풍뎅이', icon: '🪲', sell: 260, w: 6, pl: ['valley'], when: 'night', m: 'tree', c: [0.35, 0.2, 0.12] },
+      b_stag: { cat: 'bug', name: '사슴벌레', icon: '🪲', sell: 300, w: 5, pl: ['valley', 'field'], when: 'night', m: 'tree', c: [0.25, 0.15, 0.1] },
+      b_cricket: { cat: 'bug', name: '귀뚜라미', icon: '🦗', sell: 35, w: 22, pl: ['valley', 'field'], when: 'night', m: 'ground', c: [0.4, 0.3, 0.2] },
+      b_firefly: { cat: 'bug', name: '반딧불이', icon: '✨', sell: 120, w: 14, pl: ['valley', 'field'], when: 'night', m: 'fly', c: [0.85, 1, 0.45] },
+      b_snail: { cat: 'bug', name: '달팽이', icon: '🐌', sell: 20, w: 12, pl: ['valley', 'field', 'snow'], when: '*', m: 'ground', c: [0.75, 0.6, 0.45] },
+      b_hermit: { cat: 'bug', name: '소라게', icon: '🐚', sell: 50, w: 26, pl: ['beach'], when: '*', m: 'ground', c: [0.95, 0.7, 0.6] },
+      b_crab: { cat: 'bug', name: '꽃게', icon: '🦀', sell: 75, w: 18, pl: ['beach'], when: '*', m: 'ground', c: [0.95, 0.35, 0.25] },
+      b_moth: { cat: 'bug', name: '눈나방', icon: '🦋', sell: 140, w: 10, pl: ['snow'], when: '*', m: 'fly', c: [0.9, 0.95, 1] },
+      b_spider: { cat: 'bug', name: '거미', icon: '🕷️', sell: 60, w: 8, pl: ['valley', 'snow', 'field'], when: 'night', m: 'tree', c: [0.2, 0.2, 0.22] },
+      // 열매 (나무를 흔들면 떨어져요)
+      r_apple: { cat: 'fruit', name: '사과', icon: '🍎', sell: 30, c: [0.9, 0.15, 0.15] },
+      r_peach: { cat: 'fruit', name: '복숭아', icon: '🍑', sell: 40, c: [1, 0.65, 0.55] },
+      r_pear: { cat: 'fruit', name: '배', icon: '🍐', sell: 35, c: [0.75, 0.85, 0.3] },
+      r_orange: { cat: 'fruit', name: '귤', icon: '🍊', sell: 30, c: [1, 0.55, 0.1] },
+      r_coconut: { cat: 'fruit', name: '코코넛', icon: '🥥', sell: 60, c: [0.45, 0.3, 0.18] },
+      // 땅에서 캔 것 (✕ 자리를 파요)
+      d_bone: { cat: 'dig', name: '공룡 뼈 화석', icon: '🦴', sell: 400, w: 8 },
+      d_ammo: { cat: 'dig', name: '암모나이트', icon: '🐚', sell: 220, w: 14 },
+      d_trilo: { cat: 'dig', name: '삼엽충 화석', icon: '🪨', sell: 160, w: 16 },
+      d_amber: { cat: 'dig', name: '호박 보석', icon: '🟠', sell: 300, w: 8 },
+      d_coin: { cat: 'dig', name: '옛날 동전', icon: '🪙', sell: 100, w: 18 },
+      d_marble: { cat: 'dig', name: '유리구슬', icon: '🔮', sell: 60, w: 20 },
+      d_gem: { cat: 'dig', name: '반짝이는 보석', icon: '💎', sell: 500, w: 4 },
+      d_letter: { cat: 'dig', name: '유리병 편지', icon: '💌', sell: 80, w: 12 },
+    },
+    LIFE_CAT: { fish: '🎣 물고기', bug: '🦋 곤충', fruit: '🍎 열매', dig: '🦴 화석·보물' },
+    LIFE_DAY_CAP: 400,   // 하루에 잡을 수 있는 수 (실수 방지)
+    LIFE_DIG: 4,         // 여행지마다 하루에 파는 자리
+    // 🐾 산책길 주민 (shop: 물건 사 주는 가게)
+    VILLAGERS: [
+      { id: 'bori', name: '보리', kind: 'bear', pl: 'valley', home: [-16, 30], body: [0.62, 0.45, 0.32], acc: [0.95, 0.8, 0.5], hi: '느긋한 곰',
+        lines: ['오늘도 천천히 걷는 게 최고야~', '호수에서 낚시하면 마음이 편해져', '배고프다… 꿀 있으면 좋겠다', '{mate}랑 같이 걷는 거 보기 좋다!'] },
+      { id: 'kongi', name: '콩이', kind: 'rabbit', pl: 'valley', home: [34, 22], body: [1, 0.86, 0.9], acc: [1, 0.55, 0.7], hi: '활발한 토끼',
+        lines: ['깡총! 오늘 나비 봤어?', '벚꽃 언덕 가 봤어? 꽃잎이 막 날려!', '뛰어다니면 곤충이 도망가~ 살금살금!', '나 당근 좋아하는데 여긴 사과만 열려 ㅎㅎ'] },
+      { id: 'dotori', name: '도토리', kind: 'squirrel', pl: 'valley', home: [10, 41], body: [0.78, 0.5, 0.3], acc: [1, 0.92, 0.8], shop: true, hi: '다람쥐 상점 주인',
+        lines: ['어서 와! 잡은 거 있으면 사 줄게', '도감 채우는 재미가 쏠쏠하지?', '화석은 비싸게 쳐 줄게!'] },
+      { id: 'sogeum', name: '소금', kind: 'cat', pl: 'beach', home: [-20, 22], body: [0.98, 0.98, 0.96], acc: [0.4, 0.6, 0.9], hi: '새침한 고양이',
+        lines: ['흥, 생선 냄새 나는데? …좋아', '바닷바람이 기분 좋다냥', '밤바다에선 오징어가 잘 잡혀', '{mate}랑 바다 보러 왔구나?'] },
+      { id: 'pado', name: '파도', kind: 'penguin', pl: 'beach', home: [40, 20], body: [0.2, 0.22, 0.3], acc: [1, 0.75, 0.2], hi: '수영 좋아하는 펭귄',
+        lines: ['파도타기 하고 싶다!', '잔교 끝에서 낚시하면 큰 게 와', '소라게는 모래밭을 잘 봐야 해'] },
+      { id: 'galmae', name: '갈매', kind: 'gull', pl: 'beach', home: [-40, 34], body: [0.95, 0.95, 0.95], acc: [1, 0.7, 0.2], shop: true, hi: '바닷가 상점 주인',
+        lines: ['끼룩! 뭐든 사 줄게!', '참치 잡으면 꼭 가져와~', '코코넛은 야자수를 흔들어 봐'] },
+    ],
+    FRIEND_STEP: 10,     // 친해짐 10마다 선물
+    FRIEND_GIFTS: ['plant', 'vase', 'teddy', 'lantern', 'guitar', 'telescope', 'campfire', 'tent', 'globe', 'fountain'],
   };
 
   // ---------- 지도 (우리집 · 마을 · 바닷가 · 숲) ----------
@@ -672,6 +752,12 @@
     rain: { name: '비', icon: '🌧️', desc: '비가 와서 밭이 저절로 촉촉해요' },
     snow: { name: '눈', icon: '❄️' },
   };
+  // 🐾 주민의 오늘 부탁 (그 여행지에서 흔히 잡히는 것)
+  C.lifeRequest = function (vid, dateKey) {
+    const v = C.VILLAGERS.find(x => x.id === vid); if (!v || v.shop) return null;
+    const pool = Object.entries(C.LIFE).filter(([k, it]) => (it.cat === 'fruit' ? ['valley', 'field'].includes(v.pl) ? ['r_apple', 'r_peach', 'r_pear', 'r_orange'].includes(k) : k === 'r_coconut' : (it.pl || []).includes(v.pl) && it.when === '*' && it.w >= 6 && k !== 'f_boot')).map(([k]) => k);
+    return pool[C.hash('req' + vid + dateKey) % pool.length];
+  };
   C.weather = function (dateKey) {
     const m = Number(dateKey.slice(5, 7)), h = C.hash('weather' + dateKey) % 100;
     if (m === 12 || m <= 2) return h < 40 ? 'snow' : h < 75 ? 'sunny' : 'cloudy';
@@ -720,6 +806,8 @@
     const s = state.stats || {};
     switch (stat) {
       case 'dex': return Object.keys(state.fishCaught || {}).length;
+      case 'lifedex': return Object.keys((state.walk && state.walk.dex) || {}).length;
+      case 'friendmax': return Object.values((state.walk && state.walk.friend) || {}).reduce((a, b) => Math.max(a, b), 0);
       case 'ring': return (state.fishCaught || {}).ring || 0;
       case 'days': return state.days.length;
       case 'pets': return state.pets.length;
