@@ -345,4 +345,5 @@ button.link { border: none; background: none; padding: 0 4px; cursor: pointer; c
 
 #walkPanel .wp-mats{display:flex;flex-wrap:wrap;gap:5px;margin:4px 0 6px}#walkPanel .wp-mats span{background:#fff;border-radius:9px;padding:3px 8px;font-size:12px;color:#7a6a60}#walkPanel .wp-mats b{color:#5a4036}
 #walkPanel .wp-it.craft .need{font-size:11px}#walkPanel .wp-it .lack{color:#e0607e}#walkPanel .wp-it.craft.ok{box-shadow:0 0 0 2px #ffcf4d inset}#walkPanel .wp-it button:disabled{opacity:.45;cursor:default}#walkPanel .wp-it .have{color:#3a9a5a}
+#walkPanel textarea{width:100%;box-sizing:border-box;border:2px solid #ffd3de;border-radius:10px;padding:8px;font:inherit;font-size:13px;resize:vertical}
 #walkPanel .wp-sw{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}#walkPanel .wp-sw button{width:28px;height:28px;border-radius:8px;border:2px solid rgba(0,0,0,.12);cursor:pointer}#walkPanel .wp-sw button.on{border-color:#e0607e;box-shadow:0 0 0 2px #fff inset}

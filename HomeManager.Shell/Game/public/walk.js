@@ -28,6 +28,7 @@ const PLACES = { valley: { name: '🌳 꽃 골짜기', ic: '🌳' }, beach: { na
 const PLACE_KEYS = ['valley', 'beach', 'field', 'snow', 'mount'];
 const CLOVER_IC = { valley: '🍀', beach: '🐚', field: '🌼', snow: '❄️', mount: '🍁' };
 let PL = 'valley';
+const MAIL3 = { x: -3.4, z: 55 }, SHOP3 = { x: -18, z: 40 };   // 골짜기: 우체통 · 가구점 (가구점 문은 +z 쪽)
 const LAKES = { valley: { x: 20, z: -15, r: 1 }, beach: { x: 20, z: -15, r: 1 }, field: { x: -24, z: -16, r: 0.8 }, snow: { x: 8, z: -18, r: 1.1 }, mount: { x: -18, z: 6, r: 0.75 } };
 let LAKE = LAKES.valley;
 const pathPt = t => PL === 'beach'
@@ -324,7 +325,7 @@ function buildWorld() {
     const c1 = cols[id(0, 0)].map((v, k) => (v + cols[id(1, 1)][k]) / 2);
     g.tri(V(0, 0), V(0, 1), V(1, 1), c1); g.tri(V(0, 0), V(1, 1), V(1, 0), cols[id(1, 0)].map((v, k) => (v + c1[k]) / 2));
   }
-  const free = (x, z, pad = 3) => pathDist(x, z) > pad && height(x, z) > 0.8 && Math.hypot(x, z) < 86 && Math.hypot(x - 0, z - 56) > 10 && !(PL === 'valley' && x > 5 && x < 22 && z > 47 && z < 59);
+  const free = (x, z, pad = 3) => pathDist(x, z) > pad && height(x, z) > 0.8 && Math.hypot(x, z) < 86 && Math.hypot(x - 0, z - 56) > 10 && !(PL === 'valley' && x > 5 && x < 22 && z > 47 && z < 59) && !(PL === 'valley' && Math.hypot(x - SHOP3.x, z - SHOP3.z) < 8);
   const biome = (x, z) => { let a = Math.atan2(z, x); if (a < 0) a += Math.PI * 2; return a > 1.7 && a < 3.1 ? 'cherry' : a >= 3.1 && a < 4.15 ? 'pine' : a >= 4.15 && a < 4.95 ? 'maple' : 'mix'; };
   // 나무
   const tree = (x, z, kind) => {
@@ -402,6 +403,18 @@ function buildWorld() {
   g.box(0, hy + 1.1, 56.95, 1.2, 2.2, 0.1, [0.6, 0.4, 0.3]);
   for (const x of [-2.3, 2.3]) g.box(x, hy + 2, 56.95, 1.2, 1, 0.1, [1, 0.85, 0.5], 0, 0, 1);
   colliders.push([0, 60, 4.5]);
+  // 📮 우체통
+  { const x = MAIL3.x, z = MAIL3.z, y = height(x, z); g.box(x, y + 0.55, z, 0.12, 1.1, 0.12, [0.45, 0.32, 0.22]); g.box(x, y + 1.25, z, 0.55, 0.45, 0.75, [0.92, 0.3, 0.3]); g.box(x, y + 1.5, z, 0.57, 0.08, 0.77, [0.8, 0.22, 0.22]); g.box(x + 0.3, y + 1.4, z - 0.2, 0.04, 0.3, 0.06, [1, 0.85, 0.3]); colliders.push([x, z, 0.4]); }
+  // 🛒 동네 가구점
+  { const x = SHOP3.x, z = SHOP3.z, y = height(x, z), C1 = [1, 0.95, 0.86], AW = [[1, 0.55, 0.6], [1, 1, 1]];
+    g.box(x, y + 1.6, z, 7, 3.2, 5, C1); g.box(x, y + 3.35, z, 7.4, 0.3, 5.4, [0.55, 0.4, 0.3]);
+    g.quad([x - 3.8, y + 3.5, z - 2.8], [x + 3.8, y + 3.5, z - 2.8], [x + 3.8, y + 5.0, z], [x - 3.8, y + 5.0, z], [0.45, 0.6, 0.75]); g.quad([x + 3.8, y + 3.5, z + 2.8], [x - 3.8, y + 3.5, z + 2.8], [x - 3.8, y + 5.0, z], [x + 3.8, y + 5.0, z], [0.45, 0.6, 0.75]);
+    g.tri([x - 3.5, y + 3.5, z - 2.6], [x - 3.5, y + 3.5, z + 2.6], [x - 3.5, y + 5, z], C1); g.tri([x + 3.5, y + 3.5, z + 2.6], [x + 3.5, y + 3.5, z - 2.6], [x + 3.5, y + 5, z], C1);
+    for (let i = 0; i < 8; i++) g.box(x - 3.06 + i * 0.875, y + 2.75, z + 2.95, 0.875, 0.12, 1.0, AW[i % 2], 0); for (let i = 0; i < 8; i++) g.box(x - 3.06 + i * 0.875, y + 2.6, z + 3.43, 0.875, 0.3, 0.06, AW[i % 2]);
+    g.box(x, y + 1.1, z + 2.52, 1.2, 2.2, 0.1, [0.6, 0.4, 0.3]);
+    for (const s of [-1, 1]) { g.box(x + s * 2.2, y + 1.5, z + 2.52, 1.8, 1.3, 0.08, [0.85, 0.95, 1], 0, 0, 0.5); for (let k = 0; k < 3; k++) g.box(x + s * 2.2 - 0.5 + k * 0.5, y + 1.15, z + 2.6, 0.32, 0.4 + k * 0.1, 0.25, [[0.95, 0.5, 0.45], [0.5, 0.7, 0.95], [0.95, 0.85, 0.4]][k]); }
+    g.box(x, y + 3.0, z + 2.62, 2.4, 0.55, 0.1, [0.5, 0.35, 0.25]); g.box(x, y + 3.0, z + 2.68, 2.1, 0.38, 0.05, [1, 0.92, 0.75]);
+    lamps.push([x, y + 2.3, z + 2.9]); colliders.push([x, z, 3.6]); colliders.push([x - 2.2, z + 1.5, 1.4]); colliders.push([x + 2.2, z + 1.5, 1.4]); }
   }
   // 길가 등불
   for (let k = 0; k < 34; k++) {
@@ -945,7 +958,11 @@ function survTick(dt, spd, running) {
 async function eatSomething() {
   const bag = wst().bag || {}, L = LIFE();
   const ks = Object.keys(bag).filter(k => bag[k] > 0 && L[k] && (L[k].cat === 'fruit' || L[k].cat === 'fish')).sort((a, b) => (L[a].cat === 'fruit' ? 0 : 1) - (L[b].cat === 'fruit' ? 0 : 1) || L[a].sell - L[b].sell);
-  if (!ks.length) { say('🍎 먹을 게 없어요 · 나무를 흔들어 열매를 따거나 낚시해요'); return; }
+  if (!ks.length) {
+    const D = (OH().S() || {}).dishes || {}, dk = Object.keys(D).filter(k => D[k] > 0 && C.RECIPES[k]).sort((a, b) => C.RECIPES[a].sell - C.RECIPES[b].sell)[0];
+    if (dk && surv.h <= 95) { const r = await OH().act('walk', { kind: 'eatdish', key: dk }); if (r && r.data) { surv.h = Math.min(100, surv.h + r.data.food); surv.e = Math.min(100, surv.e + 20); chime(4); } return; }
+    say('🍎 먹을 게 없어요 · 나무를 흔들어 열매를 따거나 낚시해요 · 집에서 요리해도 돼요'); return;
+  }
   if (surv.h > 95) { say('😊 아직 배불러요'); return; }
   const r = await OH().act('walk', { kind: 'eat', key: ks[0] });
   if (r && r.data && r.data.food) { surv.h = Math.min(100, surv.h + r.data.food); surv.e = Math.min(100, surv.e + 10); chime(4); }
@@ -1266,6 +1283,8 @@ function lifeInteract() {
   }
   const bt = dockFor();
   if (Math.hypot(bt.x - me3.x, bt.z - me3.z) < 2.6) { boat = { x: bt.x, z: bt.z, yaw: bt.yaw }; me3.x = bt.x; me3.z = bt.z; me3.sit = null; auto = false; say('🚣 배를 탔어요 · WASD로 노 젓기 · E 낚시 · 물가에서 E 내리기'); chime(3); return true; }
+  if (nearMail()) { openPanel('mail'); return true; }
+  if (nearShop3()) { openPanel('furn'); return true; }
   const n = nearNpc(); if (n) { talkTo(n); return true; }
   const fp = nearPlot(); if (fp) { plotAct(fp); return true; }
   const pq = pets3.find(q => Math.hypot(q.x - me3.x, q.z - me3.z) < 1.6);
@@ -1333,6 +1352,32 @@ function craftPanelBody() {
     + `<h4>🛠️ 도구</h4><div class="wp-grid">${ks.filter(k => C.CRAFT[k].tool).map(k => card(k, C.CRAFT[k])).join('')}</div>`
     + `<h4>🛋️ 가구 <span>만들면 우리집 꾸미기 가방으로</span></h4><div class="wp-grid">${ks.filter(k => C.CRAFT[k].item).map(k => card(k, C.CRAFT[k])).join('')}</div>`;
 }
+const nearMail = () => PL === 'valley' && !indoor && Math.hypot(me3.x - MAIL3.x, me3.z - MAIL3.z) < 1.7;
+const nearShop3 = () => PL === 'valley' && !indoor && Math.hypot(me3.x - SHOP3.x, me3.z - (SHOP3.z + 3.3)) < 2.2;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+// 🍳 요리 (집 안)
+function cookBody() {
+  const S = OH().S() || {}, st = S.storage || {}, dishes = S.dishes || {}, R = C.RECIPES;
+  const can = r => Object.entries(r.need).every(([k, n]) => (st[k] || 0) >= n);
+  const have = Object.keys(dishes).filter(k => dishes[k] > 0 && R[k]);
+  const ks = Object.keys(R).sort((a, b) => (can(R[b]) ? 1 : 0) - (can(R[a]) ? 1 : 0));
+  return (have.length ? `<h4>만든 요리 <span>먹으면 배부름·기운이 차요 (F)</span></h4><div class="wp-grid">${have.map(k => `<div class="wp-it"><span class="ic">${R[k].icon}</span><b>${R[k].name}</b><span>×${dishes[k]}</span><button data-eatdish="${k}">먹기</button></div>`).join('')}</div>` : '')
+    + `<h4>🍳 요리하기 <span>밭·낚시로 모은 창고 재료</span></h4><div class="wp-grid">${ks.map(k => { const r = R[k], ok = can(r); return `<div class="wp-it craft${ok ? ' ok' : ''}"><span class="ic">${r.icon}</span><b>${r.name}</b><span class="need">${Object.entries(r.need).map(([g, n]) => { const gi = C.goodInfo(g) || { icon: '?', name: g }; return `<span class="${(st[g] || 0) >= n ? '' : 'lack'}" title="${gi.name}">${gi.icon}${st[g] || 0}/${n}</span>`; }).join(' ')}</span><button data-cook="${k}"${ok ? '' : ' disabled'}>만들기</button></div>`; }).join('')}</div><p class="wp-tip">요리는 2D 창고·요리 탭과 같아요 · 둘이 함께 먹으면 💗 (2D 화면)</p>`;
+}
+// 💌 편지 (우체통)
+function mailBody() {
+  const S = OH().S() || {}, L = (S.letters || []).slice(-12).reverse(), me = OH().me().name;
+  return `<h4>✏️ 편지 쓰기</h4><textarea id="wpLetter" maxlength="500" rows="4" placeholder="${esc(me)}의 마음을 적어요…"></textarea><button class="wp-big" data-letter="1">💌 보내기</button>`
+    + `<h4>받은 편지·보낸 편지 <span>최근 ${L.length}통</span></h4>` + (L.length ? L.map(l => `<div class="wp-fr"><b style="color:${esc(l.color || '#5a4036')}">${esc(l.from)}</b> <span class="muted">${new Date(l.at).toLocaleDateString('ko-KR')}</span><div>${esc(l.text)}</div></div>`).join('') : '<p class="wp-tip">아직 편지가 없어요</p>');
+}
+// 🛒 가구점
+function furnBody() {
+  const S = OH().S() || {}, lv = C.loveLevel ? C.loveLevel(S.love || 0) + 1 : 1, sea = C.season ? C.season(OH().today()) : '', cats = {};
+  for (const [k, it] of Object.entries(C.ITEMS)) if (!it.craft) (cats[it.cat] = cats[it.cat] || []).push(k);
+  const tools = Object.entries(C.TOOLS || {}).map(([k, t]) => `<div class="wp-it"><span class="ic">${t.icon}</span><b>${t.name}</b><span>🪙 ${t.price}</span><button data-buyf="${k}">사기</button></div>`).join('');
+  return `<p class="wp-tip">🛒 어서 오세요! 산 가구는 우리집 꾸미기 가방으로 가요 · 🪙 ${S.coins || 0}코인</p>` + Object.entries(cats).map(([cat, ks]) => `<h4>${cat}</h4><div class="wp-grid">${ks.map(k => { const it = C.ITEMS[k], lock = (it.lv && lv < it.lv) ? `🔒Lv${it.lv}` : (it.season && it.season !== sea) ? '❄️겨울만' : '';
+    return `<div class="wp-it${lock ? ' unk' : ''}"><span class="ic">${it.icon || `<i style="display:inline-block;width:20px;height:20px;border-radius:5px;background:${it.color || '#ccc'}"></i>`}</span><b>${it.name}</b><span>${lock || `🪙 ${it.price}`}</span>${lock ? '' : `<button data-buyf="${k}">사기</button>`}</div>`; }).join('')}</div>`).join('') + (tools ? `<h4>소모품 (창고로)</h4><div class="wp-grid">${tools}</div>` : '');
+}
 function lifeHint() {
   if (indoor) return homeHint();
   if (nearHomeDoor()) return '🏠 [E] 우리집에 들어가기';
@@ -1341,6 +1386,8 @@ function lifeHint() {
   if (fishing) return fishing.phase === 'bite' ? '❗❗ 지금! [E] 당기기' : '🎣 찌를 보고 있어요… 쑥 들어가면 [E] · 움직이면 거둬요';
   if (boat) return shoreNear() ? '🚣 [E] 배에서 내리기' : '🚣 WASD 노 젓기 · [E] 배에서 낚시';
   if (life && Math.hypot(dockFor().x - me3.x, dockFor().z - me3.z) < 2.6) return '🚣 [E] 배 타기';
+  if (nearMail()) return '📮 [E] 우체통 · 편지 읽고 쓰기';
+  if (nearShop3()) return '🛒 [E] 동네 가구점 들어가기';
   const n = nearNpc(); if (n) return `💬 [E] ${n.v.name}에게 말 걸기${n.v.shop ? ' (팔기)' : ''}`;
   const fp = nearPlot(); if (fp) return plotHint(fp);
   if (nearDig()) return '🦴 [E] 땅 파기';
@@ -1512,7 +1559,7 @@ async function decoClick(t) {
 }
 function openPanel(tab) {
   if (document.pointerLockElement === cv) document.exitPointerLock();
-  panel = { tab: tab || 'bag', shop: tab === 'shop', merchant: tab === 'merchant', deco: tab === 'deco' };
+  panel = { tab: tab || 'bag', shop: tab === 'shop', merchant: tab === 'merchant', deco: tab === 'deco', mail: tab === 'mail', furn: tab === 'furn' };
   renderPanel();
 }
 function closePanel() { panel = null; const el = document.getElementById('walkPanel'); if (el) el.classList.add('hide'); }
@@ -1520,7 +1567,7 @@ function renderPanel() {
   const el = document.getElementById('walkPanel'); if (!el || !panel) return;
   el.classList.remove('hide');
   const L = LIFE(), w = wst(), bag = w.bag || {}, dex = w.dex || {}, fr = w.friend || {};
-  const tabs = (indoor ? [['deco', '🛋️ 꾸미기']] : []).concat([['travel', '🧳 여행'], ['bag', '🎒 가방'], ['craft', '🔨 만들기'], ['dex', '📖 도감'], ['friends', '🐾 주민']]).concat(panel.merchant ? [['merchant', '🛍️ 방울']] : panel.shop ? [['shop', '🪙 팔기']] : []);
+  const tabs = (indoor ? [['deco', '🛋️ 꾸미기'], ['cook', '🍳 요리']] : []).concat(panel.mail ? [['mail', '💌 편지']] : []).concat(panel.furn ? [['furn', '🛒 가구점']] : []).concat([['travel', '🧳 여행'], ['bag', '🎒 가방'], ['craft', '🔨 만들기'], ['dex', '📖 도감'], ['friends', '🐾 주민']]).concat(panel.merchant ? [['merchant', '🛍️ 방울']] : panel.shop ? [['shop', '🪙 팔기']] : []);
   let body = '';
   const items = Object.keys(L).filter(k => bag[k] > 0);
   if (panel.tab === 'bag' || panel.tab === 'shop') {
@@ -1534,6 +1581,12 @@ function renderPanel() {
     body = decoPanelBody();
   } else if (panel.tab === 'craft') {
     body = craftPanelBody();
+  } else if (panel.tab === 'cook') {
+    body = cookBody();
+  } else if (panel.tab === 'mail') {
+    body = mailBody();
+  } else if (panel.tab === 'furn') {
+    body = furnBody();
   } else if (panel.tab === 'merchant') {
     const mt = C.merchantToday(OH().today());
     body = `<p class="wp-tip">🛍️ 떠돌이 상인 방울의 오늘 물건 · 내일은 다른 곳에 나타나요</p><div class="wp-grid">${mt.items.map(x => { const it = C.ITEMS[x.k]; return `<div class="wp-it"><span class="ic">${it.icon}</span><b>${it.name}</b><span>🪙 ${x.price}</span><button data-buy="${x.k}">사기</button></div>`; }).join('')}</div><p class="wp-tip">산 가구는 우리집 꾸미기 탭에 들어가요</p>`;
@@ -1564,6 +1617,10 @@ function renderPanel() {
     if (t.dataset.sellall) r = await OH().act('walk', { kind: 'sell', key: t.dataset.sellall, many: 1 });
     if (t.dataset.sellevery) r = await OH().act('walk', { kind: 'sell', all: 1 });
     if (t.dataset.buy) r = await OH().act('walk', { kind: 'buy', item: t.dataset.buy });
+    if (t.dataset.cook) r = await OH().act('cook', { recipe: t.dataset.cook });
+    if (t.dataset.eatdish) { r = await OH().act('walk', { kind: 'eatdish', key: t.dataset.eatdish }); if (r && r.data) { surv.h = Math.min(100, surv.h + r.data.food); surv.e = Math.min(100, surv.e + 20); } }
+    if (t.dataset.buyf) r = await OH().act('buy', { kind: t.dataset.buyf });
+    if (t.dataset.letter) { const ta = document.getElementById('wpLetter'), tx = ta && ta.value.trim(); if (!tx) { OH().toast('편지 내용을 적어 주세요', true); return; } r = await OH().act('letter', { text: tx }); if (r) { fanfare(); banner = { icon: '💌', title: '편지를 보냈어요!', sub: '우체통에 쏙', at: performance.now() }; } }
     if (t.dataset.sellmat) r = await OH().act('walk', { kind: 'sellmat', key: t.dataset.sellmat });
     if (t.dataset.sellmatall) r = await OH().act('walk', { kind: 'sellmat', key: t.dataset.sellmatall, many: 1 });
     if (t.dataset.craft) { r = await OH().act('walk', { kind: 'craft', rec: t.dataset.craft }); if (r) { fanfare(); const rc = C.CRAFT[t.dataset.craft], it = rc.item ? C.ITEMS[rc.item] : rc; banner = { icon: it.icon, title: `${jo(it.name, '을', '를')} 만들었어요!`, sub: rc.tool ? rc.desc : '우리집 꾸미기 가방에 넣었어요', at: performance.now() }; } }
@@ -1631,6 +1688,12 @@ function lifeHud(c, W, H, k, font, T) {
     const em = dlg && dlg.n === n ? '' : want && !reqDone && (wst().bag || {})[want] > 0 ? '❗' : tod() === 'night' && !n.v.shop && !n.mv ? (Math.sin(T * 1.5 + n.ph) > 0 ? '💤' : '') : (Math.sin(T * 0.7 + n.ph) > 0.6 ? (fr >= 20 ? '💕' : '♪') : '');
     if (em) { c.font = `${Math.round(18 * k)}px 'Segoe UI Emoji',sans-serif`; c.fillText(em, p[0] + tw / 2 + 4 * k, p[1] - 12 * k + Math.sin(T * 3) * 2 * k); }
     c.globalAlpha = 1;
+  }
+  // 우체통 · 가구점 이름표
+  if (PL === 'valley' && !indoor) for (const [x, y, z, t] of [[MAIL3.x, 2.1, MAIL3.z, '📮 우체통'], [SHOP3.x, 4.4, SHOP3.z + 2.8, '🛒 동네 가구점']]) {
+    const d = Math.hypot(x - me3.x, z - me3.z); if (d > 22) continue; const p = project(x, height(x, z) + y, z); if (!p) continue;
+    c.font = font(12, true); const tw = c.measureText(t).width + 14 * k; c.globalAlpha = Math.min(1, (22 - d) / 6);
+    c.fillStyle = 'rgba(255,250,240,.9)'; c.fillRect(p[0] - tw / 2, p[1] - 10 * k, tw, 20 * k); c.fillStyle = '#5a4036'; c.fillText(t, p[0], p[1]); c.globalAlpha = 1;
   }
   // 별똥별 (올려다볼 때만 보여요)
   if (star && me3.pitch > 0.18) {

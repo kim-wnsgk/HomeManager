@@ -1172,6 +1172,13 @@ const ACTIONS = {
       give(state.inventory, r3.items[i].kind); r3.items.splice(i, 1);
       return { msg: '' };
     }
+    if (b.kind === 'eatdish') {
+      const k = String(b.key || ''), r = C.RECIPES[k];
+      if (!r || !Object.prototype.hasOwnProperty.call(C.RECIPES, k) || !(state.dishes[k] > 0)) return '그 요리가 없어요';
+      take(state.dishes, k);
+      const food = Math.min(90, 35 + r.love * 4);
+      return { msg: `😋 ${r.icon} ${r.name} 냠냠 (배부름 +${food} · 기운 +20)`, data: { food } };
+    }
     if (b.kind === 'sellmat') {
       if (!w.mat) w.mat = {};
       const k = String(b.key), m = C.MATS[k];
