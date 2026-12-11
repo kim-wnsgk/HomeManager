@@ -36,7 +36,7 @@ function fresh() {
     visited: { home: 1 }, forage: {}, shells: { date: '', taken: [] }, wishDay: {}, diaryDay: { date: '', by: {} },
     lanterns: [],
     arcade: { best: {}, day: { date: '', n: {} } },
-    walk: { day: { date: '', got: {} }, views: {}, hand: { date: '', n: 0 }, bag: {}, dex: {}, friend: {} },
+    walk: { day: { date: '', got: {} }, views: {}, hand: { date: '', n: 0 }, bag: {}, dex: {}, friend: {} }, room3: { lv: 0, items: [] },
     up: {}, attend: {}, surprises: [], quiz: { date: '', ans: {} }, swingAt: 0, treeDay: '', santaDay: {},
     nextId: C.START.placed.length + 1, lastTick: Date.now(),
   };
@@ -1140,6 +1140,37 @@ const ACTIONS = {
       const it = C.ITEMS[rec.item];
       give(state.inventory, rec.item);
       return { msg: `🔨 ${it.icon} ${josa(it.name, '을', '를')} 만들었어요! 우리집 꾸미기 가방에 넣었어요`, data: { item: rec.item } };
+    }
+    if (b.kind === 'expand' || b.kind === 'place3' || b.kind === 'pick3') {
+      const r3 = state.room3 && Array.isArray(state.room3.items) ? state.room3 : (state.room3 = { lv: 0, items: [] });
+      if (!w.mat) w.mat = {};
+      if (b.kind === 'expand') {
+        const nx = C.ROOM3[(r3.lv || 0) + 1];
+        if (!nx) return '이미 가장 큰 집이에요';
+        if (state.coins < nx.coins) return `코인이 부족해요 (${nx.coins}코인 필요)`;
+        for (const [k, n] of Object.entries(nx.need)) if (!((w.mat[k] || 0) >= n)) return `재료가 부족해요 (${C.MATS[k].icon} ${C.MATS[k].name} ${n}개 필요)`;
+        for (const [k, n] of Object.entries(nx.need)) take(w.mat, k, n);
+        state.coins -= nx.coins; r3.lv = (r3.lv || 0) + 1;
+        bump('expand3d');
+        const t = `🏡 ${p.name}님이 우리집을 넓혔어요! '${nx.name}'`; sysChat(t); notice(t, p.pid);
+        return { msg: t };
+      }
+      if (b.kind === 'place3') {
+        const kind = String(b.item || ''), it = C.ITEMS[kind], x = Number(b.x), y = Number(b.y);
+        if (!it || !(state.inventory[kind] > 0)) return '가방에 그 물건이 없어요';
+        const r = C.room3(state);
+        if (it.layer === 'wall') { if (!(y === -99 && Number.isInteger(x) && x >= r.x0 && x <= r.x1 && (x < 2 || x > 10))) return '넓힌 방 뒷벽에만 걸 수 있어요'; }
+        else if (!C.room3Extra(state, x, y)) return '넓힌 방 칸에만 놓을 수 있어요';
+        const layer = it.layer === 'rug' ? 'rug' : it.layer === 'wall' ? 'wall' : 'top';
+        if (r3.items.some(o => o.x === x && o.y === y && ((C.ITEMS[o.kind] || {}).layer === 'rug' ? 'rug' : (C.ITEMS[o.kind] || {}).layer === 'wall' ? 'wall' : 'top') === layer)) return '이미 다른 물건이 있어요';
+        if (r3.items.length >= 200) return '물건이 너무 많아요';
+        r3.items.push({ id: state.nextId++, kind, x, y }); take(state.inventory, kind);
+        return { msg: '' };
+      }
+      const i = r3.items.findIndex(o => o.id === Number(b.id));
+      if (i < 0) return '없는 물건이에요';
+      give(state.inventory, r3.items[i].kind); r3.items.splice(i, 1);
+      return { msg: '' };
     }
     if (b.kind === 'sellmat') {
       if (!w.mat) w.mat = {};

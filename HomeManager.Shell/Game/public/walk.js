@@ -753,7 +753,7 @@ const fwd = () => [-Math.sin(me3.yaw), 0, -Math.cos(me3.yaw)];
 function onDeck(x, z) { const d = me3.deck; if (!d) return false; const px = x - d.x0, pz = z - d.z0, along = px * d.ux + pz * d.uz, side = Math.abs(-px * d.uz + pz * d.ux); return along > -1 && along < d.len + 0.5 && side < 1.2; }
 function groundY(x, z) { if (indoor) return 0; return onDeck(x, z) ? Math.max(0.42, height(x, z)) : height(x, z); }
 function walkable(x, z) {
-  if (indoor) return Math.abs(x) < 6.85 && z > -5.25 && z < 5.3;
+  if (indoor) { const B = roomB(); return x > B.X0 + 0.45 && x < B.X1 - 0.45 && z > B.Z0 + 0.45 && z < 5.3; }
   if (boat) return height(x, z) < -0.45 && !onDeck(x, z) && (PL === 'beach' ? Math.abs(x) < 100 && z > -100 : Math.hypot(x, z) < 95);
   if (PL === 'beach' ? (Math.abs(x) > 86 || z > 54) : Math.hypot(x, z) > 88) return false;
   if (height(x, z) < -0.15 && !onDeck(x, z)) return false;
@@ -1333,8 +1333,12 @@ function nextLine() {
 // ---- 가방 · 도감 · 팔기 (화면 오른쪽 창) ----
 // ---------- 🏠 집 안 (3D로 들어가서 꾸미기) ----------
 // 2D 집 칸(x 2~10, y 2~8)을 1.6m 칸으로: X = (x-6)*1.6, Z = (y-5)*1.6. 문은 앞벽(+Z) 가운데.
+let roomLights = [];
 let indoor = false, room = null, roomKey = '', indoorCol = [], P_BB = null, bbTex = null, bbCanvas = null, bbMap = {}, bbBuf = null;
-const CELL = 1.6, cellX = gx => (gx - 6) * CELL, cellZ = gy => (gy - 5) * CELL, wallZ = () => -5.5;
+const CELL = 1.6, cellX = gx => (gx - 6) * CELL, cellZ = gy => (gy - 5) * CELL;
+const room3 = () => C.room3(OH().S() || {});
+const roomB = () => { const r = room3(); return { X0: cellX(r.x0) - 0.9, X1: cellX(r.x1) + 0.9, Z0: cellZ(r.y0) - 0.9, Z1: 5.7 }; };
+const wallZ = () => roomB().Z0 + 0.2;
 const VS_BB = `attribute vec3 aP; attribute vec2 aT; uniform mat4 uPV; varying vec2 vT; void main(){ vT = aT; gl_Position = uPV * vec4(aP, 1.0); }`;
 const FS_BB = `precision highp float; varying vec2 vT; uniform sampler2D uTex; uniform vec3 uTint; void main(){ vec4 c = texture2D(uTex, vT); if (c.a < 0.35) discard; gl_FragColor = vec4(c.rgb * uTint, 1.0); }`;
 function bbCell(e) {
@@ -1345,20 +1349,32 @@ function bbCell(e) {
   bbMap[e] = i; bbTex = null;
   return i;
 }
-function homeItems() { const S = OH().S(); return ((S && S.items) || []).filter(o => C.ITEMS[o.kind] && (C.isInside(o.x, o.y) || (C.ITEMS[o.kind].layer === 'wall' && o.y === C.HOUSE.y0))); }
+function homeItems() { const S = OH().S(); return ((S && S.items) || []).filter(o => C.ITEMS[o.kind] && (C.isInside(o.x, o.y) || (C.ITEMS[o.kind].layer === 'wall' && o.y === C.HOUSE.y0))).concat(((S && S.room3 && S.room3.items) || []).filter(o => C.ITEMS[o.kind]).map(o => ({ ...o, r3: 1 }))); }
 function buildRoom() {
   const S = OH().S() || {}, its = homeItems();
-  const key = (S.wall || 0) + ':' + (S.floor || 0) + ':' + its.map(o => o.id + o.kind + o.x + o.y).join();
+  const r = room3(), B = roomB();
+  const key = (S.wall || 0) + ':' + (S.floor || 0) + ':' + r.x0 + r.y0 + ':' + its.map(o => o.id + o.kind + o.x + o.y).join();
   if (key === roomKey && room) return;
   roomKey = key;
   const g = new Geo(), wc = hex(C.WALL_COLORS[S.wall || 0]), fc = hex(C.FLOOR_COLORS[S.floor || 0]), wood = [0.55, 0.38, 0.26];
-  for (let gx = 2; gx <= 10; gx++) for (let gy = 2; gy <= 8; gy++) g.box(cellX(gx), -0.05, cellZ(gy), CELL, 0.1, CELL, fc.map(v => v * ((gx + gy) % 2 ? 1 : 0.94)));
+  // 바닥 (넓힌 칸은 나뭇결이 조금 다른 색)
+  for (let gx = r.x0; gx <= r.x1; gx++) for (let gy = r.y0; gy <= 8; gy++) g.box(cellX(gx), -0.05, cellZ(gy), CELL, 0.1, CELL, fc.map(v => v * ((gx + gy) % 2 ? 1 : 0.94) * (C.isInside(gx, gy) ? 1 : 0.97)));
   g.box(cellX(6), -0.05, cellZ(9), CELL, 0.1, CELL, fc.map(v => v * 0.85));   // 문 앞 발판
-  g.box(0, 1.7, -5.7, 14.8, 3.4, 0.2, wc);
-  for (const s of [-1, 1]) { g.box(s * 7.3, 1.7, 0, 0.2, 3.4, 11.6, wc); g.box(s * 4.1, 1.7, 5.7, 6.6, 3.4, 0.2, wc); for (const z of [-2.4, 2.4]) g.box(s * 7.18, 1.9, z, 0.06, 1.1, 1.3, [1, 0.94, 0.78], 0, 0, 1); }
-  g.box(0, 3.45, 0, 14.8, 0.1, 11.6, [1, 0.97, 0.92]); for (const x of [-3, 3]) g.box(x, 3.3, 0, 0.5, 0.15, 0.5, [1, 0.95, 0.7], 0, 0, 1);
+  const RW = B.X1 - B.X0, RD = B.Z1 - B.Z0, MX = (B.X0 + B.X1) / 2, MZ = (B.Z0 + B.Z1) / 2;
+  g.box(MX, 1.7, B.Z0 - 0.1, RW + 0.4, 3.4, 0.2, wc);
+  for (const s of [-1, 1]) {
+    const sx = s < 0 ? B.X0 - 0.1 : B.X1 + 0.1, fw = (s < 0 ? -0.8 - B.X0 : B.X1 - 0.8);
+    g.box(sx, 1.7, MZ, 0.2, 3.4, RD + 0.2, wc);
+    g.box(s < 0 ? (B.X0 - 0.8) / 2 : (B.X1 + 0.8) / 2, 1.7, 5.7, fw, 3.4, 0.2, wc);
+    for (let z = B.Z0 + 2.2; z < B.Z1 - 1; z += 3.6) g.box(sx - s * 0.12, 1.9, z, 0.06, 1.1, 1.3, [1, 0.94, 0.78], 0, 0, 1);   // 창문
+    for (let x = s < 0 ? -3 : 3; s < 0 ? x > B.X0 + 1 : x < B.X1 - 1; x += s * 5) g.box(x, 1.9, 5.58, 1.3, 1.1, 0.06, [1, 0.94, 0.78], 0, 0, 1);
+  }
+  g.box(MX, 3.45, MZ, RW + 0.4, 0.1, RD + 0.2, [1, 0.97, 0.92]);
+  roomLights = [];
+  for (let x = B.X0 + 3; x < B.X1 - 1; x += 6) for (let z = B.Z0 + 2.8; z < B.Z1 - 1; z += 5.5) { roomLights.push([x, 3.0, z, 0.35]); g.box(x, 3.3, z, 0.5, 0.15, 0.5, [1, 0.95, 0.7], 0, 0, 1); g.box(x, 3.4, z, 0.06, 0.1, 0.06, [0.4, 0.35, 0.3]); }
   g.box(0, 3.0, 5.7, 1.6, 0.8, 0.2, wc); g.box(0, 2.62, 5.62, 1.8, 0.12, 0.3, wood); for (const s of [-0.86, 0.86]) g.box(s, 1.3, 5.62, 0.12, 2.6, 0.3, wood);
-  for (const [x, z, sx, sz] of [[0, -5.58, 14.6, 0.06], [7.18, 0, 0.06, 11.2], [-7.18, 0, 0.06, 11.2]]) { g.box(x, 0.12, z, sx, 0.24, sz, wood); g.box(x, 3.36, z, sx, 0.1, sz, wood); }
+  for (const [x, z, sx, sz] of [[MX, B.Z0 + 0.02, RW, 0.06], [B.X1 - 0.02, MZ, 0.06, RD], [B.X0 + 0.02, MZ, 0.06, RD], [MX, 5.58, RW, 0.06]]) { g.box(x, 0.12, z, sx, 0.24, sz, wood); g.box(x, 3.36, z, sx, 0.1, sz, wood); }
+  if (r.y0 < 2) for (let x = B.X0 + 0.4; x < B.X1; x += (B.X1 - B.X0 - 0.8) / Math.max(1, Math.round((B.X1 - B.X0) / 6))) g.box(x, 1.7, cellZ(1.5), 0.3, 3.4, 0.3, wood);   // 넓힌 곳 기둥
   for (const o of its) { const it = C.ITEMS[o.kind]; if (it.layer === 'rug') g.box(cellX(o.x), 0.02, cellZ(o.y), CELL * 0.96, 0.02, CELL * 0.96, hex(it.color)); }
   room = upload(g);
   indoorCol = its.filter(o => C.ITEMS[o.kind].layer !== 'rug' && C.ITEMS[o.kind].layer !== 'wall').map(o => [cellX(o.x), cellZ(o.y), 0.5]);
@@ -1371,8 +1387,8 @@ function enterHome() {
 function exitHome() { indoor = false; closePanel(); me3.x = 0; me3.z = 54.4; me3.yaw = 0; me3.face = 0; flash(); say('🌳 밖으로 나왔어요'); }
 function flash() { const f = document.getElementById('walkFlash'); if (f) { f.classList.add('on'); setTimeout(() => f.classList.remove('on'), 60); } }
 function decoCell() {
-  const a = cam3 ? me3.face : me3.yaw, gx = Math.max(2, Math.min(10, Math.round((me3.x - Math.sin(a) * 1.5) / CELL) + 6)), gy = Math.max(2, Math.min(8, Math.round((me3.z - Math.cos(a) * 1.5) / CELL) + 5));
-  return { gx, gy, items: homeItems().filter(o => o.x === gx && o.y === gy) };
+  const r = room3(), a = cam3 ? me3.face : me3.yaw, gx = Math.max(r.x0, Math.min(r.x1, Math.round((me3.x - Math.sin(a) * 1.5) / CELL) + 6)), gy = Math.max(r.y0, Math.min(8, Math.round((me3.z - Math.cos(a) * 1.5) / CELL) + 5));
+  return { gx, gy, items: homeItems().filter(o => o.x === gx && (o.y === gy || (gy === r.y0 && C.ITEMS[o.kind].layer === 'wall'))) };
 }
 function nearHomeDoor() { return PL === 'valley' && !indoor && !boat && Math.hypot(me3.x, me3.z - 55.6) < 1.9; }
 function homeInteract() {
@@ -1394,7 +1410,7 @@ function homeDraw(drawMesh, PV, T) {
   for (const o of homeItems()) {
     const it = C.ITEMS[o.kind]; if (it.layer === 'rug') continue;
     const s = 1.25 * (it.scale || 1);
-    if (it.layer === 'wall') quad(it.icon, cellX(o.x), 2.1, -5.5, 1.1, 1, 0);
+    if (it.layer === 'wall') quad(it.icon, cellX(o.x), 2.1, wallZ(), 1.1, 1, 0);
     else quad(it.icon, cellX(o.x), s / 2 + Math.sin(T * 2 + o.id) * 0.02, cellZ(o.y), s, cy, -sy);
   }
   if (!v.length) return;
@@ -1408,6 +1424,12 @@ function homeDraw(drawMesh, PV, T) {
   gl.disableVertexAttribArray(P_BB.a.aP); gl.disableVertexAttribArray(P_BB.a.aT);
   gl.useProgram(P_LIT.p);
 }
+function expandBody() {
+  const S = OH().S() || {}, lv = (S.room3 && S.room3.lv) || 0, nx = C.ROOM3[lv + 1], m = myMat();
+  if (!nx) return `<h4>🏡 집 넓히기</h4><p class="wp-tip">가장 큰 집이에요! '${C.ROOM3[lv].name}'</p>`;
+  const ok = (S.coins || 0) >= nx.coins && Object.entries(nx.need).every(([k, n]) => (m[k] || 0) >= n);
+  return `<h4>🏡 집 넓히기 <span>지금: ${C.ROOM3[lv].name}</span></h4><div class="wp-it craft${ok ? ' ok' : ''}" style="flex-direction:column"><b>다음: ${nx.name}</b><span class="need"><span class="${(S.coins || 0) >= nx.coins ? '' : 'lack'}">🪙${nx.coins}</span> ${Object.entries(nx.need).map(([k, n]) => `<span class="${(m[k] || 0) >= n ? '' : 'lack'}">${C.MATS[k].icon}${m[k] || 0}/${n}</span>`).join(' ')}</span><button data-expand="1"${ok ? '' : ' disabled'}>넓히기</button></div><p class="wp-tip">재료는 밖에서 G로 나무·돌을 캐서 모아요 · 넓힌 칸은 3D 집에서만 보여요</p>`;
+}
 function decoPanelBody() {
   const S = OH().S() || {}, d = decoCell(), inv = S.inventory || {};
   const here = d.items.map(o => `<div class="wp-it"><span class="ic">${C.ITEMS[o.kind].icon || `<i style="display:inline-block;width:20px;height:20px;border-radius:5px;background:${C.ITEMS[o.kind].color || '#ccc'}"></i>`}</span><b>${C.ITEMS[o.kind].name}</b><button data-pick="${o.id}">치우기</button></div>`).join('');
@@ -1415,13 +1437,19 @@ function decoPanelBody() {
   return `<p class="wp-tip">🛋️ 앞에 노란 칸(${d.gx}, ${d.gy})에 놓아요 · 걸어 다니며 칸을 골라요 · 벽장식은 뒷벽에 걸려요</p>`
     + (here ? `<h4>앞 칸에 있는 것</h4><div class="wp-grid">${here}</div>` : '')
     + `<h4>가방 속 가구 <span>${own.length}가지</span></h4>` + (own.length ? `<div class="wp-grid">${own.map(k => `<div class="wp-it"><span class="ic">${C.ITEMS[k].icon || `<i style="display:inline-block;width:20px;height:20px;border-radius:5px;background:${C.ITEMS[k].color || '#ccc'}"></i>`}</span><b>${C.ITEMS[k].name}</b><span>×${inv[k]}</span><button data-place="${k}">놓기</button></div>`).join('')}</div>` : '<p class="wp-tip">가구가 없어요 · 오른쪽 🛒 상점 탭이나 떠돌이 상인에게서 사요</p>')
+    + expandBody()
     + `<h4>벽지</h4><div class="wp-sw">${C.WALL_COLORS.map((c, i) => `<button data-paint="wall:${i}" style="background:${c}" class="${(S.wall || 0) === i ? 'on' : ''}"></button>`).join('')}</div>`
     + `<h4>바닥</h4><div class="wp-sw">${C.FLOOR_COLORS.map((c, i) => `<button data-paint="floor:${i}" style="background:${c}" class="${(S.floor || 0) === i ? 'on' : ''}"></button>`).join('')}</div>`;
 }
 async function decoClick(t) {
   const o = OH();
-  if (t.dataset.place) { const d = decoCell(), it = C.ITEMS[t.dataset.place]; const r = await o.act('place', { kind: t.dataset.place, x: d.gx, y: it.layer === 'wall' ? C.HOUSE.y0 : d.gy }); if (r) chime(3); return true; }
-  if (t.dataset.pick) { const r = await o.act('pickup', { id: +t.dataset.pick }); if (r) chime(1); return true; }
+  if (t.dataset.place) {
+    const d = decoCell(), k = t.dataset.place, it = C.ITEMS[k], wall = it.layer === 'wall';
+    const r = (wall ? d.gx >= 2 && d.gx <= 10 : C.isInside(d.gx, d.gy)) ? await o.act('place', { kind: k, x: d.gx, y: wall ? C.HOUSE.y0 : d.gy }) : await o.act('walk', { kind: 'place3', item: k, x: d.gx, y: wall ? -99 : d.gy });
+    if (r) chime(3); return true;
+  }
+  if (t.dataset.pick) { const id = +t.dataset.pick, r3 = homeItems().find(o => o.id === id && o.r3); const r = r3 ? await o.act('walk', { kind: 'pick3', id }) : await o.act('pickup', { id }); if (r) chime(1); return true; }
+  if (t.dataset.expand) { const r = await o.act('walk', { kind: 'expand' }); if (r) { fanfare(); roomKey = ''; banner = { icon: '🏡', title: '집이 넓어졌어요!', sub: room3().name, at: performance.now() }; } return true; }
   if (t.dataset.paint) { const [w, i] = t.dataset.paint.split(':'); const r = await o.act('paint', { what: w, idx: +i }); if (r) chime(5); return true; }
   return false;
 }
@@ -1635,7 +1663,7 @@ let lastPV = null;
 const lampBuf = new Float32Array(32);
 function setLights(L) {
   lampBuf.fill(0); let src = [], k = 0;
-  if (indoor) { src = homeItems().filter(o => C.ITEMS[o.kind].light).map(o => C.ITEMS[o.kind].layer === 'wall' ? [cellX(o.x), 2.1, wallZ() + 0.4, C.ITEMS[o.kind].light] : [cellX(o.x), 1.1, cellZ(o.y), C.ITEMS[o.kind].light]); k = 0.35 + cur.emit * 0.65; }
+  if (indoor) { src = homeItems().filter(o => C.ITEMS[o.kind].light).map(o => C.ITEMS[o.kind].layer === 'wall' ? [cellX(o.x), 2.1, wallZ() + 0.4, C.ITEMS[o.kind].light] : [cellX(o.x), 1.1, cellZ(o.y), C.ITEMS[o.kind].light]).concat(roomLights).map(l => [...l, (l[0] - me3.x) ** 2 + (l[2] - me3.z) ** 2]).sort((a, b) => a[4] - b[4]); k = 0.35 + cur.emit * 0.65; }
   else { src = lamps.map(l => [l[0], l[1], l[2], 1, (l[0] - me3.x) ** 2 + (l[2] - me3.z) ** 2]).sort((a, b) => a[4] - b[4]).slice(0, 8); k = Math.max(0, cur.emit - 0.08); }
   src.slice(0, 8).forEach((l, i) => lampBuf.set([l[0], l[1], l[2], l[3]], i * 4));
   if (L.uLamp) gl.uniform4fv(L.uLamp, lampBuf); if (L.uLampK) gl.uniform1f(L.uLampK, k);
@@ -1660,7 +1688,7 @@ function frame(tMs) {
     const cp = Math.cos(me3.pitch), d = [-Math.sin(me3.yaw) * cp, Math.sin(me3.pitch), -Math.cos(me3.yaw) * cp], dist = boat ? 5 : 4.4;
     let cx = me3.x - d[0] * dist, cy = me3.y + 0.25 - d[1] * dist, cz = me3.z - d[2] * dist;
     const gy = indoor ? 0.45 : Math.max(height(cx, cz), onDeck(cx, cz) ? 0.42 : -9, 0) + 0.45; if (cy < gy) cy = gy;
-    if (indoor) { cx = Math.max(-6.9, Math.min(6.9, cx)); cz = Math.max(-5.3, Math.min(5.35, cz)); cy = Math.min(3.1, cy); }
+    if (indoor) { const B = roomB(); cx = Math.max(B.X0 + 0.4, Math.min(B.X1 - 0.4, cx)); cz = Math.max(B.Z0 + 0.4, Math.min(5.35, cz)); cy = Math.min(3.1, cy); }
     camP = [cx, cy, cz];
   }
   const view = M.mul(M.mul(M.rotX(-me3.pitch + dip), M.rotY(-me3.yaw + shk)), M.tr(-camP[0], -camP[1], -camP[2]));

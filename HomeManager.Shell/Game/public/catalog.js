@@ -332,6 +332,7 @@
       { id: 'request10', name: '친절한 이웃', icon: '📦', stat: 'request3d', n: 10, reward: 100 },
       { id: 'travel4', name: '네 곳 모두 여행', icon: '🧳', stat: 'placevisit', n: 4, reward: 120 },
       { id: 'wish10', name: '별똥별 소원 10번', icon: '🌠', stat: 'wish3d', n: 10, reward: 100 },
+      { id: 'expand1', name: '집을 넓혔어요', icon: '🏡', stat: 'expand3d', n: 1, reward: 100 },
       { id: 'gather100', name: '부지런한 나무꾼', icon: '🪓', stat: 'gather3d', n: 100, reward: 100 },
       { id: 'craft10', name: '손재주 좋은 우리', icon: '🔨', stat: 'craft3d', n: 10, reward: 120 },
       { id: 'walkall2', name: '여행 사진 15곳', icon: '🖼️', stat: 'walkviews', n: 15, reward: 200 },
@@ -431,7 +432,14 @@
       iron: { name: '철광석', icon: '🔩', sell: 30 }, gold: { name: '금덩이', icon: '🥇', sell: 150 },
       clay: { name: '찰흙', icon: '🟤', sell: 12 }, sap: { name: '나무 수액', icon: '🍯', sell: 20 },
     },
-    GATHER: { perNode: 3, dayCap: 80 },   // 나무·바위 하나에 하루 3번, 하루 전체 80번
+    GATHER: { perNode: 3, dayCap: 80 },
+    // 🏠 3D 집 넓히기: 2D 집 칸(x 2~10, y 2~8)은 그대로, 넓힌 칸은 state.room3.items에 따로 (y -99 = 뒷벽 장식)
+    ROOM3: [
+      { x0: 2, x1: 10, y0: 2, name: '처음 우리집' },
+      { x0: 0, x1: 12, y0: 2, name: '양옆으로 넓은 집', coins: 800, need: { wood: 30, stone: 20 } },
+      { x0: 0, x1: 12, y0: -1, name: '뒤로도 넓은 집', coins: 2000, need: { wood: 60, stone: 40, iron: 5 } },
+      { x0: -2, x1: 14, y0: -1, name: '커다란 우리집', coins: 4000, need: { wood: 100, stone: 80, iron: 10, gold: 2 } },
+    ],   // 나무·바위 하나에 하루 3번, 하루 전체 80번
     // 🔨 만들기: tool = 3D 도구(하나만), item = 우리집 가구 (가방으로)
     CRAFT: {
       axe: { tool: 1, name: '튼튼한 도끼', icon: '🪓', need: { wood: 5, stone: 3 }, desc: '나무를 한 번에 2개씩 베요' },
@@ -900,8 +908,14 @@
     { at: 50, name: '새 보금자리', reward: 30 }, { at: 120, name: '포근한 집', reward: 60 }, { at: 250, name: '아늑한 집', reward: 120 },
     { at: 450, name: '사랑스러운 집', reward: 200 }, { at: 800, name: '꿈의 집', reward: 400 }, { at: 1300, name: '우리만의 궁전', reward: 700 },
   ];
+  C.room3 = state => C.ROOM3[Math.max(0, Math.min(C.ROOM3.length - 1, ((state && state.room3) || {}).lv || 0))];
+  // 넓힌 집에서만 생긴 칸인지 (2D 집 안 칸은 아님)
+  C.room3Extra = function (state, x, y) {
+    const r = C.room3(state);
+    return Number.isInteger(x) && Number.isInteger(y) && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= 8 && !C.isInside(x, y);
+  };
   C.cozy = function (state) {
-    const items = state.items || [];
+    const items = (state.items || []).concat((state.room3 && state.room3.items) || []);
     const kinds = new Set(items.map(o => o.kind)).size;
     return Math.floor(items.reduce((a, o) => a + ((C.ITEMS[o.kind] || {}).price || 0), 0) / 10) + kinds * 3;
   };
