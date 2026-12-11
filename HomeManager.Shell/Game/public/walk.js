@@ -992,7 +992,7 @@ function lifeInteract() {
   if (fishing) {
     const F = fishing;
     if (F.phase === 'bite') {
-      const f = F.f, it = f.it, size = Math.round(it.sz[0] + (it.sz[1] - it.sz[0]) * Math.min(1, f.sk * 0.8 + Math.random() * 0.35));
+      const f = F.f, it = f.it, mm = mateNear(), size = Math.round(it.sz[0] + (it.sz[1] - it.sz[0]) * Math.min(1, f.sk * 0.8 + Math.random() * 0.35 + (mm && mm.d < 14 ? 0.15 : 0)));
       F.got = true; life.fish = life.fish.filter(x => x !== f); fishing = null; shake = 0.25;
       lifeCatch('fish', f.key, { size });
     } else endFish('너무 일찍 당겼어요! 물고기가 놀라서 도망갔어요');
@@ -1154,7 +1154,8 @@ function lifeDraw(drawMesh, T) {
 }
 function lifePts(pts, T) {
   if (!life) return;
-  for (const b of life.bugs) if (b.key === 'b_firefly') pts.push(b.x, b.y, b.z, 0.85, 1, 0.45, 0.7 + 0.3 * Math.sin(T * 4 + b.ph), 1.4);
+  for (const b of life.bugs) { if (b.key === 'b_firefly') pts.push(b.x, b.y, b.z, 0.85, 1, 0.45, 0.7 + 0.3 * Math.sin(T * 4 + b.ph), 1.4); if (b.it.sell >= 200 && !b.flee) pts.push(b.x + Math.sin(T * 3 + b.ph) * 0.3, b.y + 0.35 + Math.sin(T * 5) * 0.1, b.z, 1, 0.95, 0.6, 0.5 + 0.5 * Math.sin(T * 7 + b.ph), 0.7); }
+  for (const f of life.fish) if (f.it.sell >= 250 && !f.flee) pts.push(f.x, -0.1, f.z, 1, 0.95, 0.7, 0.3 + 0.3 * Math.sin(T * 4 + f.ph), 1.1);
   for (const s of life.digs) if (!todayList('dig').includes(PL + ':' + s.i)) pts.push(s.x, groundY(s.x, s.z) + 0.25, s.z, 1, 0.9, 0.6, 0.25 + 0.25 * Math.sin(T * 3 + s.i), 0.9);
   if (digAnim > 0) for (let i = 0; i < 8; i++) { const f = fwd(), a = i * 0.8 + T * 3; pts.push(me3.x + f[0] * 1.2 + Math.cos(a) * 0.4, groundY(me3.x, me3.z) + 0.2 + (0.7 - digAnim) * 1.5 - (i % 3) * 0.1, me3.z + f[2] * 1.2 + Math.sin(a) * 0.4, 0.6, 0.45, 0.3, 0.8, 0.5); }
 }
@@ -1164,7 +1165,11 @@ function lifeHud(c, W, H, k, font, T) {
     const d = Math.hypot(n.x - me3.x, n.z - me3.z); if (d > 18) continue;
     const p = project(n.x, groundY(n.x, n.z) + (n.v.kind === 'rabbit' ? 2.5 : 2.05), n.z); if (!p) continue;
     c.font = font(12, true); const label = `${n.v.shop ? '🪙 ' : ''}${n.v.name}`, tw = c.measureText(label).width + 14 * k;
-    c.globalAlpha = Math.min(1, (18 - d) / 6); c.fillStyle = 'rgba(255,250,240,.9)'; c.fillRect(p[0] - tw / 2, p[1] - 10 * k, tw, 20 * k); c.fillStyle = '#5a4036'; c.fillText(label, p[0], p[1]); c.globalAlpha = 1;
+    c.globalAlpha = Math.min(1, (18 - d) / 6); c.fillStyle = 'rgba(255,250,240,.9)'; c.fillRect(p[0] - tw / 2, p[1] - 10 * k, tw, 20 * k); c.fillStyle = '#5a4036'; c.fillText(label, p[0], p[1]);
+    const fr = (wst().friend || {})[n.v.id] || 0, want = !n.v.shop && C.lifeRequest && C.lifeRequest(n.v.id, OH().today()), reqDone = todayList('req').includes(n.v.id);
+    const em = dlg && dlg.n === n ? '' : want && !reqDone && (wst().bag || {})[want] > 0 ? '❗' : tod() === 'night' && !n.v.shop && !n.mv ? (Math.sin(T * 1.5 + n.ph) > 0 ? '💤' : '') : (Math.sin(T * 0.7 + n.ph) > 0.6 ? (fr >= 20 ? '💕' : '♪') : '');
+    if (em) { c.font = `${Math.round(18 * k)}px 'Segoe UI Emoji',sans-serif`; c.fillText(em, p[0] + tw / 2 + 4 * k, p[1] - 12 * k + Math.sin(T * 3) * 2 * k); }
+    c.globalAlpha = 1;
   }
   // 낚싯줄
   if (fishing) { const p = project(fishing.x, 0.1, fishing.z); if (p) { c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 1.2 * k; c.beginPath(); c.moveTo(W * 0.74, H); c.quadraticCurveTo(W * 0.7, H * 0.4, p[0], p[1]); c.stroke(); c.strokeStyle = '#6b4a32'; c.lineWidth = 7 * k; c.beginPath(); c.moveTo(W * 0.8, H * 1.02); c.lineTo(W * 0.72, H * 0.72); c.stroke(); }

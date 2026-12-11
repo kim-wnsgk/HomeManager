@@ -1103,7 +1103,7 @@ const ACTIONS = {
         if (Object.keys(L).filter(k => L[k].cat === it.cat).every(k => w.dex[k])) { done = true; state.coins += 300; addLove(10); const t = `🏆 ${C.LIFE_CAT[it.cat]} 도감을 다 채웠어요! +300코인 💗+10`; sysChat(t); notice(t); }
       }
       const mate = p.walk && [...players.values()].find(q => q.name !== p.name && q.walk && q.walk.pl === pl && Date.now() - q.walk.at < 5000 && Math.hypot(q.walk.x - p.walk.x, q.walk.z - p.walk.z) < 14);
-      if (mate) love = addLove(1, 'life', 15);
+      if (mate) { love = addLove(1, 'life', 15); if (it.sell < 250) notice(`${it.icon} ${p.name}님이 ${josa(it.name, '을', '를')} ${it.cat === 'fish' ? '낚았어요' : it.cat === 'bug' ? '잡았어요' : it.cat === 'fruit' ? '땄어요' : '캤어요'}${size ? ` (${size}cm)` : ''}`, p.pid); }
       if (it.sell >= 250) sysChat(`✨ ${p.name}님이 산책길에서 ${it.icon} ${josa(it.name, '을', '를')} 찾았어요${size ? ` (${size}cm)` : ''}!`);
       checkAchievements();
       return { data: { key, size, n, first, bonus, done, love, record, dex: Object.keys(w.dex).length } };
