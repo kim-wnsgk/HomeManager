@@ -841,7 +841,10 @@ function lifeSetup() {
   lifeMeshes();
   const w = worlds[PL] || {};
   if (!w.life) {
-    const npcs = (C.VILLAGERS || []).filter(v => v.pl === PL).map(v => {
+    const mt = C.merchantToday && C.merchantToday(OH().today());
+    const vs = (C.VILLAGERS || []).filter(v => v.pl === PL);
+    if (mt && mt.pl === PL && C.MERCHANT) { const p = pathPt(Math.PI / 2 + 0.45), dx = -p[0], dz = -p[1], l = Math.hypot(dx, dz) || 1; vs.push({ ...C.MERCHANT, pl: PL, home: [p[0] + dx / l * 6, p[1] + dz / l * 6], merchant: true, shop: true }); }
+    const npcs = vs.map(v => {
       const [x, z] = v.home;
       let b = 0, bd = 1e9; PATH.forEach((p, i) => { const d = Math.hypot(p[0] - x, p[1] - z); if (d < bd) { bd = d; b = i; } });
       const face = Math.atan2(-(PATH[b][0] - x), -(PATH[b][1] - z));
@@ -1093,7 +1096,8 @@ function talkTo(n) {
   lines.push(tod() === 'night' ? `${o.me().name}! 이 밤에 산책이라니, 낭만적이다~` : fr > 20 ? `${o.me().name}! 기다리고 있었어 💕` : `안녕, ${o.me().name}!`);
   lines.push(v.lines[Math.floor(Math.random() * v.lines.length)].replace('{mate}', mateName));
   dlg = { n, lines, i: 0, at: performance.now() };
-  o.act('walk', { kind: 'talk', npc: v.id, pl: PL }).then(r => { if (r && r.data && !r.data.again && dlg && dlg.n === n) { dlg.fr = r.data.friend; if (r.data.gift) dlg.lines.push(`이거 선물이야! ${r.data.gift} 🎁 (우리집 가방에 넣어 뒀어)`); } });
+  if (!v.merchant) o.act('walk', { kind: 'talk', npc: v.id, pl: PL }).then(r => { if (r && r.data && !r.data.again && dlg && dlg.n === n) { dlg.fr = r.data.friend; if (r.data.gift) dlg.lines.push(`이거 선물이야! ${r.data.gift} 🎁 (우리집 가방에 넣어 뒀어)`); } });
+  if (v.merchant) { lines.push('오늘의 물건을 보여 드릴게요~ 🛍️'); dlg.merchant = true; return; }
   if (v.shop) { lines.push('뭐 팔러 왔어? 가방을 열어 볼게!'); dlg.shop = true; return; }
   const want = C.lifeRequest && C.lifeRequest(v.id, o.today());
   if (!want) return;
@@ -1116,13 +1120,14 @@ function nextLine() {
     });
     return;
   }
-  const shop = d.shop; dlg = null;
-  if (shop) openPanel('shop');
+  const shop = d.shop, mer = d.merchant; dlg = null;
+  if (mer) openPanel('merchant');
+  else if (shop) openPanel('shop');
 }
 // ---- 가방 · 도감 · 팔기 (화면 오른쪽 창) ----
 function openPanel(tab) {
   if (document.pointerLockElement === cv) document.exitPointerLock();
-  panel = { tab: tab || 'bag', shop: tab === 'shop' };
+  panel = { tab: tab || 'bag', shop: tab === 'shop', merchant: tab === 'merchant' };
   renderPanel();
 }
 function closePanel() { panel = null; const el = document.getElementById('walkPanel'); if (el) el.classList.add('hide'); }
@@ -1130,7 +1135,7 @@ function renderPanel() {
   const el = document.getElementById('walkPanel'); if (!el || !panel) return;
   el.classList.remove('hide');
   const L = LIFE(), w = wst(), bag = w.bag || {}, dex = w.dex || {}, fr = w.friend || {};
-  const tabs = [['travel', '🧳 여행'], ['bag', '🎒 가방'], ['dex', '📖 도감'], ['friends', '🐾 주민']].concat(panel.shop ? [['shop', '🪙 팔기']] : []);
+  const tabs = [['travel', '🧳 여행'], ['bag', '🎒 가방'], ['dex', '📖 도감'], ['friends', '🐾 주민']].concat(panel.merchant ? [['merchant', '🛍️ 방울']] : panel.shop ? [['shop', '🪙 팔기']] : []);
   let body = '';
   const items = Object.keys(L).filter(k => bag[k] > 0);
   if (panel.tab === 'bag' || panel.tab === 'shop') {
@@ -1138,11 +1143,14 @@ function renderPanel() {
     body = items.length ? `<div class="wp-grid">${items.map(k => `<div class="wp-it" title="${L[k].name}"><span class="ic">${L[k].icon}</span><b>${L[k].name}</b><span>×${bag[k]} · 🪙${L[k].sell}</span>${panel.tab === 'shop' ? `<button data-sell="${k}">1개</button><button data-sellall="${k}">모두</button>` : ''}</div>`).join('')}</div>`
       + (panel.tab === 'shop' ? `<button class="wp-big" data-sellevery="1">🪙 전부 팔기 (+${total}코인)</button>` : `<p class="wp-tip">팔려면 상점 주인(🐿️ 도토리 · 🐦 갈매)에게 말을 걸어요 · 전부 팔면 +${total}코인</p>`)
       : `<p class="wp-tip">가방이 비었어요.<br>🎣 물가에서 낚시 · 🦋 살금살금 곤충 잡기 · 🌳 나무 흔들기 · ✕ 자리 파기</p>`;
+  } else if (panel.tab === 'merchant') {
+    const mt = C.merchantToday(OH().today());
+    body = `<p class="wp-tip">🛍️ 떠돌이 상인 방울의 오늘 물건 · 내일은 다른 곳에 나타나요</p><div class="wp-grid">${mt.items.map(x => { const it = C.ITEMS[x.k]; return `<div class="wp-it"><span class="ic">${it.icon}</span><b>${it.name}</b><span>🪙 ${x.price}</span><button data-buy="${x.k}">사기</button></div>`; }).join('')}</div><p class="wp-tip">산 가구는 우리집 꾸미기 탭에 들어가요</p>`;
   } else if (panel.tab === 'travel') {
     const o = OH(), where = {};
     for (const p of o.others()) if (p.name !== o.me().name && p.walk && o.now() - p.walk.at < 8000) (where[p.walk.pl || 'valley'] = where[p.walk.pl || 'valley'] || []).push(p.name);
     const DESC = { valley: '호수 · 벚꽃 언덕 · 소나무 숲 · 우리집', beach: '파도 · 등대 · 잔교 낚시 · 바닷가 마을', field: '풍차 · 해바라기 밭 · 연못 · 빨간 헛간', snow: '늘 눈 오는 마을 · 오두막 · 얼음 호수 · 연어' };
-    body = PLACE_KEYS.map(k => `<button class="wp-place${k === PL ? ' on' : ''}" data-go="${k}"><b>${PLACES[k].name}</b><span>${DESC[k]}</span>${where[k] ? `<em>👫 ${where[k].join(', ')}님이 여기 있어요</em>` : ''}${k === PL ? '<em class="here">📍 지금 여기</em>' : ''}</button>`).join('') + '<p class="wp-tip">M 키로 열고 닫아요 · 같은 곳에 있어야 서로 보이고 손잡을 수 있어요</p>';
+    body = PLACE_KEYS.map(k => `<button class="wp-place${k === PL ? ' on' : ''}" data-go="${k}"><b>${PLACES[k].name}</b><span>${DESC[k]}</span>${where[k] ? `<em>👫 ${where[k].join(', ')}님이 여기 있어요</em>` : ''}${k === PL ? '<em class="here">📍 지금 여기</em>' : ''}</button>`).join('') + `<p class="wp-tip">🛍️ 오늘 떠돌이 상인 방울은 <b>${PLACES[C.merchantToday(OH().today()).pl].name}</b>에 있어요<br>M 키로 열고 닫아요 · 같은 곳에 있어야 서로 보이고 손잡을 수 있어요</p>`;
   } else if (panel.tab === 'dex') {
     const keys = Object.keys(L), got = keys.filter(k => dex[k]).length;
     body = `<p class="wp-tip">📖 ${got}/${keys.length}종 · 처음 잡으면 보너스 코인, 한 종류를 다 모으면 +300코인 💗+10</p>` + Object.entries(C.LIFE_CAT).map(([cat, name]) => {
@@ -1163,6 +1171,7 @@ function renderPanel() {
     if (t.dataset.sell) r = await OH().act('walk', { kind: 'sell', key: t.dataset.sell });
     if (t.dataset.sellall) r = await OH().act('walk', { kind: 'sell', key: t.dataset.sellall, many: 1 });
     if (t.dataset.sellevery) r = await OH().act('walk', { kind: 'sell', all: 1 });
+    if (t.dataset.buy) r = await OH().act('walk', { kind: 'buy', item: t.dataset.buy });
     if (r) { chime(5); setTimeout(renderPanel, 150); }
   };
 }
@@ -1219,7 +1228,7 @@ function lifeHud(c, W, H, k, font, T) {
   if (life) for (const n of life.npcs) {
     const d = Math.hypot(n.x - me3.x, n.z - me3.z); if (d > 18) continue;
     const p = project(n.x, groundY(n.x, n.z) + (n.v.kind === 'rabbit' ? 2.5 : 2.05), n.z); if (!p) continue;
-    c.font = font(12, true); const label = `${n.v.shop ? '🪙 ' : ''}${n.v.name}`, tw = c.measureText(label).width + 14 * k;
+    c.font = font(12, true); const label = `${n.v.merchant ? '🛍️ ' : n.v.shop ? '🪙 ' : ''}${n.v.name}`, tw = c.measureText(label).width + 14 * k;
     c.globalAlpha = Math.min(1, (18 - d) / 6); c.fillStyle = 'rgba(255,250,240,.9)'; c.fillRect(p[0] - tw / 2, p[1] - 10 * k, tw, 20 * k); c.fillStyle = '#5a4036'; c.fillText(label, p[0], p[1]);
     const fr = (wst().friend || {})[n.v.id] || 0, want = !n.v.shop && C.lifeRequest && C.lifeRequest(n.v.id, OH().today()), reqDone = todayList('req').includes(n.v.id);
     const em = dlg && dlg.n === n ? '' : want && !reqDone && (wst().bag || {})[want] > 0 ? '❗' : tod() === 'night' && !n.v.shop && !n.mv ? (Math.sin(T * 1.5 + n.ph) > 0 ? '💤' : '') : (Math.sin(T * 0.7 + n.ph) > 0.6 ? (fr >= 20 ? '💕' : '♪') : '');

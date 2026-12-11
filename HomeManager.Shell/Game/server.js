@@ -1108,6 +1108,13 @@ const ACTIONS = {
       checkAchievements();
       return { data: { key, size, n, first, bonus, done, love, record, dex: Object.keys(w.dex).length } };
     }
+    if (b.kind === 'buy') {
+      const mt = C.merchantToday(td), it = mt.items.find(x => x.k === b.item);
+      if (!it) return '오늘은 그 물건이 없어요';
+      if (state.coins < it.price) return `코인이 부족해요 (${it.price}코인 필요)`;
+      state.coins -= it.price; give(state.inventory, it.k); bump('merchant3d');
+      return { msg: `🛍️ ${C.ITEMS[it.k].icon} ${josa(C.ITEMS[it.k].name, '을', '를')} 샀어요 · 꾸미기 탭에서 놓아 보세요` };
+    }
     if (b.kind === 'wish') {
       const k = 'wish:' + p.name, n = w.talk.got.filter(x => x === k).length;
       if (n >= 3) return { msg: '🌠 오늘 소원은 세 번까지예요. 내일 밤에 또 빌어요' };

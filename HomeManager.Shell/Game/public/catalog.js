@@ -444,6 +444,10 @@
         lines: ['따뜻한 데 들어와요~ 사 줄게요', '빙어 튀김 해 먹으면 맛있다냥', '눈 오는 날엔 장사가 잘 돼요'] },
     ],
     FRIEND_STEP: 10,     // 친해짐 10마다 선물
+    // 🛍️ 떠돌이 상인: 날마다 다른 여행지에 나타나 특별한 가구를 팔아요
+    MERCHANT: { id: 'bangul', name: '방울', kind: 'cat', body: [0.96, 0.95, 0.98], acc: [0.6, 0.42, 0.9], hi: '떠돌이 상인',
+      lines: ['어머, 손님! 오늘은 여기 들렀어요~', '내일은 또 다른 곳에 가 있을 거예요', '좋은 물건은 금방 떠나요, 후훗'] },
+    MERCHANT_POOL: ['telescope', 'guitar', 'fountain', 'tent', 'campfire', 'globe', 'lantern', 'teddy', 'piano', 'carousel', 'ferris', 'chapel', 'castle', 'clock', 'mirror', 'radio', 'coffee', 'frame', 'tulip', 'parasol'],
     FRIEND_GIFTS: ['plant', 'vase', 'teddy', 'lantern', 'guitar', 'telescope', 'campfire', 'tent', 'globe', 'fountain'],
   };
 
@@ -771,6 +775,13 @@
     cloudy: { name: '흐림', icon: '☁️' },
     rain: { name: '비', icon: '🌧️', desc: '비가 와서 밭이 저절로 촉촉해요' },
     snow: { name: '눈', icon: '❄️' },
+  };
+  // 🛍️ 오늘 떠돌이 상인이 있는 곳과 파는 물건
+  C.merchantToday = function (dateKey) {
+    let h = C.hash('merchant' + dateKey);
+    const pool = C.MERCHANT_POOL.filter(k => C.ITEMS[k]), items = [];
+    while (items.length < 3 && pool.length) { items.push(pool.splice(h % pool.length, 1)[0]); h = C.hash(String(h)); }
+    return { pl: ['valley', 'beach', 'field', 'snow'][C.hash('mpl' + dateKey) % 4], items: items.map(k => ({ k, price: Math.max(10, Math.round(C.ITEMS[k].price * 0.8)) })) };
   };
   // 🐾 주민의 오늘 부탁 (그 여행지에서 흔히 잡히는 것)
   C.lifeRequest = function (vid, dateKey) {
