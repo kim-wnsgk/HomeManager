@@ -1014,7 +1014,7 @@ const ACTIONS = {
     if (b.off) { p.walk = null; dirtyPlayers = true; return { quiet: true }; }
     const num = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v) || 0));
     const now = Date.now();
-    const pl = ['valley', 'beach', 'field', 'snow'].includes(b.pl) ? b.pl : 'valley';
+    const pl = C.PLACE_IDS.includes(b.pl) ? b.pl : 'valley';
     if (pl === 'beach' && (!p.walk || p.walk.pl !== 'beach')) bump('beachvisit');
     if (!state.walk.places) state.walk.places = {};
     if (!state.walk.places[pl]) { state.walk.places[pl] = 1; bump('placevisit'); checkAchievements(); }
@@ -1041,7 +1041,7 @@ const ACTIONS = {
     if (w.day.date !== today()) w.day = { date: today(), got: {} };
     if (b.kind === 'clover') {
       const id = Math.floor(Number(b.id));
-      if (!(id >= 0 && id < C.WALK.clovers * 4)) return '없는 클로버예요';
+      if (!(id >= 0 && id < C.WALK.clovers * C.PLACE_IDS.length)) return '없는 클로버예요';
       const pi = Math.floor(id / C.WALK.clovers), lo = pi * C.WALK.clovers;
       const got = (w.day.got[p.name] = w.day.got[p.name] || []);
       if (got.includes(id)) return { quiet: true };
@@ -1051,7 +1051,7 @@ const ACTIONS = {
       const mine = got.filter(i => i >= lo && i < lo + C.WALK.clovers).length;
       const all = mine === C.WALK.clovers;
       if (all) { state.coins += 20; addLove(3); }
-      const what = ['🍀 네잎클로버', '🐚 조개껍데기', '🌼 들꽃', '❄️ 눈꽃 결정'][pi];
+      const what = ['🍀 네잎클로버', '🐚 조개껍데기', '🌼 들꽃', '❄️ 눈꽃 결정', '🍁 단풍잎'][pi];
       return { msg: all ? `${josa(what, '을', '를')} 오늘 다 모았어요! +${C.WALK.cloverCoins + 20}코인 💗+3` : `${what} (+${C.WALK.cloverCoins}코인 · ${mine}/${C.WALK.clovers})` };
     }
     if (b.kind === 'view') {
@@ -1067,7 +1067,7 @@ const ACTIONS = {
     const L = C.LIFE, td = today();
     for (const k of ['bag', 'dex', 'friend']) if (!w[k]) w[k] = {};
     for (const k of ['talk', 'req', 'fruit', 'dig', 'cnt']) if (!w[k] || w[k].date !== td) w[k] = { date: td, got: [], by: {}, n: 0 };
-    const pl = ['valley', 'beach', 'field', 'snow'].includes(b.pl) ? b.pl : 'valley';
+    const pl = C.PLACE_IDS.includes(b.pl) ? b.pl : 'valley';
     if (b.kind === 'catch') {
       if (w.cnt.n >= C.LIFE_DAY_CAP) return '오늘은 가방이 꽉 찼어요. 내일 또 와요';
       let key = String(b.key || ''), n = 1;

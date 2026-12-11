@@ -24,16 +24,17 @@ function mulberry(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0
 const hex = h => { const n = parseInt(String(h || '#ff8fab').replace('#', ''), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
 
 // ---------- 땅 모양 ----------
-const PLACES = { valley: { name: '🌳 꽃 골짜기', ic: '🌳' }, beach: { name: '🌊 바닷가 마을', ic: '🌊' }, field: { name: '🌻 해바라기 들판', ic: '🌻' }, snow: { name: '❄️ 눈꽃 마을', ic: '❄️' } };
-const PLACE_KEYS = ['valley', 'beach', 'field', 'snow'];
-const CLOVER_IC = { valley: '🍀', beach: '🐚', field: '🌼', snow: '❄️' };
+const PLACES = { valley: { name: '🌳 꽃 골짜기', ic: '🌳' }, beach: { name: '🌊 바닷가 마을', ic: '🌊' }, field: { name: '🌻 해바라기 들판', ic: '🌻' }, snow: { name: '❄️ 눈꽃 마을', ic: '❄️' }, mount: { name: '⛰️ 단풍 산골', ic: '⛰️' } };
+const PLACE_KEYS = ['valley', 'beach', 'field', 'snow', 'mount'];
+const CLOVER_IC = { valley: '🍀', beach: '🐚', field: '🌼', snow: '❄️', mount: '🍁' };
 let PL = 'valley';
-const LAKES = { valley: { x: 20, z: -15, r: 1 }, beach: { x: 20, z: -15, r: 1 }, field: { x: -24, z: -16, r: 0.8 }, snow: { x: 8, z: -18, r: 1.1 } };
+const LAKES = { valley: { x: 20, z: -15, r: 1 }, beach: { x: 20, z: -15, r: 1 }, field: { x: -24, z: -16, r: 0.8 }, snow: { x: 8, z: -18, r: 1.1 }, mount: { x: -18, z: 6, r: 0.75 } };
 let LAKE = LAKES.valley;
 const pathPt = t => PL === 'beach'
   ? [Math.cos(t) * 70, 18 + Math.sin(t) * 12 + Math.sin(3 * t) * 2]
   : PL === 'field' ? [Math.cos(t) * (60 + 8 * Math.sin(2 * t)), Math.sin(t) * (48 + 6 * Math.cos(3 * t))]
   : PL === 'snow' ? [Math.cos(t) * (50 + 5 * Math.sin(3 * t)), Math.sin(t) * (52 + 4 * Math.cos(2 * t))]
+  : PL === 'mount' ? [Math.cos(t) * (54 + 7 * Math.sin(2 * t)), Math.sin(t) * (47 + 5 * Math.cos(3 * t))]
   : [Math.cos(t) * (56 + 6 * Math.sin(3 * t)), Math.sin(t) * (50 + 5 * Math.cos(2 * t))];
 let PATH = [];
 const makePath = () => Array.from({ length: 240 }, (_, i) => pathPt(i / 240 * Math.PI * 2));
@@ -48,13 +49,14 @@ function height(x, z) {
     if (z > -8) h += Math.max(0, z - 48) ** 2 * 0.012 + Math.max(0, Math.abs(x) - 84) ** 2 * 0.012;
     return h;
   }
-  const sh = PL === 'field' ? 37 : PL === 'snow' ? -53 : 0, amp = PL === 'field' ? 0.55 : PL === 'snow' ? 1.35 : 1, X = x + sh, Z = z - sh * 0.5;
+  const sh = PL === 'field' ? 37 : PL === 'snow' ? -53 : PL === 'mount' ? 21 : 0, amp = PL === 'field' ? 0.55 : PL === 'snow' ? 1.35 : PL === 'mount' ? 1.9 : 1, X = x + sh, Z = z - sh * 0.5;
   const base = amp * (2.2 * Math.sin(X * 0.045) * Math.cos(Z * 0.04) + 1.2 * Math.sin(X * 0.11 + 1.3) * Math.sin(Z * 0.09 + 0.4) + 0.5 * Math.sin((X + Z) * 0.21));
   let h = Math.max(1.6 + 0.6 * base, 0.45);
   const k = 1 - sstep(8, 21, lakeD(x, z));
   h = h * (1 - k) - 2.4 * k;
   const r = Math.hypot(x, z);
-  h += Math.max(0, r - 84) ** 2 * (PL === 'snow' ? 0.012 : 0.006);
+  h += Math.max(0, r - 84) ** 2 * (PL === 'snow' ? 0.012 : PL === 'mount' ? 0.03 : 0.006);
+  if (PL === 'mount') h += Math.max(0, r - 60) ** 1.5 * 0.05 * (1 + 0.6 * Math.sin(Math.atan2(z, x) * 5));   // 둘레가 산
   return h;
 }
 
@@ -253,6 +255,7 @@ const VIEW_DEF = {
   beach: [{ t: -Math.PI / 2 + 0.25, name: '파도 소리 벤치', id: 6 }, { t: 0.12, name: '등대가 보이는 끝', id: 7 }, { t: Math.PI / 2 - 0.35, name: '바닷가 마을 골목', id: 8 }],
   field: [{ t: 0.9, name: '해바라기 길', id: 9 }, { t: 2.6, name: '풍차 언덕', id: 10 }, { t: 3.95, name: '연못 쉼터', id: 11 }],
   snow: [{ t: 1.0, name: '눈꽃 오두막', id: 12 }, { t: 4.4, name: '얼음 호수', id: 13 }, { t: 5.8, name: '별빛 설원', id: 14 }],
+  mount: [{ t: 2.9, name: '단풍 계곡 다리', id: 15 }, { t: 5.3, name: '김 나는 온천', id: 16 }, { t: 3.9, name: '옛 광산 입구', id: 17 }],
 };
 const makeViews = () => VIEW_DEF[PL].map((v, i) => { const p = pathPt(v.t); const q = pathPt(v.t + 0.02); const nx = -(q[1] - p[1]), nz = q[0] - p[0], l = Math.hypot(nx, nz); const sg = PL === 'beach' ? 1 : -1; return { id: v.id != null ? v.id : i, name: v.name, x: p[0] + sg * nx / l * 3.2, z: p[1] + sg * nz / l * 3.2 }; });
 let VIEWS = makeViews();
@@ -288,7 +291,7 @@ function upload(g) {
 
 // ---------- 세상 만들기 ----------
 function buildWorld() {
-  const rnd = mulberry({ beach: 777, field: 4242, snow: 1225 }[PL] || 20261210);
+  const rnd = mulberry({ beach: 777, field: 4242, snow: 1225, mount: 1031 }[PL] || 20261210);
   rockList = []; treeList = []; colliders = []; benches = []; lamps = []; clovers = []; cherryPts = []; flies = []; me3.deck = null;
   const g = new Geo();
   // 땅
@@ -309,6 +312,7 @@ function buildWorld() {
       if (h < 0.55) c = c.map((v, k) => lerp(v, wet[k], sstep(0.55, 0.1, h)));
       if (h < -0.3) c = [0.6, 0.55, 0.42];
     }
+    if (PL === 'mount') { c = c.map((v, k) => lerp(v, [0.62, 0.55, 0.3][k], 0.35 + 0.25 * nz)); if (h > 6) c = c.map((v, k) => lerp(v, [0.55, 0.52, 0.5][k], sstep(6, 12, h))); }
     if (PL === 'snow') { const s = 0.93 + nz * 0.05; c = h < -0.3 ? [0.62, 0.68, 0.74] : [s, s + 0.01, s + 0.05]; }
     if (PL === 'field') { const gold = sstep(0.55, 0.9, 0.5 + 0.5 * Math.sin(x * 0.06 + 1) * Math.cos(z * 0.05 - 0.5)); if (h > 0.75) c = c.map((v, k) => lerp(v * [1.08, 1.02, 0.9][k], [0.86, 0.74, 0.4][k], gold * 0.8)); }
     if (pd < 2.6) c = c.map((v, k) => lerp(v, (PL === 'beach' ? [0.72, 0.55, 0.4] : PL === 'snow' ? [0.7, 0.66, 0.63] : [0.8, 0.7, 0.53])[k], sstep(2.6, 1.4, pd)));
@@ -345,6 +349,7 @@ function buildWorld() {
   if (PL === 'beach') buildBeach(g, rnd, free, tree);
   if (PL === 'field') buildField(g, rnd, free, tree);
   if (PL === 'snow') buildSnow(g, rnd, free, tree);
+  if (PL === 'mount') buildMount(g, rnd, free, tree);
   if (PL === 'valley') for (let k = 0; k < 520; k++) {
     const x = (rnd() - 0.5) * 176, z = (rnd() - 0.5) * 176;
     if (!free(x, z, 4)) continue;
@@ -595,6 +600,58 @@ function buildField(g, rnd, free, tree) {
   for (let k = 0; k < 90; k++) { const t = k / 90 * Math.PI * 2, p = pathPt(t), q = pathPt(t + 0.01), nx = -(q[1] - p[1]), nz = q[0] - p[0], l = Math.hypot(nx, nz); if (k % 9 > 5) continue; const x = p[0] - nx / l * 3.2, z = p[1] - nz / l * 3.2, y = height(x, z); g.box(x, y + 0.45, z, 0.12, 0.9, 0.12, [0.62, 0.46, 0.32]); g.box(x, y + 0.7, z, 0.06, 0.1, 2.2, [0.68, 0.52, 0.36], Math.atan2(q[0] - p[0], q[1] - p[1])); }
 }
 // ❄️ 눈꽃 마을: 눈 덮인 소나무 · 통나무 오두막(굴뚝 연기) · 눈사람
+// ⛰️ 단풍 산골: 단풍·소나무 숲, 광석 바위, 옛 광산, 온천, 산장
+function buildMount(g, rnd, free, tree) {
+  for (let k = 0; k < 560; k++) {
+    const x = (rnd() - 0.5) * 176, z = (rnd() - 0.5) * 176;
+    if (!free(x, z, 4) || rnd() > 0.55) continue;
+    tree(x, z, rnd() < 0.55 ? 'maple' : rnd() < 0.6 ? 'pine' : 'leaf');
+  }
+  // 광석 바위 (반짝이 박힘)
+  for (let k = 0; k < 40; k++) {
+    const x = (rnd() - 0.5) * 150, z = (rnd() - 0.5) * 150; if (!free(x, z, 2.5) || colliders.some(c => Math.hypot(c[0] - x, c[1] - z) < c[2] + 1.5)) continue;
+    const y = height(x, z), s = 0.9 + rnd() * 0.7, rc = [0.55, 0.52, 0.5];
+    g.blob(x, y + 0.15, z, s, rc, rnd, 0.7); g.blob(x - s * 0.5, y + 0.05, z + s * 0.4, s * 0.55, rc.map(v => v * 0.9), rnd, 0.6);
+    for (let q = 0; q < 7; q++) { const a = q * 0.9 + rnd(); g.box(x + Math.cos(a) * s * 0.75, y + 0.2 + rnd() * s * 0.6, z + Math.sin(a) * s * 0.75, 0.16, 0.16, 0.16, q % 3 ? [0.9, 0.6, 0.35] : [1, 0.88, 0.4], a, 0, 0.7); }
+    rockList.push({ i: rockList.length, x, z, y, s, ore: true }); colliders.push([x, z, 0.7 + s * 0.2]);
+  }
+  // 옛 광산 입구 (산비탈) + 수레 길
+  const mv = VIEWS.find(v => v.id === 17) || { x: -45, z: -25 }, mx = mv.x * 1.32, mz = mv.z * 1.32, my = height(mx, mz), ma = Math.atan2(-mx, -mz);
+  const P = (a, b, c) => [mx + a * Math.cos(ma) + c * Math.sin(ma), my + b, mz - a * Math.sin(ma) + c * Math.cos(ma)];
+  g.blob(mx, my + 1.2, mz, 5.5, [0.5, 0.47, 0.44], rnd, 0.8);
+  { const d = P(0, 1.3, 3.6); g.box(d[0], d[1], d[2], 2.6, 2.6, 2.4, [0.06, 0.05, 0.06], ma); }
+  for (const s of [-1.45, 1.45]) { const q = P(s, 1.4, 4.9); g.box(q[0], q[1], q[2], 0.3, 2.8, 0.3, [0.5, 0.34, 0.22], ma); }
+  { const q = P(0, 2.9, 4.9); g.box(q[0], q[1], q[2], 3.4, 0.3, 0.34, [0.5, 0.34, 0.22], ma); const l = P(0, 2.5, 5.1); g.box(l[0], l[1], l[2], 0.3, 0.3, 0.3, [1, 0.8, 0.45], ma, 0, 1); lamps.push(l); }
+  for (let i = 0; i < 10; i++) { const q = P(0, 0.05, 5.4 + i * 1.1); q[1] = height(q[0], q[2]) + 0.05; for (const s of [-0.5, 0.5]) { const r = P(s, 0, 5.4 + i * 1.1); g.box(r[0], q[1] + 0.06, r[2], 0.08, 0.08, 1.1, [0.45, 0.45, 0.5], ma); } g.box(q[0], q[1], q[2], 1.4, 0.08, 0.22, [0.45, 0.32, 0.22], ma); }
+  { const q = P(1.8, 0, 8); q[1] = height(q[0], q[2]); g.box(q[0], q[1] + 0.55, q[2], 1.1, 0.7, 1.6, [0.45, 0.32, 0.22], ma); g.blob(q[0], q[1] + 1.0, q[2], 0.55, [0.6, 0.55, 0.5], rnd, 0.6); for (let k = 0; k < 4; k++) g.box(q[0] + (k % 2 - 0.5) * 0.4, q[1] + 1.15, q[2] + (k - 1.5) * 0.3, 0.15, 0.15, 0.15, [1, 0.85, 0.4], k, 0, 0.6); colliders.push([q[0], q[2], 1.1]); }
+  colliders.push([mx, mz, 5.2]);
+  // 온천: 돌 테두리 + 따뜻한 물 + 김
+  const sv = VIEWS.find(v => v.id === 16) || { x: 30, z: -30 }, sx = sv.x * 0.78, sz = sv.z * 0.78, sy = height(sx, sz);
+  me3.springs = [[sx, sy + 0.25, sz]];
+  g.cone(sx, sy + 0.18, sz, 3.1, 0.02, 18, [0.35, 0.78, 0.78], 0, 0); g.cone(sx, sy + 0.2, sz, 2.6, 0.01, 18, [0.55, 0.9, 0.88], 0, 0);
+  for (let k = 0; k < 16; k++) { const a = k / 16 * 6.283, r = 3.2 + rnd() * 0.3; g.blob(sx + Math.cos(a) * r, sy + 0.2, sz + Math.sin(a) * r, 0.45 + rnd() * 0.25, [0.55, 0.53, 0.52], rnd, 0.6); }
+  { const y = sy; g.box(sx + 4.6, y + 1.0, sz, 0.12, 2, 0.12, [0.5, 0.36, 0.25]); g.box(sx + 4.6, y + 1.9, sz, 1.4, 0.6, 0.08, [0.85, 0.7, 0.5], Math.PI / 2); }
+  colliders.push([sx, sz, 3.0]);
+  // 계곡 다리 (호수 위)
+  { const bx = LAKE.x, bz = LAKE.z + 10.5; for (let i = -5; i <= 5; i++) { const x = bx + i * 0.9, y = 0.55 + Math.cos(i / 5 * 1.2) * 0.5; g.box(x, y, bz, 0.85, 0.12, 2.0, [0.72, 0.3, 0.22]); if (i % 2 === 0) for (const s of [-1, 1]) g.box(x, y + 0.5, bz + s * 0.95, 0.1, 1.0, 0.1, [0.72, 0.3, 0.22]); } g.box(bx, 1.55, bz - 0.95, 9.5, 0.08, 0.08, [0.72, 0.3, 0.22]); g.box(bx, 1.55, bz + 0.95, 9.5, 0.08, 0.08, [0.72, 0.3, 0.22]); }
+  // 산장 두 채
+  for (const [x, z, ry] of [[26, 34, -0.5], [-6, -44, 2.6]]) {
+    if (colliders.some(c => Math.hypot(c[0] - x, c[1] - z) < c[2] + 3)) continue;
+    const y = height(x, z), cs = Math.cos(ry), sn = Math.sin(ry), Q = (a, b, c) => [x + a * cs + c * sn, y + b, z - a * sn + c * cs];
+    g.box(x, y + 1.3, z, 5.0, 2.6, 4.2, [0.6, 0.42, 0.28], ry);
+    for (let i = 0; i < 4; i++) g.box(x, y + 0.3 + i * 0.65, z, 5.2, 0.14, 4.4, [0.48, 0.32, 0.2], ry);
+    g.quad(Q(-2.9, 2.6, -2.5), Q(2.9, 2.6, -2.5), Q(2.9, 4.5, 0), Q(-2.9, 4.5, 0), [0.62, 0.22, 0.18]);
+    g.quad(Q(2.9, 2.6, 2.5), Q(-2.9, 2.6, 2.5), Q(-2.9, 4.5, 0), Q(2.9, 4.5, 0), [0.62, 0.22, 0.18]);
+    g.tri(Q(-2.5, 2.6, -2.1), Q(-2.5, 2.6, 2.1), Q(-2.5, 4.5, 0), [0.6, 0.42, 0.28]); g.tri(Q(2.5, 2.6, 2.1), Q(2.5, 2.6, -2.1), Q(2.5, 4.5, 0), [0.6, 0.42, 0.28]);
+    const d = Q(0, 0.9, -2.15); g.box(d[0], d[1], d[2], 1, 1.8, 0.1, [0.38, 0.24, 0.16], ry);
+    for (const s of [-1.5, 1.5]) { const w = Q(s, 1.6, -2.15); g.box(w[0], w[1], w[2], 0.9, 0.8, 0.1, [1, 0.8, 0.45], ry, 0, 1); }
+    const wp = Q(3.2, 0.5, 0); g.box(wp[0], wp[1], wp[2], 0.9, 1.0, 1.8, [0.55, 0.38, 0.24], ry);   // 장작 더미
+    for (let i = 0; i < 3; i++) { const l = Q(3.2, 0.25 + i * 0.3, -0.92); g.cone(l[0], l[1], l[2], 0.14, 0.02, 6, [0.85, 0.7, 0.45]); }
+    lamps.push([d[0], d[1] + 0.8, d[2]]); colliders.push([x, z, 3.2]);
+  }
+  // 돌탑
+  for (let k = 0; k < 8; k++) { const x = (rnd() - 0.5) * 130, z = (rnd() - 0.5) * 130; if (!free(x, z, 2.5)) continue; const y = height(x, z); let yy = y; for (let i = 0; i < 4; i++) { const s = 0.5 - i * 0.09; g.blob(x, yy + s * 0.5, z, s, [0.62, 0.6, 0.58], rnd, 0.55); yy += s * 0.85; } colliders.push([x, z, 0.6]); }
+}
 function buildSnow(g, rnd, free, tree) {
   for (let k = 0; k < 520; k++) {
     const x = (rnd() - 0.5) * 176, z = (rnd() - 0.5) * 176;
@@ -974,7 +1031,7 @@ function lifeSetup() {
       let b = 0, bd = 1e9; PATH.forEach((p, i) => { const d = Math.hypot(p[0] - x, p[1] - z); if (d < bd) { bd = d; b = i; } });
       const face = Math.atan2(-(PATH[b][0] - x), -(PATH[b][1] - z));
       const n = { v, x, z, ry: face, face, tx: x, tz: z, wait: 1 + Math.random() * 3, ph: Math.random() * 9, mesh: npcMesh(v) };
-      if (v.shop) { n.stall = stallMesh(x, z, face, ({ beach: [0.4, 0.7, 1], field: [1, 0.75, 0.2], snow: [0.5, 0.75, 0.95] })[v.pl] || [0.95, 0.45, 0.45]); colliders.push([x - Math.sin(face) * 1.1, z - Math.cos(face) * 1.1, 1.3]); }
+      if (v.shop) { n.stall = stallMesh(x, z, face, ({ beach: [0.4, 0.7, 1], field: [1, 0.75, 0.2], snow: [0.5, 0.75, 0.95], mount: [0.85, 0.45, 0.25] })[v.pl] || [0.95, 0.45, 0.45]); colliders.push([x - Math.sin(face) * 1.1, z - Math.cos(face) * 1.1, 1.3]); }
       return n;
     });
     // 열매 나무: 활엽수 둘 중 하나, 야자수는 모두
@@ -1483,17 +1540,17 @@ function renderPanel() {
   } else if (panel.tab === 'travel') {
     const o = OH(), where = {};
     for (const p of o.others()) if (p.name !== o.me().name && p.walk && o.now() - p.walk.at < 8000) (where[p.walk.pl || 'valley'] = where[p.walk.pl || 'valley'] || []).push(p.name);
-    const DESC = { valley: '호수 · 벚꽃 언덕 · 소나무 숲 · 우리집', beach: '파도 · 등대 · 잔교 낚시 · 바닷가 마을', field: '풍차 · 해바라기 밭 · 연못 · 빨간 헛간', snow: '늘 눈 오는 마을 · 오두막 · 얼음 호수 · 연어' };
+    const DESC = { valley: '호수 · 벚꽃 언덕 · 소나무 숲 · 우리집', beach: '파도 · 등대 · 잔교 낚시 · 바닷가 마을', field: '풍차 · 해바라기 밭 · 연못 · 빨간 헛간', snow: '늘 눈 오는 마을 · 오두막 · 얼음 호수 · 연어', mount: '단풍 숲 · 광석 바위 · 옛 광산 · 온천 · 계곡 다리' };
     body = PLACE_KEYS.map(k => `<button class="wp-place${k === PL ? ' on' : ''}" data-go="${k}"><b>${PLACES[k].name}</b><span>${DESC[k]}</span>${where[k] ? `<em>👫 ${where[k].join(', ')}님이 여기 있어요</em>` : ''}${k === PL ? '<em class="here">📍 지금 여기</em>' : ''}</button>`).join('') + `<p class="wp-tip">🛍️ 오늘 떠돌이 상인 방울은 <b>${PLACES[C.merchantToday(OH().today()).pl].name}</b>에 있어요<br>M 키로 열고 닫아요 · 같은 곳에 있어야 서로 보이고 손잡을 수 있어요</p>`;
   } else if (panel.tab === 'dex') {
     const keys = Object.keys(L), got = keys.filter(k => dex[k]).length;
     body = `<p class="wp-tip">📖 ${got}/${keys.length}종 · 처음 잡으면 보너스 코인, 한 종류를 다 모으면 +300코인 💗+10</p>` + Object.entries(C.LIFE_CAT).map(([cat, name]) => {
       const ks = keys.filter(k => L[k].cat === cat);
-      return `<h4>${name} <span>${ks.filter(k => dex[k]).length}/${ks.length}</span></h4><div class="wp-grid dex">${ks.map(k => { const it = L[k], d = dex[k]; const where = (it.pl || []).map(p => ({ valley: '골짜기', beach: '바닷가', field: '들판', snow: '눈마을' })[p]).filter(Boolean).join('·'); const when = it.when === 'night' ? '밤' : it.when === 'day' ? '낮' : ''; return d ? `<div class="wp-it"><span class="ic">${it.icon}</span><b>${it.name}</b><span>${d.n}번${d.best ? ` · 최고 ${d.best}cm` : ''}</span></div>` : `<div class="wp-it unk"><span class="ic">❓</span><b>???</b><span>${[where, when].filter(Boolean).join(' ') || '어딘가에'}</span></div>`; }).join('')}</div>`;
+      return `<h4>${name} <span>${ks.filter(k => dex[k]).length}/${ks.length}</span></h4><div class="wp-grid dex">${ks.map(k => { const it = L[k], d = dex[k]; const where = (it.pl || []).map(p => ({ valley: '골짜기', beach: '바닷가', field: '들판', snow: '눈마을', mount: '산골' })[p]).filter(Boolean).join('·'); const when = it.when === 'night' ? '밤' : it.when === 'day' ? '낮' : ''; return d ? `<div class="wp-it"><span class="ic">${it.icon}</span><b>${it.name}</b><span>${d.n}번${d.best ? ` · 최고 ${d.best}cm` : ''}</span></div>` : `<div class="wp-it unk"><span class="ic">❓</span><b>???</b><span>${[where, when].filter(Boolean).join(' ') || '어딘가에'}</span></div>`; }).join('')}</div>`;
     }).join('');
   } else {
     const req = todayList('req');
-    body = (C.VILLAGERS || []).map(v => { const f = fr[v.id] || 0, want = C.lifeRequest(v.id, OH().today()), it = want && L[want]; const lv = Math.floor(f / (C.FRIEND_STEP || 10)); return `<div class="wp-fr"><b>${v.name}</b> <span class="muted">${v.hi} · ${({ valley: '🌳 골짜기', beach: '🌊 바닷가', field: '🌻 들판', snow: '❄️ 눈마을' })[v.pl] || ''}</span><div>💗 친해짐 ${f} <span class="hearts">${'♥'.repeat(Math.min(10, lv))}</span></div>${it ? `<div class="req">${req.includes(v.id) ? '✅ 오늘 부탁 들어줌' : `📦 오늘 부탁: ${it.icon} ${it.name} (가져다주면 코인 + 친해짐)`}</div>` : '<div class="req">🪙 가방 속 물건을 사 줘요</div>'}</div>`; }).join('') + `<p class="wp-tip">하루 한 번 말 걸면 친해짐 +1 · 부탁 들어주면 +3 · ${C.FRIEND_STEP || 10}마다 선물을 줘요</p>`;
+    body = (C.VILLAGERS || []).map(v => { const f = fr[v.id] || 0, want = C.lifeRequest(v.id, OH().today()), it = want && L[want]; const lv = Math.floor(f / (C.FRIEND_STEP || 10)); return `<div class="wp-fr"><b>${v.name}</b> <span class="muted">${v.hi} · ${({ valley: '🌳 골짜기', beach: '🌊 바닷가', field: '🌻 들판', snow: '❄️ 눈마을', mount: '⛰️ 산골' })[v.pl] || ''}</span><div>💗 친해짐 ${f} <span class="hearts">${'♥'.repeat(Math.min(10, lv))}</span></div>${it ? `<div class="req">${req.includes(v.id) ? '✅ 오늘 부탁 들어줌' : `📦 오늘 부탁: ${it.icon} ${it.name} (가져다주면 코인 + 친해짐)`}</div>` : '<div class="req">🪙 가방 속 물건을 사 줘요</div>'}</div>`; }).join('') + `<p class="wp-tip">하루 한 번 말 걸면 친해짐 +1 · 부탁 들어주면 +3 · ${C.FRIEND_STEP || 10}마다 선물을 줘요</p>`;
   }
   el.innerHTML = `<div class="wp-head">${tabs.map(([k, n]) => `<button class="${panel.tab === k ? 'on' : ''}" data-tab="${k}">${n}</button>`).join('')}<button class="x" data-close="1">✕</button></div><div class="wp-body">${body}</div><div class="wp-foot">I 키로 열고 닫아요 · 🪙 ${(OH().S() || {}).coins || 0}코인</div>`;
   el.onclick = async e => {
@@ -1769,10 +1826,11 @@ function frame(tMs) {
     }
   }
   const got = gotClovers();
-  for (const c of clovers) if (!got.has(c.id)) { pts.push(c.x, c.y + Math.sin(T * 2 + c.id) * 0.15, c.z, ...({ beach: [1, 0.75, 0.85], field: [1, 0.9, 0.35], snow: [0.7, 0.85, 1] }[PL] || [0.55, 1, 0.55]), 0.9, 1.4); pts.push(c.x, c.y + Math.sin(T * 2 + c.id) * 0.15, c.z, 1, 1, 1, 0.9, 0.5); }
+  for (const c of clovers) if (!got.has(c.id)) { pts.push(c.x, c.y + Math.sin(T * 2 + c.id) * 0.15, c.z, ...({ beach: [1, 0.75, 0.85], field: [1, 0.9, 0.35], snow: [0.7, 0.85, 1], mount: [1, 0.5, 0.25] }[PL] || [0.55, 1, 0.55]), 0.9, 1.4); pts.push(c.x, c.y + Math.sin(T * 2 + c.id) * 0.15, c.z, 1, 1, 1, 0.9, 0.5); }
   for (const v of VIEWS) pts.push(v.x, groundY(v.x, v.z) + 2.3 + Math.sin(T * 1.5 + v.id) * 0.2, v.z, 1, 0.9, 0.55, 0.8, 1.2);
   if (hand) { const m = mateNear(); if (m) for (let i = 0; i < 6; i++) { const k = ((T * 0.5 + i / 6) % 1); pts.push(lerp(me3.x, m.x, 0.5) + Math.sin(i * 2 + T) * 0.3, groundY(m.x, m.z) + 1.4 + k * 1.6, lerp(me3.z, m.z, 0.5) + Math.cos(i * 2 + T) * 0.3, 1, 0.5, 0.65, 1 - k, 0.7); } }
   lifePts(pts, T);
+  if (PL === 'mount' && me3.springs) for (const sp of me3.springs) for (let i = 0; i < 14; i++) { const k = (T * 0.18 + i / 14) % 1, a = i * 2.4; pts.push(sp[0] + Math.cos(a) * (1.8 - k) + Math.sin(T + i) * 0.3 * k, sp[1] + k * 3.2, sp[2] + Math.sin(a) * (1.8 - k), 0.95, 0.95, 0.97, 0.3 * (1 - k), 2.2 + k * 3); }
   if (PL === 'snow' && me3.chims) for (const ch of me3.chims) for (let i = 0; i < 6; i++) { const k = (T * 0.25 + i / 6) % 1; pts.push(ch[0] + Math.sin(T + i) * 0.3 * k, ch[1] + k * 4, ch[2] + k * 1.2, 0.9, 0.9, 0.95, 0.35 * (1 - k), 1.2 + k * 2); }
   const arr = new Float32Array(pts);
   gl.useProgram(P_PT.p);
