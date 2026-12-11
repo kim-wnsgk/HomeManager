@@ -398,6 +398,7 @@ function buildWorld() {
   built = true;
 }
 function setPlace(pl) {
+  indoor = false;
   PL = pl; LAKE = LAKES[pl] || LAKES.valley; PATH = makePath(); boat = null; VIEWS = makeViews(); auto = false; me3.sit = null;
   const w = worlds[pl];
   if (w && w.world) ({ world, water, colliders, benches, lamps, clovers, cherryPts, flies } = w), me3.deck = w.deck, treeList = w.trees;
@@ -582,6 +583,7 @@ function ensure() {
     if (k === 'v') { cam3 = !cam3; localStorage.setItem('ourhome.cam3', cam3 ? '1' : '0'); say(cam3 ? '🎥 내 캐릭터가 보이는 시점' : '👀 내 눈으로 보는 시점'); }
     if (k === 'q') { const ks = Object.keys(C.SEEDS), cur = OH().seed ? OH().seed() : ks[0], nx = ks[(ks.indexOf(cur) + 1) % ks.length]; OH().setSeed && OH().setSeed(nx); say(`🌱 심을 씨앗: ${C.SEEDS[nx].icon} ${C.SEEDS[nx].name} (${C.SEEDS[nx].cost}코인)`); }
     if (k === 'r') { auto = !auto; me3.sit = null; if (auto) { let b = 0, bd = 1e9; PATH.forEach((p, i) => { const d = Math.hypot(p[0] - me3.x, p[1] - me3.z); if (d < bd) { bd = d; b = i; } }); const f = fwd(), nx = PATH[(b + 3) % PATH.length]; autoI = (f[0] * (nx[0] - PATH[b][0]) + f[2] * (nx[1] - PATH[b][1])) >= 0 ? 1 : -1; me3.autoAt = b; } say(auto ? '🚶 자동 산책을 시작해요 · 마우스로 둘러보세요 (R 또는 걷기 키로 멈춤)' : '🚶 자동 산책을 멈췄어요'); }
+    if (k === 'b') { if (!indoor) { say(PL === 'valley' ? '🏠 우리집 문 앞에서 E로 들어가서 꾸며요' : '🏠 꾸미기는 🌳 골짜기의 우리집 안에서 해요'); return; } if (panel && panel.tab === 'deco') closePanel(); else openPanel('deco'); return; }
     if (k === 'm') { if (panel && panel.tab === 'travel') closePanel(); else openPanel('travel'); return; }
     if (k === 't') { mood = MOOD_KEYS[(MOOD_KEYS.indexOf(mood) + 1) % 3]; say(MOODS[mood].name + ' 로 바꿨어요'); }
     if (k === 'f') { const d = fwd(); addRipple(me3.x + d[0] * 6, me3.z + d[2] * 6, true); }
@@ -671,8 +673,9 @@ function footstep() { const o = OH(); if (!o.sound()) return; try { const a = o.
 // ---------- 움직임 ----------
 const fwd = () => [-Math.sin(me3.yaw), 0, -Math.cos(me3.yaw)];
 function onDeck(x, z) { const d = me3.deck; if (!d) return false; const px = x - d.x0, pz = z - d.z0, along = px * d.ux + pz * d.uz, side = Math.abs(-px * d.uz + pz * d.ux); return along > -1 && along < d.len + 0.5 && side < 1.2; }
-function groundY(x, z) { return onDeck(x, z) ? Math.max(0.42, height(x, z)) : height(x, z); }
+function groundY(x, z) { if (indoor) return 0; return onDeck(x, z) ? Math.max(0.42, height(x, z)) : height(x, z); }
 function walkable(x, z) {
+  if (indoor) return Math.abs(x) < 6.85 && z > -5.25 && z < 5.3;
   if (boat) return height(x, z) < -0.45 && !onDeck(x, z) && (PL === 'beach' ? Math.abs(x) < 100 && z > -100 : Math.hypot(x, z) < 95);
   if (PL === 'beach' ? (Math.abs(x) > 86 || z > 54) : Math.hypot(x, z) > 88) return false;
   if (height(x, z) < -0.15 && !onDeck(x, z)) return false;
@@ -703,9 +706,9 @@ function update(dt) {
   me3.vz = lerp(me3.vz, moving ? mz / l * sp : 0, Math.min(1, dt * (auto ? 3 : 8)));
   // 손잡고 걷기: 내가 가만히 있으면 상대 옆으로 살짝 따라감
   const m = mateNear();
-  if (m && !boat && !moving && !me3.sit && m.d > 2.0 && m.d < 6) { me3.vx = lerp(me3.vx, (m.x - me3.x) / m.d * 3.4, dt * 3); me3.vz = lerp(me3.vz, (m.z - me3.z) / m.d * 3.4, dt * 3); }
+  if (m && !indoor && !boat && !moving && !me3.sit && m.d > 2.0 && m.d < 6) { me3.vx = lerp(me3.vx, (m.x - me3.x) / m.d * 3.4, dt * 3); me3.vz = lerp(me3.vz, (m.z - me3.z) / m.d * 3.4, dt * 3); }
   let nx = me3.x + me3.vx * dt, nz = me3.z + me3.vz * dt;
-  for (const [cx, cz, r] of colliders) { const dx = nx - cx, dz = nz - cz, d = Math.hypot(dx, dz), rr = r + 0.35; if (d < rr && d > 0.001) { nx = cx + dx / d * rr; nz = cz + dz / d * rr; } }
+  for (const [cx, cz, r] of (indoor ? indoorCol : colliders)) { const dx = nx - cx, dz = nz - cz, d = Math.hypot(dx, dz), rr = r + 0.35; if (d < rr && d > 0.001) { nx = cx + dx / d * rr; nz = cz + dz / d * rr; } }
   if (walkable(nx, me3.z)) me3.x = nx; if (walkable(me3.x, nz)) me3.z = nz;
   const spd = Math.hypot(me3.vx, me3.vz);
   me3.bob += spd * dt * 2.2;
@@ -724,7 +727,7 @@ function update(dt) {
   for (const k of Object.keys(tgt)) if (Array.isArray(tgt[k])) cur[k] = cur[k].map((v, i) => lerp(v, tgt[k][i], Math.min(1, dt * 1.2))); else if (typeof tgt[k] === 'number') cur[k] = lerp(cur[k], tgt[k], Math.min(1, dt * 1.2));
   // 클로버 줍기
   const got = gotClovers();
-  for (const c of clovers) if (!got.has(c.id) && !c.taking && Math.hypot(c.x - me3.x, c.z - me3.z) < 1.6) {
+  for (const c of clovers) if (!indoor && !got.has(c.id) && !c.taking && Math.hypot(c.x - me3.x, c.z - me3.z) < 1.6) {
     c.taking = true; chime(c.id);
     OH().act('walk', { kind: 'clover', id: c.id }).then(() => { c.taking = false; });
   }
@@ -751,7 +754,7 @@ function update(dt) {
   if (dlg && Math.hypot(dlg.n.x - me3.x, dlg.n.z - me3.z) > 4.5) dlg = null;
   // 상대에게 내 위치 보내기
   const now = performance.now();
-  if (now - liveAt > 400) { liveAt = now; OH().act('walkLive', { pl: PL, x: +me3.x.toFixed(2), z: +me3.z.toFixed(2), ry: +(cam3 ? me3.face : me3.yaw).toFixed(2), j: +me3.jy.toFixed(2), mv: spd > 0.5 ? 1 : 0, sit: me3.sit ? 1 : 0, em: myEm && now - myEm.at < 3000 ? myEm.e : '' }); }
+  if (!indoor && now - liveAt > 400) { liveAt = now; OH().act('walkLive', { pl: PL, x: +me3.x.toFixed(2), z: +me3.z.toFixed(2), ry: +(cam3 ? me3.face : me3.yaw).toFixed(2), j: +me3.jy.toFixed(2), mv: spd > 0.5 ? 1 : 0, sit: me3.sit ? 1 : 0, em: myEm && now - myEm.at < 3000 ? myEm.e : '' }); }
   // 손잡기 표시
   const was = hand; hand = !!(m && m.d < 3.2);
   if (hand && !was) { handAt = now; say(`🤝 ${m.name}님과 손잡고 걷는 중`); chime(4); }
@@ -772,6 +775,8 @@ function mateNear() { let best = null; for (const s of mates3()) { const d = Mat
 function addRipple(x, z, loud) { ripples[ripI] = [x, z, performance.now() / 1000 - t0 / 1000, 0]; ripI = (ripI + 1) % 4; if (loud) chime(2); }
 function interact() {
   if (me3.sit) { me3.sit = null; return; }
+  if (indoor) { homeInteract(); return; }
+  if (nearHomeDoor()) { enterHome(); return; }
   if (lifeInteract()) return;
   const v = VIEWS.find(v => Math.hypot(v.x - me3.x, v.z - me3.z) < 3.2);
   if (v) { shotPending = v; return; }
@@ -1130,6 +1135,8 @@ function lifeInteract() {
   return false;
 }
 function lifeHint() {
+  if (indoor) return homeHint();
+  if (nearHomeDoor()) return '🏠 [E] 우리집에 들어가기';
   if (dlg) return '💬 [E] 다음';
   if (star && !star.wished && me3.pitch > 0.18) return '🌠 별똥별! [E] 소원 빌기';
   if (fishing) return fishing.phase === 'bite' ? '❗❗ 지금! [E] 당기기' : '🎣 찌를 보고 있어요… 쑥 들어가면 [E] · 움직이면 거둬요';
@@ -1181,9 +1188,103 @@ function nextLine() {
   else if (shop) openPanel('shop');
 }
 // ---- 가방 · 도감 · 팔기 (화면 오른쪽 창) ----
+// ---------- 🏠 집 안 (3D로 들어가서 꾸미기) ----------
+// 2D 집 칸(x 2~10, y 2~8)을 1.6m 칸으로: X = (x-6)*1.6, Z = (y-5)*1.6. 문은 앞벽(+Z) 가운데.
+let indoor = false, room = null, roomKey = '', indoorCol = [], P_BB = null, bbTex = null, bbCanvas = null, bbMap = {}, bbBuf = null;
+const CELL = 1.6, cellX = gx => (gx - 6) * CELL, cellZ = gy => (gy - 5) * CELL;
+const VS_BB = `attribute vec3 aP; attribute vec2 aT; uniform mat4 uPV; varying vec2 vT; void main(){ vT = aT; gl_Position = uPV * vec4(aP, 1.0); }`;
+const FS_BB = `precision highp float; varying vec2 vT; uniform sampler2D uTex; uniform vec3 uTint; void main(){ vec4 c = texture2D(uTex, vT); if (c.a < 0.35) discard; gl_FragColor = vec4(c.rgb * uTint, 1.0); }`;
+function bbCell(e) {
+  if (bbMap[e] != null) return bbMap[e];
+  if (!bbCanvas) { bbCanvas = document.createElement('canvas'); bbCanvas.width = bbCanvas.height = 1024; }
+  const i = Object.keys(bbMap).length % 256, c = bbCanvas.getContext('2d'), x = (i % 16) * 64, y = Math.floor(i / 16) * 64;
+  c.clearRect(x, y, 64, 64); c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = "54px 'Segoe UI Emoji','Apple Color Emoji',sans-serif"; c.fillText(e, x + 32, y + 35);
+  bbMap[e] = i; bbTex = null;
+  return i;
+}
+function homeItems() { const S = OH().S(); return ((S && S.items) || []).filter(o => C.ITEMS[o.kind] && (C.isInside(o.x, o.y) || (C.ITEMS[o.kind].layer === 'wall' && o.y === C.HOUSE.y0))); }
+function buildRoom() {
+  const S = OH().S() || {}, its = homeItems();
+  const key = (S.wall || 0) + ':' + (S.floor || 0) + ':' + its.map(o => o.id + o.kind + o.x + o.y).join();
+  if (key === roomKey && room) return;
+  roomKey = key;
+  const g = new Geo(), wc = hex(C.WALL_COLORS[S.wall || 0]), fc = hex(C.FLOOR_COLORS[S.floor || 0]), wood = [0.55, 0.38, 0.26];
+  for (let gx = 2; gx <= 10; gx++) for (let gy = 2; gy <= 8; gy++) g.box(cellX(gx), -0.05, cellZ(gy), CELL, 0.1, CELL, fc.map(v => v * ((gx + gy) % 2 ? 1 : 0.94)));
+  g.box(cellX(6), -0.05, cellZ(9), CELL, 0.1, CELL, fc.map(v => v * 0.85));   // 문 앞 발판
+  g.box(0, 1.7, -5.7, 14.8, 3.4, 0.2, wc);
+  for (const s of [-1, 1]) { g.box(s * 7.3, 1.7, 0, 0.2, 3.4, 11.6, wc); g.box(s * 4.1, 1.7, 5.7, 6.6, 3.4, 0.2, wc); for (const z of [-2.4, 2.4]) g.box(s * 7.18, 1.9, z, 0.06, 1.1, 1.3, [1, 0.94, 0.78], 0, 0, 1); }
+  g.box(0, 3.45, 0, 14.8, 0.1, 11.6, [1, 0.97, 0.92]); for (const x of [-3, 3]) g.box(x, 3.3, 0, 0.5, 0.15, 0.5, [1, 0.95, 0.7], 0, 0, 1);
+  g.box(0, 3.0, 5.7, 1.6, 0.8, 0.2, wc); g.box(0, 2.62, 5.62, 1.8, 0.12, 0.3, wood); for (const s of [-0.86, 0.86]) g.box(s, 1.3, 5.62, 0.12, 2.6, 0.3, wood);
+  for (const [x, z, sx, sz] of [[0, -5.58, 14.6, 0.06], [7.18, 0, 0.06, 11.2], [-7.18, 0, 0.06, 11.2]]) { g.box(x, 0.12, z, sx, 0.24, sz, wood); g.box(x, 3.36, z, sx, 0.1, sz, wood); }
+  for (const o of its) { const it = C.ITEMS[o.kind]; if (it.layer === 'rug') g.box(cellX(o.x), 0.02, cellZ(o.y), CELL * 0.96, 0.02, CELL * 0.96, hex(it.color)); }
+  room = upload(g);
+  indoorCol = its.filter(o => C.ITEMS[o.kind].layer !== 'rug' && C.ITEMS[o.kind].layer !== 'wall').map(o => [cellX(o.x), cellZ(o.y), 0.5]);
+}
+function enterHome() {
+  indoor = true; me3.x = 0; me3.z = 4.6; me3.yaw = 0; me3.face = 0; me3.pitch = -0.25; me3.sit = null; auto = false; fishing = null; dlg = null;
+  roomKey = ''; buildRoom(); flash(); chime(4);
+  say('🏠 집에 들어왔어요 · B 꾸미기 · 문 앞에서 E 나가기');
+}
+function exitHome() { indoor = false; closePanel(); me3.x = 0; me3.z = 54.4; me3.yaw = 0; me3.face = 0; flash(); say('🌳 밖으로 나왔어요'); }
+function flash() { const f = document.getElementById('walkFlash'); if (f) { f.classList.add('on'); setTimeout(() => f.classList.remove('on'), 60); } }
+function decoCell() {
+  const a = cam3 ? me3.face : me3.yaw, gx = Math.max(2, Math.min(10, Math.round((me3.x - Math.sin(a) * 1.5) / CELL) + 6)), gy = Math.max(2, Math.min(8, Math.round((me3.z - Math.cos(a) * 1.5) / CELL) + 5));
+  return { gx, gy, items: homeItems().filter(o => o.x === gx && o.y === gy) };
+}
+function nearHomeDoor() { return PL === 'valley' && !indoor && !boat && Math.hypot(me3.x, me3.z - 55.6) < 1.9; }
+function homeInteract() {
+  if (me3.z > 4.3 && Math.abs(me3.x) < 1.3) { exitHome(); return true; }
+  openPanel('deco'); return true;
+}
+function homeHint() { return me3.z > 4.3 && Math.abs(me3.x) < 1.3 ? '🚪 [E] 밖으로 나가기' : '🛋️ [E] 또는 B 꾸미기 · 앞 칸에 물건을 놓거나 치워요'; }
+function homeDraw(drawMesh, PV, T) {
+  buildRoom();
+  const lt = mood === 'night' ? [2.1, 1.85, 1.45] : mood === 'sunset' ? [1.4, 1.25, 1.1] : [1.1, 1.08, 1.04];
+  drawMesh(room, M.tr(0, 0, 0), lt);
+  if (panel && panel.tab === 'deco') { const d = decoCell(), ck = d.gx + ',' + d.gy + roomKey; if (ck !== homeDraw.ck) { homeDraw.ck = ck; renderPanel(); } drawMesh(figs.soil, M.mul(M.tr(cellX(d.gx), 0.01, cellZ(d.gy)), M.sc(0.72, 0.2, 0.72)), [2.2, 1.9, 0.8]); }
+  // 가구: 그림(이모지) 판
+  if (!P_BB) { try { P_BB = compile(VS_BB, FS_BB); bbBuf = gl.createBuffer(); } catch (e) { console.error(e); return; } }
+  const v = [], cy = Math.cos(me3.yaw), sy = Math.sin(me3.yaw);
+  const quad = (e, x, y, z, s, rx, rz) => { const i = bbCell(e), u0 = (i % 16) / 16, v0 = Math.floor(i / 16) / 16, u1 = u0 + 1 / 16, v1 = v0 + 1 / 16, h = s / 2;
+    const A = [x - rx * h, y - h, z - rz * h], B = [x + rx * h, y - h, z + rz * h], Cc = [x + rx * h, y + h, z + rz * h], D = [x - rx * h, y + h, z - rz * h];
+    v.push(...A, u0, v1, ...B, u1, v1, ...Cc, u1, v0, ...A, u0, v1, ...Cc, u1, v0, ...D, u0, v0); };
+  for (const o of homeItems()) {
+    const it = C.ITEMS[o.kind]; if (it.layer === 'rug') continue;
+    const s = 1.25 * (it.scale || 1);
+    if (it.layer === 'wall') quad(it.icon, cellX(o.x), 2.1, -5.5, 1.1, 1, 0);
+    else quad(it.icon, cellX(o.x), s / 2 + Math.sin(T * 2 + o.id) * 0.02, cellZ(o.y), s, cy, -sy);
+  }
+  if (!v.length) return;
+  if (!bbTex) { bbTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, bbTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bbCanvas); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); }
+  gl.useProgram(P_BB.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, bbTex);
+  gl.uniformMatrix4fv(P_BB.u.uPV, false, PV); gl.uniform1i(P_BB.u.uTex, 0); gl.uniform3fv(P_BB.u.uTint, [1, 1, 1]);
+  gl.bindBuffer(gl.ARRAY_BUFFER, bbBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.DYNAMIC_DRAW);
+  gl.enableVertexAttribArray(P_BB.a.aP); gl.vertexAttribPointer(P_BB.a.aP, 3, gl.FLOAT, false, 20, 0);
+  gl.enableVertexAttribArray(P_BB.a.aT); gl.vertexAttribPointer(P_BB.a.aT, 2, gl.FLOAT, false, 20, 12);
+  gl.drawArrays(gl.TRIANGLES, 0, v.length / 5);
+  gl.disableVertexAttribArray(P_BB.a.aP); gl.disableVertexAttribArray(P_BB.a.aT);
+  gl.useProgram(P_LIT.p);
+}
+function decoPanelBody() {
+  const S = OH().S() || {}, d = decoCell(), inv = S.inventory || {};
+  const here = d.items.map(o => `<div class="wp-it"><span class="ic">${C.ITEMS[o.kind].icon || `<i style="display:inline-block;width:20px;height:20px;border-radius:5px;background:${C.ITEMS[o.kind].color || '#ccc'}"></i>`}</span><b>${C.ITEMS[o.kind].name}</b><button data-pick="${o.id}">치우기</button></div>`).join('');
+  const own = Object.keys(inv).filter(k => inv[k] > 0 && C.ITEMS[k] && C.ITEMS[k].layer);
+  return `<p class="wp-tip">🛋️ 앞에 노란 칸(${d.gx}, ${d.gy})에 놓아요 · 걸어 다니며 칸을 골라요 · 벽장식은 뒷벽에 걸려요</p>`
+    + (here ? `<h4>앞 칸에 있는 것</h4><div class="wp-grid">${here}</div>` : '')
+    + `<h4>가방 속 가구 <span>${own.length}가지</span></h4>` + (own.length ? `<div class="wp-grid">${own.map(k => `<div class="wp-it"><span class="ic">${C.ITEMS[k].icon || `<i style="display:inline-block;width:20px;height:20px;border-radius:5px;background:${C.ITEMS[k].color || '#ccc'}"></i>`}</span><b>${C.ITEMS[k].name}</b><span>×${inv[k]}</span><button data-place="${k}">놓기</button></div>`).join('')}</div>` : '<p class="wp-tip">가구가 없어요 · 오른쪽 🛒 상점 탭이나 떠돌이 상인에게서 사요</p>')
+    + `<h4>벽지</h4><div class="wp-sw">${C.WALL_COLORS.map((c, i) => `<button data-paint="wall:${i}" style="background:${c}" class="${(S.wall || 0) === i ? 'on' : ''}"></button>`).join('')}</div>`
+    + `<h4>바닥</h4><div class="wp-sw">${C.FLOOR_COLORS.map((c, i) => `<button data-paint="floor:${i}" style="background:${c}" class="${(S.floor || 0) === i ? 'on' : ''}"></button>`).join('')}</div>`;
+}
+async function decoClick(t) {
+  const o = OH();
+  if (t.dataset.place) { const d = decoCell(), it = C.ITEMS[t.dataset.place]; const r = await o.act('place', { kind: t.dataset.place, x: d.gx, y: it.layer === 'wall' ? C.HOUSE.y0 : d.gy }); if (r) chime(3); return true; }
+  if (t.dataset.pick) { const r = await o.act('pickup', { id: +t.dataset.pick }); if (r) chime(1); return true; }
+  if (t.dataset.paint) { const [w, i] = t.dataset.paint.split(':'); const r = await o.act('paint', { what: w, idx: +i }); if (r) chime(5); return true; }
+  return false;
+}
 function openPanel(tab) {
   if (document.pointerLockElement === cv) document.exitPointerLock();
-  panel = { tab: tab || 'bag', shop: tab === 'shop', merchant: tab === 'merchant' };
+  panel = { tab: tab || 'bag', shop: tab === 'shop', merchant: tab === 'merchant', deco: tab === 'deco' };
   renderPanel();
 }
 function closePanel() { panel = null; const el = document.getElementById('walkPanel'); if (el) el.classList.add('hide'); }
@@ -1191,7 +1292,7 @@ function renderPanel() {
   const el = document.getElementById('walkPanel'); if (!el || !panel) return;
   el.classList.remove('hide');
   const L = LIFE(), w = wst(), bag = w.bag || {}, dex = w.dex || {}, fr = w.friend || {};
-  const tabs = [['travel', '🧳 여행'], ['bag', '🎒 가방'], ['dex', '📖 도감'], ['friends', '🐾 주민']].concat(panel.merchant ? [['merchant', '🛍️ 방울']] : panel.shop ? [['shop', '🪙 팔기']] : []);
+  const tabs = (indoor ? [['deco', '🛋️ 꾸미기']] : []).concat([['travel', '🧳 여행'], ['bag', '🎒 가방'], ['dex', '📖 도감'], ['friends', '🐾 주민']]).concat(panel.merchant ? [['merchant', '🛍️ 방울']] : panel.shop ? [['shop', '🪙 팔기']] : []);
   let body = '';
   const items = Object.keys(L).filter(k => bag[k] > 0);
   if (panel.tab === 'bag' || panel.tab === 'shop') {
@@ -1199,6 +1300,8 @@ function renderPanel() {
     body = items.length ? `<div class="wp-grid">${items.map(k => `<div class="wp-it" title="${L[k].name}"><span class="ic">${L[k].icon}</span><b>${L[k].name}</b><span>×${bag[k]} · 🪙${L[k].sell}</span>${panel.tab === 'shop' ? `<button data-sell="${k}">1개</button><button data-sellall="${k}">모두</button>` : ''}</div>`).join('')}</div>`
       + (panel.tab === 'shop' ? `<button class="wp-big" data-sellevery="1">🪙 전부 팔기 (+${total}코인)</button>` : `<p class="wp-tip">팔려면 상점 주인(🐿️ 도토리 · 🐦 갈매)에게 말을 걸어요 · 전부 팔면 +${total}코인</p>`)
       : `<p class="wp-tip">가방이 비었어요.<br>🎣 물가에서 낚시 · 🦋 살금살금 곤충 잡기 · 🌳 나무 흔들기 · ✕ 자리 파기</p>`;
+  } else if (panel.tab === 'deco') {
+    body = decoPanelBody();
   } else if (panel.tab === 'merchant') {
     const mt = C.merchantToday(OH().today());
     body = `<p class="wp-tip">🛍️ 떠돌이 상인 방울의 오늘 물건 · 내일은 다른 곳에 나타나요</p><div class="wp-grid">${mt.items.map(x => { const it = C.ITEMS[x.k]; return `<div class="wp-it"><span class="ic">${it.icon}</span><b>${it.name}</b><span>🪙 ${x.price}</span><button data-buy="${x.k}">사기</button></div>`; }).join('')}</div><p class="wp-tip">산 가구는 우리집 꾸미기 탭에 들어가요</p>`;
@@ -1223,6 +1326,7 @@ function renderPanel() {
     if (t.dataset.close) return closePanel();
     if (t.dataset.tab) { panel.tab = t.dataset.tab; return renderPanel(); }
     if (t.dataset.go) { closePanel(); if (t.dataset.go !== PL) { setPlace(t.dataset.go); const f = document.getElementById('walkFlash'); if (f) { f.classList.add('on'); setTimeout(() => f.classList.remove('on'), 60); } } return; }
+    if (await decoClick(t)) { setTimeout(renderPanel, 200); return; }
     let r = null;
     if (t.dataset.sell) r = await OH().act('walk', { kind: 'sell', key: t.dataset.sell });
     if (t.dataset.sellall) r = await OH().act('walk', { kind: 'sell', key: t.dataset.sellall, many: 1 });
@@ -1363,7 +1467,8 @@ function frame(tMs) {
   if (cam3) {
     const cp = Math.cos(me3.pitch), d = [-Math.sin(me3.yaw) * cp, Math.sin(me3.pitch), -Math.cos(me3.yaw) * cp], dist = boat ? 5 : 4.4;
     let cx = me3.x - d[0] * dist, cy = me3.y + 0.25 - d[1] * dist, cz = me3.z - d[2] * dist;
-    const gy = Math.max(height(cx, cz), onDeck(cx, cz) ? 0.42 : -9, 0) + 0.45; if (cy < gy) cy = gy;
+    const gy = indoor ? 0.45 : Math.max(height(cx, cz), onDeck(cx, cz) ? 0.42 : -9, 0) + 0.45; if (cy < gy) cy = gy;
+    if (indoor) { cx = Math.max(-6.9, Math.min(6.9, cx)); cz = Math.max(-5.3, Math.min(5.35, cz)); cy = Math.min(3.1, cy); }
     camP = [cx, cy, cz];
   }
   const view = M.mul(M.mul(M.rotX(-me3.pitch + dip), M.rotY(-me3.yaw + shk)), M.tr(-camP[0], -camP[1], -camP[2]));
@@ -1391,6 +1496,11 @@ function frame(tMs) {
     for (const [k, n] of [['p', 'aP'], ['n', 'aN'], ['c', 'aC'], ['e', 'aE']]) { gl.bindBuffer(gl.ARRAY_BUFFER, m[k]); gl.enableVertexAttribArray(P_LIT.a[n]); gl.vertexAttribPointer(P_LIT.a[n], k === 'e' ? 2 : 3, gl.FLOAT, false, 0, 0); }
     gl.drawArrays(gl.TRIANGLES, 0, m.count);
   };
+  if (indoor) {
+    if (cam3) drawPerson(drawMesh, me3.x, (me3.sit ? 0.3 : 0) + me3.jy, me3.z, me3.face, OH().me().color, me3.ph, Math.hypot(me3.vx, me3.vz) > 0.4 && !me3.jy ? 1 : 0, me3.sit, 0, me3.jy > 0);
+    homeDraw(drawMesh, PV, T);
+    drawHud(T); raf = requestAnimationFrame(frame); return;
+  }
   drawMesh(world, M.tr(0, 0, 0));
   if (PL === 'field' && me3.mill && figs.blades) drawMesh(figs.blades, M.mul(M.tr(...me3.mill), M.rotZ(T * 0.45)));
   // 상대
@@ -1459,7 +1569,7 @@ function frame(tMs) {
   drawHud(T);
   raf = requestAnimationFrame(frame);
 }
-function project(x, y, z) { const p = M.apply(lastPV, x, y, z); if (p[3] <= 0.1) return null; return [(p[0] / p[3] * 0.5 + 0.5) * hud.width, (1 - (p[1] / p[3] * 0.5 + 0.5)) * hud.height]; }
+function project(x, y, z) { if (indoor) return null; const p = M.apply(lastPV, x, y, z); if (p[3] <= 0.1) return null; return [(p[0] / p[3] * 0.5 + 0.5) * hud.width, (1 - (p[1] / p[3] * 0.5 + 0.5)) * hud.height]; }
 function drawHud(T) {
   const c = hc, W = hud.width, H = hud.height, k = W / 880;
   c.clearRect(0, 0, W, H);
@@ -1492,7 +1602,7 @@ function drawHud(T) {
   const away = !m && OH().others().find(p => p.name !== OH().me().name && p.walk && OH().now() - p.walk.at < 8000 && (p.walk.pl || 'valley') !== PL);
   c.fillText(hand ? `🤝 ${m.name}님과 손잡고 걷는 중 💕` : m ? `👫 ${m.name}님 ${Math.round(m.d)}m` : away ? `👫 ${away.name}님은 ${PLACES[away.walk.pl || 'valley'].name}에 있어요 · M 여행` : '혼자 산책 중 · 둘이 들어오면 손잡고 걸을 수 있어요', W - 58 * k, 17 * k);
   // 작은 지도
-  const R = 58 * k, cx = W - R - 14 * k, cy = 34 * k + R + 12 * k, sc = R / 92;
+  const R = 58 * k, cx = indoor ? -9999 : W - R - 14 * k, cy = 34 * k + R + 12 * k, sc = R / 92;
   c.fillStyle = 'rgba(255,255,255,.55)'; c.beginPath(); c.arc(cx, cy, R, 0, 7); c.fill();
   c.save(); c.beginPath(); c.arc(cx, cy, R, 0, 7); c.clip();
   c.fillStyle = 'rgba(80,150,200,.7)';
@@ -1516,7 +1626,7 @@ function drawHud(T) {
   else if (b) hint = '🪑 [E] 벤치에 앉아 쉬기';
   else if (waterNear(me3.x, me3.z) || onDeck(me3.x, me3.z)) hint = '🎣 [E] 낚시하기 (물 쪽을 바라보고)';
   else if (auto) hint = '🚶 자동 산책 중 · 마우스로 둘러보세요 · R 멈춤';
-  else if (document.pointerLockElement !== cv) hint = '클릭하면 마우스로 둘러봐요 · WASD 걷기 · E 하기 · Space 점프 · V 시점 · 1~5 표정 · I 가방·도감 · M 여행 · R 자동 산책 · T 시간대 · Esc 나가기';
+  else if (document.pointerLockElement !== cv) hint = '클릭하면 마우스로 둘러봐요 · WASD 걷기 · E 하기 · Space 점프 · V 시점 · B 꾸미기 · 1~5 표정 · I 가방·도감 · M 여행 · R 자동 산책 · T 시간대 · Esc 나가기';
   if (hint) { c.font = font(14, true); const tw = c.measureText(hint).width + 30 * k; c.fillStyle = 'rgba(0,0,0,.4)'; c.fillRect(W / 2 - tw / 2, H - 50 * k, tw, 30 * k); c.fillStyle = '#fff'; c.fillText(hint, W / 2, H - 35 * k); }
   if (msg) {
     const a = 1 - Math.max(0, (performance.now() - msg.at - 2600) / 900);

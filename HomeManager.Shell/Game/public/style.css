@@ -342,3 +342,5 @@ button.link { border: none; background: none; padding: 0 4px; cursor: pointer; c
 #walkPanel .wp-place b { display: block; font-size: 15px; color: #5a4036; }
 #walkPanel .wp-place span { font-size: 12px; color: #9a8178; }
 #walkPanel .wp-place em { display: block; font-style: normal; font-size: 12px; color: #e0607e; margin-top: 2px; }
+
+#walkPanel .wp-sw{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}#walkPanel .wp-sw button{width:28px;height:28px;border-radius:8px;border:2px solid rgba(0,0,0,.12);cursor:pointer}#walkPanel .wp-sw button.on{border-color:#e0607e;box-shadow:0 0 0 2px #fff inset}
