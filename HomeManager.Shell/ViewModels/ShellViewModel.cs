@@ -59,6 +59,7 @@ namespace HomeManager.Shell.ViewModels
         public Style OurHomeNavStyle     => NavStyle("OurHome");
         // ── 우리 둘: 부탁 · 사고 싶은 것과 상의 · 추억 ──
         public Style TogetherNavStyle    => NavStyle("Together");
+        public Style TravelNavStyle      => NavStyle("Travel");
         private TogetherViewModel? _together;
         /// <summary>내가 할 일 (받은 부탁 + 상의 요청 + 확인할 큰 지출) — 왼쪽 메뉴 숫자</summary>
         [ObservableProperty] private int _togetherPending;
@@ -70,6 +71,7 @@ namespace HomeManager.Shell.ViewModels
             TogetherTip = t == "" ? "서로에게 부탁 · 사고 싶은 것 상의 · 데이트·추억" : t;
         }
         [RelayCommand] private void NavigateTogether() => Navigate("Together", AppState.Idle);
+        [RelayCommand] private void NavigateTravel() => Navigate("Travel", AppState.Idle);
         private OurHomeViewModel? _ourHome;
         public Style WeddingNavStyle     => NavStyle("Wedding:결혼");
         public Style DowryNavStyle       => NavStyle("Wedding:혼수");
@@ -254,6 +256,7 @@ namespace HomeManager.Shell.ViewModels
                 "ChangeLog"   => ShowChangeLog(),
                 "OurHome"     => ShowOurHome(),
                 "Together"    => Shown(_together ??= CreateTogether()),
+                "Travel"      => Shown(_travel ??= new TravelViewModel()),
                 _ when menu.StartsWith("Wedding:") => Shown(_wedding.TryGetValue(menu[8..], out var w) ? w : _wedding[menu[8..]] = new WeddingViewModel(menu[8..])),
                 _             => CurrentView
             };
@@ -265,6 +268,8 @@ namespace HomeManager.Shell.ViewModels
             OnPropertyChanged(nameof(OurHomeNavStyle));
             OnPropertyChanged(nameof(TogetherNavStyle));
             if (menu == "Together") StatusText = "우리 둘";
+            if (menu == "Travel") StatusText = "우리 여행";
+            OnPropertyChanged(nameof(TravelNavStyle));
             OnPropertyChanged(nameof(ChangeLogNavStyle));
             OnPropertyChanged(nameof(WeddingNavStyle)); OnPropertyChanged(nameof(DowryNavStyle)); OnPropertyChanged(nameof(HoneymoonNavStyle));
             if (menu.StartsWith("Wedding:")) { StatusText = HomeManager.Wedding.WeddingBooks.Title(menu[8..]); _lastWedding = menu[8..]; }
@@ -278,6 +283,8 @@ namespace HomeManager.Shell.ViewModels
             OnPropertyChanged(nameof(ScheduleNavStyle));
             OnPropertyChanged(nameof(AppSettingsNavStyle));
         }
+
+        private TravelViewModel? _travel;
 
         private TogetherViewModel CreateTogether()
         {

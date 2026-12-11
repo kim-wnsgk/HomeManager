@@ -275,6 +275,7 @@ namespace HomeManager.Core.Sync
             ("together.json", "Wishes") => "사고 싶은 것",
             ("together.json", "Memories") => "추억",
             ("together.json", _) => "우리 둘",
+            ("travel.json", _) => "여행",
             (_, "Entries") => "내역",
             (_, "Accounts") => "계좌",
             (_, "Cards") => "카드",
