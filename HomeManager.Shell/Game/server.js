@@ -1018,7 +1018,7 @@ const ACTIONS = {
     if (pl === 'beach' && (!p.walk || p.walk.pl !== 'beach')) bump('beachvisit');
     if (!state.walk.places) state.walk.places = {};
     if (!state.walk.places[pl]) { state.walk.places[pl] = 1; bump('placevisit'); checkAchievements(); }
-    p.walk = { pl, x: num(b.x, -110, 110), z: num(b.z, -100, 100), ry: num(b.ry, -1e4, 1e4), mv: b.mv === 2 ? 2 : b.mv ? 1 : 0, sit: b.sit ? 1 : 0, em: ['❤️', '😊', '👋', '😂', '🎵'].includes(b.em) ? b.em : '', j: num(b.j, 0, 3), at: now };
+    p.walk = { pl, x: num(b.x, -110, 110), z: num(b.z, -100, 100), ry: num(b.ry, -1e4, 1e4), mv: b.mv === 2 ? 2 : b.mv ? 1 : 0, sit: b.sit ? 1 : 0, em: ['❤️', '😊', '👋', '😂', '🎵'].includes(b.em) ? b.em : '', j: num(b.j, 0, 3), lk: /^[0-9.]{1,15}$/.test(String(b.lk || '')) ? String(b.lk) : '', at: now };
     dirtyPlayers = true;
     const o = [...players.values()].find(q => q.name !== p.name && q.walk && q.walk.pl === pl && now - q.walk.at < 5000 && Math.hypot(q.walk.x - p.walk.x, q.walk.z - p.walk.z) < 3.4);
     if (o && (!p.handAt || now - p.handAt > 60000) && (!o.handAt || now - o.handAt > 55000)) {
@@ -1171,6 +1171,29 @@ const ACTIONS = {
       if (i < 0) return '없는 물건이에요';
       give(state.inventory, r3.items[i].kind); r3.items.splice(i, 1);
       return { msg: '' };
+    }
+    if (b.kind === 'roast') {
+      const k = String(b.key || ''), it = L[k];
+      if (!it || !(w.bag[k] > 0) || (it.cat !== 'fruit' && it.cat !== 'fish')) return '구울 수 없어요';
+      w.bag[k]--; if (!w.bag[k]) delete w.bag[k];
+      const food = it.cat === 'fruit' ? 45 : Math.min(90, 32 + Math.round(it.sell / 15));
+      bump('roast3d');
+      return { msg: `🔥 ${it.icon} 구운 ${it.name} 냠냠! (배부름 +${food} · 기운 +25)`, data: { food } };
+    }
+    if (b.kind === 'donate') {
+      // 🏛️ 작은 전시관: 종류마다 한 번 기증
+      if (!w.museum) w.museum = {};
+      const k = String(b.key || ''), it = L[k];
+      if (!it || !Object.prototype.hasOwnProperty.call(L, k)) return '없는 물건이에요';
+      if (w.museum[k]) return '이미 전시 중이에요';
+      if (!(w.bag[k] > 0)) return '가방에 없어요';
+      take(w.bag, k); w.museum[k] = { by: p.name, at: Date.now() };
+      const n = Object.keys(w.museum).length, coins = Math.max(15, Math.round(it.sell * 0.3));
+      state.coins += coins; bump('donate3d');
+      let extra = '';
+      if (n % 10 === 0 || n === Object.keys(L).length) { state.coins += 200; addLove(5); extra = ` 🎉 전시 ${n}종 달성! +200코인 💗+5`; const t = `🏛️ 우리 전시관에 ${n}종이 모였어요!`; sysChat(t); notice(t, p.pid); }
+      checkAchievements();
+      return { msg: `🏛️ ${it.icon} ${josa(it.name, '을', '를')} 전시관에 기증했어요 +${coins}코인${extra}`, data: { n } };
     }
     if (b.kind === 'eatdish') {
       const k = String(b.key || ''), r = C.RECIPES[k];
