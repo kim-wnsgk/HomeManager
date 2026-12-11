@@ -318,6 +318,8 @@
       { id: 'lifedexall', name: '도감 완성', icon: '🏆', stat: 'lifedex', n: 44, reward: 1000 },
       { id: 'friend30', name: '산책길 단짝', icon: '🐾', stat: 'friendmax', n: 30, reward: 120 },
       { id: 'request10', name: '친절한 이웃', icon: '📦', stat: 'request3d', n: 10, reward: 100 },
+      { id: 'travel4', name: '네 곳 모두 여행', icon: '🧳', stat: 'placevisit', n: 4, reward: 120 },
+      { id: 'walkall2', name: '여행 사진 15곳', icon: '🖼️', stat: 'walkviews', n: 15, reward: 200 },
     ],
 
     WALL_COLORS: ['#f3e3d3', '#fde2e4', '#e2ece9', '#dfe7fd', '#fff1c1', '#e8dff5', '#d6e5c3', '#c9b8a8'],
@@ -352,7 +354,7 @@
     },
     ARCADE_CAP: 150,
     // 🌳 3D 힐링 산책
-    WALK: { clovers: 14, cloverCoins: 3, viewFirst: 25, views: ['우리집 앞 오솔길', '벚꽃 언덕', '소나무 숲길', '단풍 쉼터', '호숫가 벤치', '별 보는 언덕', '파도 소리 벤치', '등대가 보이는 끝', '바닷가 마을 골목'] },
+    WALK: { clovers: 14, cloverCoins: 3, viewFirst: 25, views: ['우리집 앞 오솔길', '벚꽃 언덕', '소나무 숲길', '단풍 쉼터', '호숫가 벤치', '별 보는 언덕', '파도 소리 벤치', '등대가 보이는 끝', '바닷가 마을 골목', '해바라기 길', '풍차 언덕', '연못 쉼터', '눈꽃 오두막', '얼음 호수', '별빛 설원'] },
     ARCADE_TOGETHER: 1.5,   // 둘이 동시에 하면 코인 1.5배
     // 🌳 3D 산책 생활: 낚시 · 곤충 · 열매 · 화석 (pl: 나오는 곳, when: day/night/*, sz: 크기 cm, w: 잘 나오는 정도)
     LIFE: {
@@ -422,6 +424,18 @@
         lines: ['파도타기 하고 싶다!', '잔교 끝에서 낚시하면 큰 게 와', '소라게는 모래밭을 잘 봐야 해'] },
       { id: 'galmae', name: '갈매', kind: 'gull', pl: 'beach', home: [-40, 34], body: [0.95, 0.95, 0.95], acc: [1, 0.7, 0.2], shop: true, hi: '바닷가 상점 주인',
         lines: ['끼룩! 뭐든 사 줄게!', '참치 잡으면 꼭 가져와~', '코코넛은 야자수를 흔들어 봐'] },
+      { id: 'monggeul', name: '몽글', kind: 'sheep', pl: 'field', home: [-20, 30], body: [0.98, 0.97, 0.94], acc: [0.95, 0.82, 0.75], hi: '포근한 양',
+        lines: ['음매~ 아니 메에~ 햇살이 포근하다', '풍차 소리 들으면 졸려…', '해바라기 밭에 꿀벌이 많아', '{mate}랑 들판 산책이라니, 부럽다!'] },
+      { id: 'haeba', name: '해바', kind: 'squirrel', pl: 'field', home: [30, -10], body: [0.95, 0.72, 0.3], acc: [1, 0.95, 0.75], hi: '부지런한 다람쥐',
+        lines: ['도토리… 아니 해바라기씨가 최고야!', '연못에 황금 잉어가 산대!', '밤엔 사슴벌레가 나무에 붙어 있어'] },
+      { id: 'bodeul', name: '보들', kind: 'rabbit', pl: 'field', home: [8, 34], body: [0.98, 0.95, 0.88], acc: [1, 0.7, 0.55], shop: true, hi: '들판 상점 주인',
+        lines: ['어서 와요~ 뭐든 사 드려요!', '꿀벌은 살살 다가가야 해요', '오늘도 좋은 하루!'] },
+      { id: 'cocoa', name: '코코아', kind: 'bear', pl: 'snow', home: [-25, 20], body: [0.97, 0.97, 0.98], acc: [0.75, 0.55, 0.4], hi: '추위 안 타는 흰곰',
+        lines: ['으아 시원하다~ 눈 오는 날이 제일 좋아', '얼음 호수에선 빙어가 잘 잡혀', '오두막 굴뚝 연기 보이지? 따뜻하겠다', '{mate}랑 손잡으면 하나도 안 춥지?'] },
+      { id: 'nunsong', name: '눈송', kind: 'penguin', pl: 'snow', home: [20, 10], body: [0.25, 0.3, 0.45], acc: [1, 0.55, 0.3], hi: '눈 굴리기 좋아하는 펭귄',
+        lines: ['눈사람 같이 만들래?', '연어는 크고 힘이 세!', '눈나방은 하얘서 잘 안 보여'] },
+      { id: 'moka', name: '모카', kind: 'cat', pl: 'snow', home: [10, 34], body: [0.75, 0.55, 0.4], acc: [0.85, 0.3, 0.35], shop: true, hi: '눈마을 상점 주인',
+        lines: ['따뜻한 데 들어와요~ 사 줄게요', '빙어 튀김 해 먹으면 맛있다냥', '눈 오는 날엔 장사가 잘 돼요'] },
     ],
     FRIEND_STEP: 10,     // 친해짐 10마다 선물
     FRIEND_GIFTS: ['plant', 'vase', 'teddy', 'lantern', 'guitar', 'telescope', 'campfire', 'tent', 'globe', 'fountain'],
@@ -755,7 +769,7 @@
   // 🐾 주민의 오늘 부탁 (그 여행지에서 흔히 잡히는 것)
   C.lifeRequest = function (vid, dateKey) {
     const v = C.VILLAGERS.find(x => x.id === vid); if (!v || v.shop) return null;
-    const pool = Object.entries(C.LIFE).filter(([k, it]) => (it.cat === 'fruit' ? ['valley', 'field'].includes(v.pl) ? ['r_apple', 'r_peach', 'r_pear', 'r_orange'].includes(k) : k === 'r_coconut' : (it.pl || []).includes(v.pl) && it.when === '*' && it.w >= 6 && k !== 'f_boot')).map(([k]) => k);
+    const pool = Object.entries(C.LIFE).filter(([k, it]) => (it.cat === 'fruit' ? v.pl === 'beach' ? k === 'r_coconut' : v.pl !== 'snow' && ['r_apple', 'r_peach', 'r_pear', 'r_orange'].includes(k) : (it.pl || []).includes(v.pl) && it.when === '*' && it.w >= 6 && k !== 'f_boot')).map(([k]) => k);
     return pool[C.hash('req' + vid + dateKey) % pool.length];
   };
   C.weather = function (dateKey) {

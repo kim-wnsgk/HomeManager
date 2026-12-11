@@ -24,18 +24,23 @@ function mulberry(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0
 const hex = h => { const n = parseInt(String(h || '#ff8fab').replace('#', ''), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
 
 // ---------- 땅 모양 ----------
-const PLACES = { valley: { name: '🌳 꽃 골짜기' }, beach: { name: '🌊 바닷가 마을' } };
+const PLACES = { valley: { name: '🌳 꽃 골짜기', ic: '🌳' }, beach: { name: '🌊 바닷가 마을', ic: '🌊' }, field: { name: '🌻 해바라기 들판', ic: '🌻' }, snow: { name: '❄️ 눈꽃 마을', ic: '❄️' } };
+const PLACE_KEYS = ['valley', 'beach', 'field', 'snow'];
+const CLOVER_IC = { valley: '🍀', beach: '🐚', field: '🌼', snow: '❄️' };
 let PL = 'valley';
-const LAKE = { x: 20, z: -15 };
+const LAKES = { valley: { x: 20, z: -15, r: 1 }, beach: { x: 20, z: -15, r: 1 }, field: { x: -24, z: -16, r: 0.8 }, snow: { x: 8, z: -18, r: 1.1 } };
+let LAKE = LAKES.valley;
 const pathPt = t => PL === 'beach'
   ? [Math.cos(t) * 70, 18 + Math.sin(t) * 12 + Math.sin(3 * t) * 2]
+  : PL === 'field' ? [Math.cos(t) * (60 + 8 * Math.sin(2 * t)), Math.sin(t) * (48 + 6 * Math.cos(3 * t))]
+  : PL === 'snow' ? [Math.cos(t) * (50 + 5 * Math.sin(3 * t)), Math.sin(t) * (52 + 4 * Math.cos(2 * t))]
   : [Math.cos(t) * (56 + 6 * Math.sin(3 * t)), Math.sin(t) * (50 + 5 * Math.cos(2 * t))];
 let PATH = [];
 const makePath = () => Array.from({ length: 240 }, (_, i) => pathPt(i / 240 * Math.PI * 2));
 PATH = makePath();
 const waterNear = (x, z) => PL === 'beach' ? z < 6 : lakeD(x, z) < 24;
 function pathDist(x, z) { let m = 1e9; for (const p of PATH) { const d = (p[0] - x) ** 2 + (p[1] - z) ** 2; if (d < m) m = d; } return Math.sqrt(m); }
-const lakeD = (x, z) => Math.hypot((x - LAKE.x) / 1.2, z - LAKE.z);
+const lakeD = (x, z) => Math.hypot((x - LAKE.x) / 1.2, z - LAKE.z) / LAKE.r;
 function height(x, z) {
   if (PL === 'beach') {
     const dunes = (0.5 * Math.sin(x * 0.09) * Math.cos(z * 0.13) + 0.3 * Math.sin(x * 0.04 + z * 0.06)) * sstep(12, 32, z);
@@ -43,12 +48,13 @@ function height(x, z) {
     if (z > -8) h += Math.max(0, z - 48) ** 2 * 0.012 + Math.max(0, Math.abs(x) - 84) ** 2 * 0.012;
     return h;
   }
-  const base = 2.2 * Math.sin(x * 0.045) * Math.cos(z * 0.04) + 1.2 * Math.sin(x * 0.11 + 1.3) * Math.sin(z * 0.09 + 0.4) + 0.5 * Math.sin((x + z) * 0.21);
+  const sh = PL === 'field' ? 37 : PL === 'snow' ? -53 : 0, amp = PL === 'field' ? 0.55 : PL === 'snow' ? 1.35 : 1, X = x + sh, Z = z - sh * 0.5;
+  const base = amp * (2.2 * Math.sin(X * 0.045) * Math.cos(Z * 0.04) + 1.2 * Math.sin(X * 0.11 + 1.3) * Math.sin(Z * 0.09 + 0.4) + 0.5 * Math.sin((X + Z) * 0.21));
   let h = Math.max(1.6 + 0.6 * base, 0.45);
   const k = 1 - sstep(8, 21, lakeD(x, z));
   h = h * (1 - k) - 2.4 * k;
   const r = Math.hypot(x, z);
-  h += Math.max(0, r - 84) ** 2 * 0.006;
+  h += Math.max(0, r - 84) ** 2 * (PL === 'snow' ? 0.012 : 0.006);
   return h;
 }
 
@@ -200,6 +206,8 @@ const VIEW_DEF = {
   valley: [{ t: Math.PI / 2 - 0.12, name: '우리집 앞 오솔길' }, { t: 2.55, name: '벚꽃 언덕' }, { t: 3.6, name: '소나무 숲길' },
     { t: 4.45, name: '단풍 쉼터' }, { t: 5.55, name: '호숫가 벤치' }, { t: 0.55, name: '별 보는 언덕' }],
   beach: [{ t: -Math.PI / 2 + 0.25, name: '파도 소리 벤치', id: 6 }, { t: 0.12, name: '등대가 보이는 끝', id: 7 }, { t: Math.PI / 2 - 0.35, name: '바닷가 마을 골목', id: 8 }],
+  field: [{ t: 0.9, name: '해바라기 길', id: 9 }, { t: 2.6, name: '풍차 언덕', id: 10 }, { t: 3.95, name: '연못 쉼터', id: 11 }],
+  snow: [{ t: 1.0, name: '눈꽃 오두막', id: 12 }, { t: 4.4, name: '얼음 호수', id: 13 }, { t: 5.8, name: '별빛 설원', id: 14 }],
 };
 const makeViews = () => VIEW_DEF[PL].map((v, i) => { const p = pathPt(v.t); const q = pathPt(v.t + 0.02); const nx = -(q[1] - p[1]), nz = q[0] - p[0], l = Math.hypot(nx, nz); const sg = PL === 'beach' ? 1 : -1; return { id: v.id != null ? v.id : i, name: v.name, x: p[0] + sg * nx / l * 3.2, z: p[1] + sg * nz / l * 3.2 }; });
 let VIEWS = makeViews();
@@ -234,7 +242,7 @@ function upload(g) {
 
 // ---------- 세상 만들기 ----------
 function buildWorld() {
-  const rnd = mulberry(PL === 'beach' ? 777 : 20261210);
+  const rnd = mulberry({ beach: 777, field: 4242, snow: 1225 }[PL] || 20261210);
   treeList = []; colliders = []; benches = []; lamps = []; clovers = []; cherryPts = []; flies = []; me3.deck = null;
   const g = new Geo();
   // 땅
@@ -255,7 +263,9 @@ function buildWorld() {
       if (h < 0.55) c = c.map((v, k) => lerp(v, wet[k], sstep(0.55, 0.1, h)));
       if (h < -0.3) c = [0.6, 0.55, 0.42];
     }
-    if (pd < 2.6) c = c.map((v, k) => lerp(v, (PL === 'beach' ? [0.72, 0.55, 0.4] : [0.8, 0.7, 0.53])[k], sstep(2.6, 1.4, pd)));
+    if (PL === 'snow') { const s = 0.93 + nz * 0.05; c = h < -0.3 ? [0.62, 0.68, 0.74] : [s, s + 0.01, s + 0.05]; }
+    if (PL === 'field') { const gold = sstep(0.55, 0.9, 0.5 + 0.5 * Math.sin(x * 0.06 + 1) * Math.cos(z * 0.05 - 0.5)); if (h > 0.75) c = c.map((v, k) => lerp(v * [1.08, 1.02, 0.9][k], [0.86, 0.74, 0.4][k], gold * 0.8)); }
+    if (pd < 2.6) c = c.map((v, k) => lerp(v, (PL === 'beach' ? [0.72, 0.55, 0.4] : PL === 'snow' ? [0.7, 0.66, 0.63] : [0.8, 0.7, 0.53])[k], sstep(2.6, 1.4, pd)));
     hs.push(h); cols.push(c);
   }
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
@@ -270,10 +280,10 @@ function buildWorld() {
   const tree = (x, z, kind) => {
     const y = height(x, z) - 0.1, s = 0.8 + rnd() * 0.5;
     colliders.push([x, z, 0.55 * s]); treeList.push({ x, z, kind, y, s });
-    if (kind === 'pine') {
+    if (kind === 'pine' || kind === 'snowpine') {
       g.cone(x, y, z, 0.32 * s, 1.4 * s, 6, [0.4, 0.28, 0.2], 0, 0.25 * s);
-      const gc = [0.16 + rnd() * 0.05, 0.38 + rnd() * 0.08, 0.24];
-      for (let k = 0; k < 3; k++) g.cone(x, y + (1.1 + k * 1.15) * s, z, (2.1 - k * 0.55) * s, 2.0 * s, 8, gc.map(v => v * (1 + k * 0.08)), 0.25);
+      const gc = kind === 'snowpine' ? [0.12, 0.3, 0.24] : [0.16 + rnd() * 0.05, 0.38 + rnd() * 0.08, 0.24];
+      for (let k = 0; k < 3; k++) { g.cone(x, y + (1.1 + k * 1.15) * s, z, (2.1 - k * 0.55) * s, 2.0 * s, 8, gc.map(v => v * (1 + k * 0.08)), 0.25); if (kind === 'snowpine') g.cone(x, y + (1.75 + k * 1.15) * s, z, (1.25 - k * 0.3) * s, 1.36 * s, 8, [0.95, 0.97, 1], 0.1); }
       return;
     }
     g.cone(x, y, z, 0.3 * s, 2.6 * s, 6, [0.45, 0.32, 0.24], 0, 0.2 * s);
@@ -286,6 +296,8 @@ function buildWorld() {
     if (kind === 'cherry') cherryPts.push([x, y + 3 * s, z]);
   };
   if (PL === 'beach') buildBeach(g, rnd, free, tree);
+  if (PL === 'field') buildField(g, rnd, free, tree);
+  if (PL === 'snow') buildSnow(g, rnd, free, tree);
   if (PL === 'valley') for (let k = 0; k < 520; k++) {
     const x = (rnd() - 0.5) * 176, z = (rnd() - 0.5) * 176;
     if (!free(x, z, 4)) continue;
@@ -301,7 +313,7 @@ function buildWorld() {
     const x = (rnd() - 0.5) * 170, z = (rnd() - 0.5) * 170; if (!free(x, z, 2.2) || (PL === 'beach' && z < 30)) continue;
     const y = height(x, z);
     if (rnd() < 0.3) { g.blob(x, y + 0.1, z, 0.6 + rnd() * 0.7, [0.6, 0.6, 0.62], rnd, 0.55); colliders.push([x, z, 0.6]); }
-    else g.blob(x, y + 0.35, z, 0.6 + rnd() * 0.4, [0.3, 0.55, 0.28], rnd, 0.7, 0.4);
+    else g.blob(x, y + 0.35, z, 0.6 + rnd() * 0.4, PL === 'snow' ? [0.93, 0.96, 1] : [0.3, 0.55, 0.28], rnd, 0.7, 0.4);
   }
   const FL = [[1, 0.55, 0.7], [1, 0.9, 0.4], [1, 1, 1], [0.75, 0.6, 1], [0.5, 0.75, 1], [1, 0.6, 0.45]];
   for (let k = 0; k < 2600; k++) {
@@ -309,7 +321,7 @@ function buildWorld() {
     if (!free(x, z, 1.8)) continue;
     const meadow = Math.sin(x * 0.07) * Math.cos(z * 0.06) + Math.sin(x * 0.17 + z * 0.05);
     if (meadow < 0.3 && rnd() < 0.85) continue;
-    if (PL === 'beach' && z < 28) continue;
+    if ((PL === 'beach' && z < 28) || PL === 'snow') continue;
     const y = height(x, z), c = FL[Math.floor(rnd() * FL.length)], s = 0.07 + rnd() * 0.05, hh = 0.12 + rnd() * 0.16;
     g.tri([x, y, z], [x + 0.02, y + hh, z], [x - 0.02, y + hh, z + 0.02], [0.3, 0.55, 0.25], 0.6);
     g.tri([x - s, y + hh, z], [x, y + hh + s, z], [x + s, y + hh, z], c, 0.6); g.tri([x + s, y + hh, z], [x, y + hh - s * 0.6, z], [x - s, y + hh, z], c, 0.6);
@@ -356,7 +368,7 @@ function buildWorld() {
   world = upload(g);
   // 물
   const wv = [];
-  const WB = PL === 'beach' ? { x: -110, z: -110, nx: 110, nz: 58, s: 2 } : { x: -15, z: -45, nx: 70, nz: 60, s: 1 };
+  const WB = PL === 'beach' ? { x: -110, z: -110, nx: 110, nz: 58, s: 2 } : { x: LAKE.x - 35, z: LAKE.z - 30, nx: 70, nz: 60, s: 1 };
   for (let j = 0; j < WB.nz; j++) for (let i = 0; i < WB.nx; i++) {
     const x0 = WB.x + i * WB.s, z0 = WB.z + j * WB.s, s1 = WB.s;
     wv.push(x0, z0, x0, z0 + s1, x0 + s1, z0 + s1, x0, z0, x0 + s1, z0 + s1, x0 + s1, z0);
@@ -379,17 +391,17 @@ function buildWorld() {
   for (let k = 0; k < n; k++) {
     let x, z, tries = 0;
     do { x = (r2() - 0.5) * 150; z = PL === 'beach' ? -2 + r2() * 24 : (r2() - 0.5) * 150; tries++; } while (!(PL === 'beach' ? height(x, z) > 0.3 && pathDist(x, z) > 2 : free(x, z, 2)) && tries < 80);
-    clovers.push({ id: (PL === 'beach' ? n : 0) + k, x, z, y: height(x, z) + 0.5 });
+    clovers.push({ id: PLACE_KEYS.indexOf(PL) * n + k, x, z, y: height(x, z) + 0.5 });
   }
   worlds[PL] = { world, water, colliders, benches, lamps, clovers, cherryPts, flies, deck: me3.deck, trees: treeList };
   built = true;
 }
 function setPlace(pl) {
-  PL = pl; PATH = makePath(); VIEWS = makeViews(); auto = false; me3.sit = null;
+  PL = pl; LAKE = LAKES[pl] || LAKES.valley; PATH = makePath(); VIEWS = makeViews(); auto = false; me3.sit = null;
   const w = worlds[pl];
   if (w && w.world) ({ world, water, colliders, benches, lamps, clovers, cherryPts, flies } = w), me3.deck = w.deck, treeList = w.trees;
   else buildWorld();
-  if (pl === 'beach') { me3.x = 0; me3.z = 26; me3.yaw = 0; } else { me3.x = 0; me3.z = 47; me3.yaw = 0; }
+  if (pl === 'beach') { me3.x = 0; me3.z = 26; me3.yaw = 0; } else if (pl === 'valley') { me3.x = 0; me3.z = 47; me3.yaw = 0; } else { const p = pathPt(Math.PI / 2); me3.x = p[0]; me3.z = p[1] - 1; me3.yaw = 0; }
   me3.y = 0; me3.pitch = -0.05;
   lifeSetup();
   say(`${PLACES[pl].name}에 왔어요`);
@@ -460,6 +472,82 @@ function buildBeach(g, rnd, free, tree) {
   for (const [x, z] of [[-8, -30], [28, -48]]) { g.box(x, 0.15, z, 1.6, 0.6, 4, [0.6, 0.4, 0.3]); g.box(x, 2, z, 0.1, 3.6, 0.1, [0.9, 0.9, 0.85]); g.tri([x, 3.6, z], [x, 0.7, z], [x, 0.9, z + 1.8], [1, 1, 0.95]); }
 }
 
+// 🌻 해바라기 들판: 풍차 · 빨간 헛간 · 해바라기 밭 · 밀 · 건초
+function buildField(g, rnd, free, tree) {
+  for (let k = 0; k < 260; k++) {
+    const x = (rnd() - 0.5) * 176, z = (rnd() - 0.5) * 176;
+    if (!free(x, z, 4) || rnd() > 0.45) continue;
+    tree(x, z, rnd() < 0.7 ? 'leaf' : 'cherry');
+  }
+  // 해바라기 밭
+  for (const [px, pz] of [[22, -36], [42, 8], [-6, 22], [-48, -40], [30, 36]]) {
+    for (let k = 0; k < 70; k++) {
+      const x = px + (rnd() - 0.5) * 14, z = pz + (rnd() - 0.5) * 10;
+      if (!free(x, z, 1.8)) continue;
+      const y = height(x, z), h = 1.4 + rnd() * 0.7, face = rnd() * 0.6 - 0.3;
+      g.box(x, y + h / 2, z, 0.08, h, 0.08, [0.3, 0.55, 0.25], 0, 0.3);
+      g.box(x, y + h, z, 0.62, 0.62, 0.06, [1, 0.82, 0.15], face, 0.4);
+      g.box(x, y + h, z - 0.04, 0.28, 0.28, 0.06, [0.4, 0.25, 0.12], face, 0.4);
+      g.box(x + 0.15, y + h * 0.55, z, 0.3, 0.06, 0.14, [0.35, 0.6, 0.28], 0, 0.3);
+    }
+  }
+  // 밀 이삭
+  for (let k = 0; k < 900; k++) {
+    const x = (rnd() - 0.5) * 160, z = (rnd() - 0.5) * 160;
+    if (!free(x, z, 2) || Math.sin(x * 0.06 + 1) * Math.cos(z * 0.05 - 0.5) < 0.25) continue;
+    g.cone(x, height(x, z), z, 0.12, 0.7 + rnd() * 0.4, 4, [0.9, 0.76, 0.38], 0.8);
+  }
+  // 풍차
+  { const x = -30, z = 14, y = height(x, z);
+    g.cone(x, y, z, 2.6, 9, 10, [0.96, 0.93, 0.86], 0, 1.5);
+    g.cone(x, y + 9, z, 2.0, 2.4, 10, [0.75, 0.35, 0.3]);
+    g.box(x, y + 1.1, z - 2.45, 1.1, 2.2, 0.2, [0.55, 0.38, 0.26]);
+    for (const hh of [4, 6.5]) g.box(x, y + hh, z - 2.0, 0.8, 0.8, 0.2, [1, 0.85, 0.5], 0, 0, 1);
+    colliders.push([x, z, 2.9]); me3.mill = [x, y + 8.4, z - 2.3];
+    if (!figs.blades) { const q = new Geo(); q.box(0, 0, 0, 0.5, 0.5, 0.5, [0.45, 0.32, 0.22]); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; q.box(Math.cos(a) * 3.1, Math.sin(a) * 3.1, -0.1, i % 2 ? 0.7 : 5.6, i % 2 ? 5.6 : 0.7, 0.08, [0.95, 0.92, 0.85]); } figs.blades = upload(q); } }
+  // 빨간 헛간 + 건초
+  { const x = 36, z = 22, y = height(x, z);
+    g.box(x, y + 2.2, z, 8, 4.4, 6, [0.72, 0.2, 0.18]);
+    g.quad([x - 4.3, y + 4.4, z - 3.3], [x + 4.3, y + 4.4, z - 3.3], [x + 4.3, y + 6.6, z], [x - 4.3, y + 6.6, z], [0.4, 0.36, 0.34]);
+    g.quad([x + 4.3, y + 4.4, z + 3.3], [x - 4.3, y + 4.4, z + 3.3], [x - 4.3, y + 6.6, z], [x + 4.3, y + 6.6, z], [0.4, 0.36, 0.34]);
+    g.tri([x - 4, y + 4.4, z - 3], [x - 4, y + 4.4, z + 3], [x - 4, y + 6.6, z], [0.72, 0.2, 0.18]); g.tri([x + 4, y + 4.4, z + 3], [x + 4, y + 4.4, z - 3], [x + 4, y + 6.6, z], [0.72, 0.2, 0.18]);
+    g.box(x, y + 1.5, z - 3.02, 2.6, 3, 0.1, [0.95, 0.93, 0.88]); g.box(x, y + 1.5, z - 3.06, 2.2, 2.6, 0.1, [0.6, 0.18, 0.15]);
+    colliders.push([x, z, 4.8]);
+    for (let k = 0; k < 7; k++) { const hx = x - 8 + rnd() * 16, hz = z - 9 - rnd() * 5; if (!free(hx, hz, 2)) continue; g.cone(hx, height(hx, hz), hz, 0.75, 1.1, 8, [0.92, 0.78, 0.4], 0, 0.75); g.cone(hx, height(hx, hz) + 1.1, hz, 0.75, 0.01, 8, [0.85, 0.7, 0.35]); colliders.push([hx, hz, 0.8]); } }
+  // 나무 울타리 (길 바깥쪽)
+  for (let k = 0; k < 90; k++) { const t = k / 90 * Math.PI * 2, p = pathPt(t), q = pathPt(t + 0.01), nx = -(q[1] - p[1]), nz = q[0] - p[0], l = Math.hypot(nx, nz); if (k % 9 > 5) continue; const x = p[0] - nx / l * 3.2, z = p[1] - nz / l * 3.2, y = height(x, z); g.box(x, y + 0.45, z, 0.12, 0.9, 0.12, [0.62, 0.46, 0.32]); g.box(x, y + 0.7, z, 0.06, 0.1, 2.2, [0.68, 0.52, 0.36], Math.atan2(q[0] - p[0], q[1] - p[1])); }
+}
+// ❄️ 눈꽃 마을: 눈 덮인 소나무 · 통나무 오두막(굴뚝 연기) · 눈사람
+function buildSnow(g, rnd, free, tree) {
+  for (let k = 0; k < 520; k++) {
+    const x = (rnd() - 0.5) * 176, z = (rnd() - 0.5) * 176;
+    if (!free(x, z, 4) || rnd() > 0.6) continue;
+    tree(x, z, rnd() < 0.85 ? 'snowpine' : 'pine');
+  }
+  me3.chims = [];
+  for (const [x, z, ry] of [[22, 30, 0.3], [36, 24, -0.4], [28, 40, 0.1], [-38, 30, 0.6], [-30, -40, 2.8]]) {
+    if (colliders.some(c => Math.hypot(c[0] - x, c[1] - z) < c[2] + 3)) continue;
+    const y = height(x, z), cs = Math.cos(ry), sn = Math.sin(ry), P = (a, b, c) => [x + a * cs + c * sn, y + b, z - a * sn + c * cs];
+    g.box(x, y + 1.4, z, 5.4, 2.8, 4.4, [0.55, 0.36, 0.24], ry);
+    for (let i = 0; i < 4; i++) g.box(x, y + 0.35 + i * 0.7, z, 5.6, 0.12, 4.6, [0.45, 0.3, 0.2], ry);
+    g.quad(P(-3, 2.8, -2.6), P(3, 2.8, -2.6), P(3, 4.8, 0), P(-3, 4.8, 0), [0.96, 0.97, 1]);
+    g.quad(P(3, 2.8, 2.6), P(-3, 2.8, 2.6), P(-3, 4.8, 0), P(3, 4.8, 0), [0.96, 0.97, 1]);
+    g.tri(P(-2.7, 2.8, -2.2), P(-2.7, 2.8, 2.2), P(-2.7, 4.8, 0), [0.55, 0.36, 0.24]); g.tri(P(2.7, 2.8, 2.2), P(2.7, 2.8, -2.2), P(2.7, 4.8, 0), [0.55, 0.36, 0.24]);
+    const d = P(0, 0.9, -2.25); g.box(d[0], d[1], d[2], 1, 1.8, 0.1, [0.4, 0.26, 0.18], ry);
+    for (const s of [-1.6, 1.6]) { const w = P(s, 1.7, -2.25); g.box(w[0], w[1], w[2], 0.9, 0.8, 0.1, [1, 0.8, 0.45], ry, 0, 1); }
+    const ch = P(1.6, 4.6, 0.9); g.box(ch[0], ch[1], ch[2], 0.6, 1.6, 0.6, [0.5, 0.45, 0.45], ry);
+    me3.chims.push([ch[0], ch[1] + 0.9, ch[2]]); lamps.push([d[0], d[1] + 0.8, d[2]]);
+    colliders.push([x, z, 3.4]);
+  }
+  for (let k = 0; k < 9; k++) {
+    const x = (rnd() - 0.5) * 140, z = (rnd() - 0.5) * 140; if (!free(x, z, 3)) continue;
+    const y = height(x, z);
+    g.blob(x, y + 0.6, z, 0.75, [0.97, 0.98, 1], rnd); g.blob(x, y + 1.55, z, 0.52, [0.97, 0.98, 1], rnd); g.blob(x, y + 2.25, z, 0.38, [0.97, 0.98, 1], rnd);
+    g.cone(x, y + 2.25, z - 0.35, 0.07, -0.35, 5, [1, 0.5, 0.15]); g.box(x, y + 1.9, z, 0.85, 0.12, 0.85, [0.85, 0.25, 0.3]);
+    for (const s of [-0.13, 0.13]) g.box(x + s, y + 2.35, z - 0.34, 0.07, 0.07, 0.05, [0.1, 0.1, 0.1]);
+    colliders.push([x, z, 0.9]);
+  }
+}
 // ---------- 열기 / 닫기 ----------
 function ensure() {
   if (cv) return true;
@@ -490,7 +578,7 @@ function ensure() {
     if (e.repeat) return;
     if (k === 'e' || k === ' ') { e.preventDefault(); interact(); }
     if (k === 'r') { auto = !auto; me3.sit = null; if (auto) { let b = 0, bd = 1e9; PATH.forEach((p, i) => { const d = Math.hypot(p[0] - me3.x, p[1] - me3.z); if (d < bd) { bd = d; b = i; } }); const f = fwd(), nx = PATH[(b + 3) % PATH.length]; autoI = (f[0] * (nx[0] - PATH[b][0]) + f[2] * (nx[1] - PATH[b][1])) >= 0 ? 1 : -1; me3.autoAt = b; } say(auto ? '🚶 자동 산책을 시작해요 · 마우스로 둘러보세요 (R 또는 걷기 키로 멈춤)' : '🚶 자동 산책을 멈췄어요'); }
-    if (k === 'm') { setPlace(PL === 'valley' ? 'beach' : 'valley'); return; }
+    if (k === 'm') { setPlace(PLACE_KEYS[(PLACE_KEYS.indexOf(PL) + 1) % PLACE_KEYS.length]); return; }
     if (k === 't') { mood = MOOD_KEYS[(MOOD_KEYS.indexOf(mood) + 1) % 3]; say(MOODS[mood].name + ' 로 바꿨어요'); }
     if (k === 'f') { const d = fwd(); addRipple(me3.x + d[0] * 6, me3.z + d[2] * 6, true); }
   });
@@ -710,6 +798,7 @@ function npcMesh(v) {
   if (v.kind === 'squirrel') { for (const s of [-1, 1]) q.cone(s * 0.22, 1.66, 0, 0.1, 0.24, 4, B); q.blob(0, 0.95, 0.55, 0.42, B, r, 1.4); q.blob(0, 0.6, -0.25, 0.28, A, r); q.box(0, 1.27, -0.43, 0.07, 0.05, 0.03, dark); }
   if (v.kind === 'penguin') { q.blob(0, 0.6, -0.2, 0.32, [1, 1, 1], r, 1.1); q.box(0, 1.25, -0.46, 0.14, 0.08, 0.2, A); for (const s of [-1, 1]) q.box(s * 0.46, 0.7, 0, 0.08, 0.45, 0.28, B, s * 0.3); }
   if (v.kind === 'gull') { q.box(0, 1.27, -0.5, 0.12, 0.1, 0.28, A); for (const s of [-1, 1]) q.box(s * 0.46, 0.75, 0.05, 0.08, 0.4, 0.55, [0.7, 0.72, 0.76]); q.box(0, 1.72, 0, 0.5, 0.06, 0.4, [0.4, 0.55, 0.8]); }
+  if (v.kind === 'sheep') { for (let i = 0; i < 9; i++) { const a = i * 0.7; q.blob(Math.cos(a) * 0.35, 0.6 + (i % 3) * 0.25, Math.sin(a) * 0.32, 0.26, B, r); } for (let i = 0; i < 5; i++) q.blob(Math.cos(i * 1.3) * 0.25, 1.62, Math.sin(i * 1.3) * 0.2 + 0.05, 0.17, B, r); q.box(0, 1.33, -0.35, 0.44, 0.4, 0.06, A); for (const s of [-1, 1]) q.box(s * 0.36, 1.45, -0.1, 0.24, 0.08, 0.14, A); }
   if (v.shop) q.box(0, 0.95, -0.42, 0.5, 0.45, 0.06, [0.95, 0.9, 0.8]);   // 앞치마
   return upload(q);
 }
@@ -733,7 +822,7 @@ function lifeSetup() {
       let b = 0, bd = 1e9; PATH.forEach((p, i) => { const d = Math.hypot(p[0] - x, p[1] - z); if (d < bd) { bd = d; b = i; } });
       const face = Math.atan2(-(PATH[b][0] - x), -(PATH[b][1] - z));
       const n = { v, x, z, ry: face, face, tx: x, tz: z, wait: 1 + Math.random() * 3, ph: Math.random() * 9, mesh: npcMesh(v) };
-      if (v.shop) { n.stall = stallMesh(x, z, face, v.pl === 'beach' ? [0.4, 0.7, 1] : [0.95, 0.45, 0.45]); colliders.push([x - Math.sin(face) * 1.1, z - Math.cos(face) * 1.1, 1.3]); }
+      if (v.shop) { n.stall = stallMesh(x, z, face, ({ beach: [0.4, 0.7, 1], field: [1, 0.75, 0.2], snow: [0.5, 0.75, 0.95] })[v.pl] || [0.95, 0.45, 0.45]); colliders.push([x - Math.sin(face) * 1.1, z - Math.cos(face) * 1.1, 1.3]); }
       return n;
     });
     // 열매 나무: 활엽수 둘 중 하나, 야자수는 모두
@@ -769,7 +858,7 @@ function spawnBug() {
   const a = Math.random() * 6.28, d = 12 + Math.random() * 26;
   let x = me3.x + Math.cos(a) * d, z = me3.z + Math.sin(a) * d, y;
   if (it.m === 'tree') {
-    const near = treeList.filter(t => t.kind !== 'palm' && Math.hypot(t.x - me3.x, t.z - me3.z) < 40 && Math.hypot(t.x - me3.x, t.z - me3.z) > 8);
+    const near = treeList.filter(t => t.kind !== 'palm' && t.kind !== 'snowpine' && Math.hypot(t.x - me3.x, t.z - me3.z) < 40 && Math.hypot(t.x - me3.x, t.z - me3.z) > 8);
     if (!near.length) return;
     const t = near[Math.floor(Math.random() * near.length)], ta = Math.random() * 6.28;
     x = t.x + Math.cos(ta) * 0.32 * t.s; z = t.z + Math.sin(ta) * 0.32 * t.s; y = t.y + 1.1 + Math.random() * 0.6;
@@ -1146,6 +1235,7 @@ function frame(tMs) {
     gl.drawArrays(gl.TRIANGLES, 0, m.count);
   };
   drawMesh(world, M.tr(0, 0, 0));
+  if (PL === 'field' && me3.mill && figs.blades) drawMesh(figs.blades, M.mul(M.tr(...me3.mill), M.rotZ(T * 0.45)));
   // 상대
   for (const s of mates3()) {
     const base = M.mul(M.mul(M.tr(s.x, groundY(s.x, s.z) + (s.sit ? 0.3 : 0), s.z), M.rotY(s.ry)), M.sc(0.8, 0.8, 0.8));
@@ -1180,7 +1270,7 @@ function frame(tMs) {
     if (me3.light) { const a = T * 0.9; pts.push(me3.light[0] + Math.cos(a) * 1.2, me3.light[1], me3.light[2] + Math.sin(a) * 1.2, 1, 0.95, 0.7, 0.4 + cur.emit * 0.6, 9); }
   }
   for (const p of petals) if (p.y > -50) pts.push(p.x, p.y, p.z, 1, 0.78, 0.86, 0.9, 0.35);
-  const wth = C.weather ? C.weather(OH().today()) : '';
+  const wth = PL === 'snow' ? 'snow' : C.weather ? C.weather(OH().today()) : '';
   if (wth === 'snow' || wth === 'rain') {
     const rain = wth === 'rain', dt2 = 1 / 60;
     for (const q of wx) {
@@ -1193,10 +1283,11 @@ function frame(tMs) {
     }
   }
   const got = gotClovers();
-  for (const c of clovers) if (!got.has(c.id)) { pts.push(c.x, c.y + Math.sin(T * 2 + c.id) * 0.15, c.z, ...(PL === 'beach' ? [1, 0.75, 0.85] : [0.55, 1, 0.55]), 0.9, 1.4); pts.push(c.x, c.y + Math.sin(T * 2 + c.id) * 0.15, c.z, 1, 1, 1, 0.9, 0.5); }
+  for (const c of clovers) if (!got.has(c.id)) { pts.push(c.x, c.y + Math.sin(T * 2 + c.id) * 0.15, c.z, ...({ beach: [1, 0.75, 0.85], field: [1, 0.9, 0.35], snow: [0.7, 0.85, 1] }[PL] || [0.55, 1, 0.55]), 0.9, 1.4); pts.push(c.x, c.y + Math.sin(T * 2 + c.id) * 0.15, c.z, 1, 1, 1, 0.9, 0.5); }
   for (const v of VIEWS) pts.push(v.x, groundY(v.x, v.z) + 2.3 + Math.sin(T * 1.5 + v.id) * 0.2, v.z, 1, 0.9, 0.55, 0.8, 1.2);
   if (hand) { const m = mateNear(); if (m) for (let i = 0; i < 6; i++) { const k = ((T * 0.5 + i / 6) % 1); pts.push(lerp(me3.x, m.x, 0.5) + Math.sin(i * 2 + T) * 0.3, groundY(m.x, m.z) + 1.4 + k * 1.6, lerp(me3.z, m.z, 0.5) + Math.cos(i * 2 + T) * 0.3, 1, 0.5, 0.65, 1 - k, 0.7); } }
   lifePts(pts, T);
+  if (PL === 'snow' && me3.chims) for (const ch of me3.chims) for (let i = 0; i < 6; i++) { const k = (T * 0.25 + i / 6) % 1; pts.push(ch[0] + Math.sin(T + i) * 0.3 * k, ch[1] + k * 4, ch[2] + k * 1.2, 0.9, 0.9, 0.95, 0.35 * (1 - k), 1.2 + k * 2); }
   const arr = new Float32Array(pts);
   gl.useProgram(P_PT.p);
   gl.uniformMatrix4fv(P_PT.u.uPV, false, PV); gl.uniform1f(P_PT.u.uScale, H * 0.9);
@@ -1235,7 +1326,7 @@ function drawHud(T) {
   c.fillStyle = 'rgba(0,0,0,.28)'; c.fillRect(0, 0, W, 34 * k);
   c.fillStyle = '#fff';
   const bagN = Object.values(wst().bag || {}).reduce((a, b) => a + b, 0), dexN = Object.keys(wst().dex || {}).length;
-  c.fillText(`${PLACES[PL].name} (M) · ${MOODS[mood].name} (T)   ${PL === 'beach' ? '🐚' : '🍀'} ${got}/${n}   🎒 ${bagN} · 📖 ${dexN}/${Object.keys(LIFE()).length} (I)`, 14 * k, 17 * k);
+  c.fillText(`${PLACES[PL].name} (M) · ${MOODS[mood].name} (T)   ${CLOVER_IC[PL]} ${got}/${n}   🎒 ${bagN} · 📖 ${dexN}/${Object.keys(LIFE()).length} (I)`, 14 * k, 17 * k);
   const m = mateNear();
   c.textAlign = 'right';
   c.fillText(hand ? `🤝 ${m.name}님과 손잡고 걷는 중 💕` : m ? `👫 ${m.name}님 ${Math.round(m.d)}m` : '혼자 산책 중 · 둘이 들어오면 손잡고 걸을 수 있어요', W - 58 * k, 17 * k);
@@ -1244,7 +1335,7 @@ function drawHud(T) {
   c.fillStyle = 'rgba(255,255,255,.55)'; c.beginPath(); c.arc(cx, cy, R, 0, 7); c.fill();
   c.save(); c.beginPath(); c.arc(cx, cy, R, 0, 7); c.clip();
   c.fillStyle = 'rgba(80,150,200,.7)';
-  if (PL === 'beach') c.fillRect(cx - R, cy - R, R * 2, R + (-4) * sc); else { c.beginPath(); c.ellipse(cx + LAKE.x * sc, cy + LAKE.z * sc, 18 * 1.2 * sc, 18 * sc, 0, 0, 7); c.fill(); }
+  if (PL === 'beach') c.fillRect(cx - R, cy - R, R * 2, R + (-4) * sc); else { c.beginPath(); c.ellipse(cx + LAKE.x * sc, cy + LAKE.z * sc, 18 * 1.2 * LAKE.r * sc, 18 * LAKE.r * sc, 0, 0, 7); c.fill(); }
   c.restore();
   c.strokeStyle = 'rgba(150,110,80,.8)'; c.lineWidth = 2 * k; c.beginPath(); PATH.forEach((p, i) => i ? c.lineTo(cx + p[0] * sc, cy + p[1] * sc) : c.moveTo(cx + p[0] * sc, cy + p[1] * sc)); c.closePath(); c.stroke();
   for (const v of VIEWS) { c.fillStyle = '#ffc94d'; c.beginPath(); c.arc(cx + v.x * sc, cy + v.z * sc, 2.6 * k, 0, 7); c.fill(); }
@@ -1283,7 +1374,7 @@ async function takePhoto(v) {
   c.fillStyle = '#7a5a50'; c.font = "bold 18px 'Pretendard','Malgun Gothic',sans-serif"; c.textBaseline = 'middle';
   const names = [o.me().name, ...mates3().map(s => s.name)].join(' ♥ ');
   const d = new Date();
-  c.textAlign = 'left'; c.fillText(`${PL === 'beach' ? '🌊' : '🌳'} ${v.name} · ${names}`, 16, h + 22);
+  c.textAlign = 'left'; c.fillText(`${PLACES[PL].ic} ${v.name} · ${names}`, 16, h + 22);
   c.textAlign = 'right'; c.fillText(`${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`, w - 16, h + 22);
   const fl = document.getElementById('walkFlash'); fl.classList.add('on'); setTimeout(() => fl.classList.remove('on'), 120);
   try { const a = o.audio(); o.tone(1800, a.currentTime, 0.05, 0.05, 'square'); o.tone(900, a.currentTime + 0.06, 0.08, 0.04, 'square'); } catch (e) { }

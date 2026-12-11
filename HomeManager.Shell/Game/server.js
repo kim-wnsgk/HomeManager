@@ -1014,8 +1014,10 @@ const ACTIONS = {
     if (b.off) { p.walk = null; dirtyPlayers = true; return { quiet: true }; }
     const num = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v) || 0));
     const now = Date.now();
-    const pl = b.pl === 'beach' ? 'beach' : 'valley';
+    const pl = ['valley', 'beach', 'field', 'snow'].includes(b.pl) ? b.pl : 'valley';
     if (pl === 'beach' && (!p.walk || p.walk.pl !== 'beach')) bump('beachvisit');
+    if (!state.walk.places) state.walk.places = {};
+    if (!state.walk.places[pl]) { state.walk.places[pl] = 1; bump('placevisit'); checkAchievements(); }
     p.walk = { pl, x: num(b.x, -110, 110), z: num(b.z, -100, 100), ry: num(b.ry, -1e4, 1e4), mv: b.mv ? 1 : 0, sit: b.sit ? 1 : 0, at: now };
     dirtyPlayers = true;
     const o = [...players.values()].find(q => q.name !== p.name && q.walk && q.walk.pl === pl && now - q.walk.at < 5000 && Math.hypot(q.walk.x - p.walk.x, q.walk.z - p.walk.z) < 3.4);
@@ -1039,8 +1041,8 @@ const ACTIONS = {
     if (w.day.date !== today()) w.day = { date: today(), got: {} };
     if (b.kind === 'clover') {
       const id = Math.floor(Number(b.id));
-      if (!(id >= 0 && id < C.WALK.clovers * 2)) return '없는 클로버예요';
-      const beach = id >= C.WALK.clovers, lo = beach ? C.WALK.clovers : 0;
+      if (!(id >= 0 && id < C.WALK.clovers * 4)) return '없는 클로버예요';
+      const pi = Math.floor(id / C.WALK.clovers), lo = pi * C.WALK.clovers;
       const got = (w.day.got[p.name] = w.day.got[p.name] || []);
       if (got.includes(id)) return { quiet: true };
       got.push(id);
@@ -1049,8 +1051,8 @@ const ACTIONS = {
       const mine = got.filter(i => i >= lo && i < lo + C.WALK.clovers).length;
       const all = mine === C.WALK.clovers;
       if (all) { state.coins += 20; addLove(3); }
-      const what = beach ? '🐚 조개껍데기' : '🍀 네잎클로버';
-      return { msg: all ? `${what}를 오늘 다 모았어요! +${C.WALK.cloverCoins + 20}코인 💗+3` : `${what} (+${C.WALK.cloverCoins}코인 · ${mine}/${C.WALK.clovers})` };
+      const what = ['🍀 네잎클로버', '🐚 조개껍데기', '🌼 들꽃', '❄️ 눈꽃 결정'][pi];
+      return { msg: all ? `${josa(what, '을', '를')} 오늘 다 모았어요! +${C.WALK.cloverCoins + 20}코인 💗+3` : `${what} (+${C.WALK.cloverCoins}코인 · ${mine}/${C.WALK.clovers})` };
     }
     if (b.kind === 'view') {
       const id = Math.floor(Number(b.id));
