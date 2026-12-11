@@ -578,7 +578,7 @@ function ensure() {
     if (e.repeat) return;
     if (k === 'e' || k === ' ') { e.preventDefault(); interact(); }
     if (k === 'r') { auto = !auto; me3.sit = null; if (auto) { let b = 0, bd = 1e9; PATH.forEach((p, i) => { const d = Math.hypot(p[0] - me3.x, p[1] - me3.z); if (d < bd) { bd = d; b = i; } }); const f = fwd(), nx = PATH[(b + 3) % PATH.length]; autoI = (f[0] * (nx[0] - PATH[b][0]) + f[2] * (nx[1] - PATH[b][1])) >= 0 ? 1 : -1; me3.autoAt = b; } say(auto ? '🚶 자동 산책을 시작해요 · 마우스로 둘러보세요 (R 또는 걷기 키로 멈춤)' : '🚶 자동 산책을 멈췄어요'); }
-    if (k === 'm') { setPlace(PLACE_KEYS[(PLACE_KEYS.indexOf(PL) + 1) % PLACE_KEYS.length]); return; }
+    if (k === 'm') { if (panel && panel.tab === 'travel') closePanel(); else openPanel('travel'); return; }
     if (k === 't') { mood = MOOD_KEYS[(MOOD_KEYS.indexOf(mood) + 1) % 3]; say(MOODS[mood].name + ' 로 바꿨어요'); }
     if (k === 'f') { const d = fwd(); addRipple(me3.x + d[0] * 6, me3.z + d[2] * 6, true); }
   });
@@ -1077,7 +1077,7 @@ function renderPanel() {
   const el = document.getElementById('walkPanel'); if (!el || !panel) return;
   el.classList.remove('hide');
   const L = LIFE(), w = wst(), bag = w.bag || {}, dex = w.dex || {}, fr = w.friend || {};
-  const tabs = [['bag', '🎒 가방'], ['dex', '📖 도감'], ['friends', '🐾 주민']].concat(panel.shop ? [['shop', '🪙 팔기']] : []);
+  const tabs = [['travel', '🧳 여행'], ['bag', '🎒 가방'], ['dex', '📖 도감'], ['friends', '🐾 주민']].concat(panel.shop ? [['shop', '🪙 팔기']] : []);
   let body = '';
   const items = Object.keys(L).filter(k => bag[k] > 0);
   if (panel.tab === 'bag' || panel.tab === 'shop') {
@@ -1085,6 +1085,11 @@ function renderPanel() {
     body = items.length ? `<div class="wp-grid">${items.map(k => `<div class="wp-it" title="${L[k].name}"><span class="ic">${L[k].icon}</span><b>${L[k].name}</b><span>×${bag[k]} · 🪙${L[k].sell}</span>${panel.tab === 'shop' ? `<button data-sell="${k}">1개</button><button data-sellall="${k}">모두</button>` : ''}</div>`).join('')}</div>`
       + (panel.tab === 'shop' ? `<button class="wp-big" data-sellevery="1">🪙 전부 팔기 (+${total}코인)</button>` : `<p class="wp-tip">팔려면 상점 주인(🐿️ 도토리 · 🐦 갈매)에게 말을 걸어요 · 전부 팔면 +${total}코인</p>`)
       : `<p class="wp-tip">가방이 비었어요.<br>🎣 물가에서 낚시 · 🦋 살금살금 곤충 잡기 · 🌳 나무 흔들기 · ✕ 자리 파기</p>`;
+  } else if (panel.tab === 'travel') {
+    const o = OH(), where = {};
+    for (const p of o.others()) if (p.name !== o.me().name && p.walk && o.now() - p.walk.at < 8000) (where[p.walk.pl || 'valley'] = where[p.walk.pl || 'valley'] || []).push(p.name);
+    const DESC = { valley: '호수 · 벚꽃 언덕 · 소나무 숲 · 우리집', beach: '파도 · 등대 · 잔교 낚시 · 바닷가 마을', field: '풍차 · 해바라기 밭 · 연못 · 빨간 헛간', snow: '늘 눈 오는 마을 · 오두막 · 얼음 호수 · 연어' };
+    body = PLACE_KEYS.map(k => `<button class="wp-place${k === PL ? ' on' : ''}" data-go="${k}"><b>${PLACES[k].name}</b><span>${DESC[k]}</span>${where[k] ? `<em>👫 ${where[k].join(', ')}님이 여기 있어요</em>` : ''}${k === PL ? '<em class="here">📍 지금 여기</em>' : ''}</button>`).join('') + '<p class="wp-tip">M 키로 열고 닫아요 · 같은 곳에 있어야 서로 보이고 손잡을 수 있어요</p>';
   } else if (panel.tab === 'dex') {
     const keys = Object.keys(L), got = keys.filter(k => dex[k]).length;
     body = `<p class="wp-tip">📖 ${got}/${keys.length}종 · 처음 잡으면 보너스 코인, 한 종류를 다 모으면 +300코인 💗+10</p>` + Object.entries(C.LIFE_CAT).map(([cat, name]) => {
@@ -1100,6 +1105,7 @@ function renderPanel() {
     const t = e.target.closest('button'); if (!t) return;
     if (t.dataset.close) return closePanel();
     if (t.dataset.tab) { panel.tab = t.dataset.tab; return renderPanel(); }
+    if (t.dataset.go) { closePanel(); if (t.dataset.go !== PL) { setPlace(t.dataset.go); const f = document.getElementById('walkFlash'); if (f) { f.classList.add('on'); setTimeout(() => f.classList.remove('on'), 60); } } return; }
     let r = null;
     if (t.dataset.sell) r = await OH().act('walk', { kind: 'sell', key: t.dataset.sell });
     if (t.dataset.sellall) r = await OH().act('walk', { kind: 'sell', key: t.dataset.sellall, many: 1 });
@@ -1329,7 +1335,8 @@ function drawHud(T) {
   c.fillText(`${PLACES[PL].name} (M) · ${MOODS[mood].name} (T)   ${CLOVER_IC[PL]} ${got}/${n}   🎒 ${bagN} · 📖 ${dexN}/${Object.keys(LIFE()).length} (I)`, 14 * k, 17 * k);
   const m = mateNear();
   c.textAlign = 'right';
-  c.fillText(hand ? `🤝 ${m.name}님과 손잡고 걷는 중 💕` : m ? `👫 ${m.name}님 ${Math.round(m.d)}m` : '혼자 산책 중 · 둘이 들어오면 손잡고 걸을 수 있어요', W - 58 * k, 17 * k);
+  const away = !m && OH().others().find(p => p.name !== OH().me().name && p.walk && OH().now() - p.walk.at < 8000 && (p.walk.pl || 'valley') !== PL);
+  c.fillText(hand ? `🤝 ${m.name}님과 손잡고 걷는 중 💕` : m ? `👫 ${m.name}님 ${Math.round(m.d)}m` : away ? `👫 ${away.name}님은 ${PLACES[away.walk.pl || 'valley'].name}에 있어요 · M 여행` : '혼자 산책 중 · 둘이 들어오면 손잡고 걸을 수 있어요', W - 58 * k, 17 * k);
   // 작은 지도
   const R = 58 * k, cx = W - R - 14 * k, cy = 34 * k + R + 12 * k, sc = R / 92;
   c.fillStyle = 'rgba(255,255,255,.55)'; c.beginPath(); c.arc(cx, cy, R, 0, 7); c.fill();
@@ -1340,6 +1347,7 @@ function drawHud(T) {
   c.strokeStyle = 'rgba(150,110,80,.8)'; c.lineWidth = 2 * k; c.beginPath(); PATH.forEach((p, i) => i ? c.lineTo(cx + p[0] * sc, cy + p[1] * sc) : c.moveTo(cx + p[0] * sc, cy + p[1] * sc)); c.closePath(); c.stroke();
   for (const v of VIEWS) { c.fillStyle = '#ffc94d'; c.beginPath(); c.arc(cx + v.x * sc, cy + v.z * sc, 2.6 * k, 0, 7); c.fill(); }
   if (PL === 'valley') { c.fillStyle = '#e8a0a0'; c.fillRect(cx - 3 * k, cy + 60 * sc - 3 * k, 6 * k, 6 * k); }
+  if (life) { for (const n of life.npcs) { c.fillStyle = n.v.shop ? '#f0a030' : '#a0704a'; c.beginPath(); c.arc(cx + n.x * sc, cy + n.z * sc, 2.8 * k, 0, 7); c.fill(); } const dg = todayList('dig'); c.strokeStyle = '#7a4a2a'; c.lineWidth = 1.5 * k; for (const s of life.digs) if (!dg.includes(PL + ':' + s.i)) { const x = cx + s.x * sc, y = cy + s.z * sc, e = 2.5 * k; c.beginPath(); c.moveTo(x - e, y - e); c.lineTo(x + e, y + e); c.moveTo(x + e, y - e); c.lineTo(x - e, y + e); c.stroke(); } }
   for (const s of mates3()) { c.fillStyle = s.color || '#ff8fab'; c.beginPath(); c.arc(cx + s.x * sc, cy + s.z * sc, 4 * k, 0, 7); c.fill(); }
   c.save(); c.translate(cx + me3.x * sc, cy + me3.z * sc); c.rotate(-me3.yaw); c.fillStyle = '#ff5c8a'; c.beginPath(); c.moveTo(0, -6 * k); c.lineTo(4 * k, 4 * k); c.lineTo(-4 * k, 4 * k); c.closePath(); c.fill(); c.restore();
   // 아래: 할 수 있는 것
@@ -1354,7 +1362,7 @@ function drawHud(T) {
   else if (b) hint = '🪑 [E] 벤치에 앉아 쉬기';
   else if (waterNear(me3.x, me3.z) || onDeck(me3.x, me3.z)) hint = '🎣 [E] 낚시하기 (물 쪽을 바라보고)';
   else if (auto) hint = '🚶 자동 산책 중 · 마우스로 둘러보세요 · R 멈춤';
-  else if (document.pointerLockElement !== cv) hint = '클릭하면 마우스로 둘러봐요 · WASD 걷기 · E 하기 · I 가방·도감 · R 자동 산책 · M 여행지 · T 시간대 · Esc 나가기';
+  else if (document.pointerLockElement !== cv) hint = '클릭하면 마우스로 둘러봐요 · WASD 걷기 · E 하기 · I 가방·도감 · M 여행 · R 자동 산책 · T 시간대 · Esc 나가기';
   if (hint) { c.font = font(14, true); const tw = c.measureText(hint).width + 30 * k; c.fillStyle = 'rgba(0,0,0,.4)'; c.fillRect(W / 2 - tw / 2, H - 50 * k, tw, 30 * k); c.fillStyle = '#fff'; c.fillText(hint, W / 2, H - 35 * k); }
   if (msg) {
     const a = 1 - Math.max(0, (performance.now() - msg.at - 2600) / 900);

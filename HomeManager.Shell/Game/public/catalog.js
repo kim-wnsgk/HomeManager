@@ -213,6 +213,11 @@
 
     QUESTS: [
       { k: 'water', n: 3, text: '밭에 물 3번 주기' },
+      { k: 'fish3d', n: 2, text: '🌳 산책길에서 물고기 2마리 낚기' },
+      { k: 'bug3d', n: 2, text: '🌳 산책길에서 곤충 2마리 잡기' },
+      { k: 'fruit3d', n: 3, text: '🌳 나무 흔들어 열매 3개 얻기' },
+      { k: 'talk3d', n: 2, text: '🌳 동물 주민 2명과 이야기하기' },
+      { k: 'request3d', n: 1, text: '🌳 주민 부탁 1개 들어주기' },
       { k: 'harvest', n: 2, text: '작물 2개 수확하기' },
       { k: 'fish', n: 2, text: '물고기 2마리 낚기' },
       { k: 'cook', n: 1, text: '요리 1번 하기' },

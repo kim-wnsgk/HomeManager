@@ -1136,7 +1136,7 @@ const ACTIONS = {
     if (b.kind === 'talk') {
       const k = p.name + ':' + v.id;
       if (w.talk.got.includes(k)) return { quiet: true, data: { friend: w.friend[v.id] || 0, again: true } };
-      w.talk.got.push(k);
+      w.talk.got.push(k); bump('talk3d');
       return { data: { ...friendUp(1), again: false } };
     }
     if (b.kind === 'give') {
