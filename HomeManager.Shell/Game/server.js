@@ -1018,7 +1018,7 @@ const ACTIONS = {
     if (pl === 'beach' && (!p.walk || p.walk.pl !== 'beach')) bump('beachvisit');
     if (!state.walk.places) state.walk.places = {};
     if (!state.walk.places[pl]) { state.walk.places[pl] = 1; bump('placevisit'); checkAchievements(); }
-    p.walk = { pl, x: num(b.x, -110, 110), z: num(b.z, -100, 100), ry: num(b.ry, -1e4, 1e4), mv: b.mv ? 1 : 0, sit: b.sit ? 1 : 0, em: ['❤️', '😊', '👋', '😂', '🎵'].includes(b.em) ? b.em : '', at: now };
+    p.walk = { pl, x: num(b.x, -110, 110), z: num(b.z, -100, 100), ry: num(b.ry, -1e4, 1e4), mv: b.mv ? 1 : 0, sit: b.sit ? 1 : 0, em: ['❤️', '😊', '👋', '😂', '🎵'].includes(b.em) ? b.em : '', j: num(b.j, 0, 3), at: now };
     dirtyPlayers = true;
     const o = [...players.values()].find(q => q.name !== p.name && q.walk && q.walk.pl === pl && now - q.walk.at < 5000 && Math.hypot(q.walk.x - p.walk.x, q.walk.z - p.walk.z) < 3.4);
     if (o && (!p.handAt || now - p.handAt > 60000) && (!o.handAt || now - o.handAt > 55000)) {

@@ -3353,6 +3353,7 @@ $('#arcExit').onclick = closeArcade;
 window.OurHome = {
   act: (t, d) => act(t, d), toast: (m, e) => toast(m, e), me: () => me, others: () => others, pid: () => pid, S: () => S,
   sound: () => soundOn, audio: () => audio(), tone: (...a) => tone(...a), now: () => now(), today: () => todayKey(),
+  seed: () => selSeed, setSeed(k) { if (C.SEEDS[k]) { selSeed = k; localStorage.setItem('ourhome.seed', k); } },
   setWalk(v) {
     walkOn = v;
     if (v) { if (arc) { arc = null; $('#arcade').classList.add('hide'); } if (chillScene) exitChill(); path = []; pending = null; keys.clear(); }
