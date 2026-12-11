@@ -644,8 +644,8 @@ function ambience(on) {
       const t = a.currentTime + 0.05; n++;
       if (PL === 'beach') g.gain.setTargetAtTime(0.03 + Math.max(0, 1 - Math.max(0, me3.z) / 40) * (0.05 + 0.04 * Math.sin(t * 0.8)), t, 1.2);   // 철썩철썩
       else g.gain.setTargetAtTime(0.035 + 0.03 * Math.max(0, 1 - lakeD(me3.x, me3.z) / 30), t, 1.5);   // 물가에선 물소리 조금 크게
-      if (n % 6 === 0) for (const fq of [[130.8, 196, 261.6], [110, 164.8, 220], [146.8, 220, 293.7], [98, 146.8, 196]][(n / 6) % 4]) o.tone(fq, t, 5.5, 0.016, 'sine');
-      if (Math.random() < 0.35) o.tone(SC[Math.floor(Math.random() * SC.length)] * 2, t + Math.random() * 0.3, 1.8, 0.018, 'triangle');
+      if (n % 6 === 0) for (const fq of ({ beach: [[146.8, 220, 293.7], [130.8, 196, 261.6], [164.8, 246.9, 329.6], [110, 164.8, 220]], field: [[196, 246.9, 293.7], [174.6, 220, 261.6], [130.8, 164.8, 196], [146.8, 174.6, 220]], snow: [[110, 130.8, 164.8], [87.3, 110, 130.8], [130.8, 164.8, 196], [98, 123.5, 146.8]] }[PL] || [[130.8, 196, 261.6], [110, 164.8, 220], [146.8, 220, 293.7], [98, 146.8, 196]])[(n / 6) % 4]) o.tone(fq, t, 5.5, 0.016, 'sine');
+      if (Math.random() < 0.35) o.tone(SC[Math.floor(Math.random() * SC.length)] * (PL === 'snow' ? 4 : 2), t + Math.random() * 0.3, PL === 'snow' ? 2.6 : 1.8, PL === 'snow' ? 0.012 : 0.018, PL === 'snow' ? 'sine' : 'triangle');
       if (mood === 'night') { if (Math.random() < 0.5) for (let k = 0; k < 3; k++) o.tone(4100 + Math.random() * 200, t + k * 0.06, 0.04, 0.004, 'square'); }
       else if (Math.random() < 0.3) { const b = 1800 + Math.random() * 1400; for (let k = 0; k < 2 + Math.floor(Math.random() * 3); k++) o.tone(b + k * 160 * (Math.random() < 0.5 ? 1 : -1), t + k * 0.09, 0.08, 0.012, 'sine'); }
     }, 1000);
