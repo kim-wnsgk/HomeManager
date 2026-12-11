@@ -305,3 +305,13 @@ button.link { border: none; background: none; padding: 0 4px; cursor: pointer; c
 #walkFlash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity .35s; }
 #walkFlash.on { opacity: .85; transition: none; }
 #walkExit { position: absolute; top: 4px; right: 8px; border: none; border-radius: 99px; width: 28px; height: 26px; background: rgba(255,255,255,.75); cursor: pointer; font: inherit; }
+
+/* 힐링 산책 큰 버튼 */
+.walk-cta { border: none; border-radius: 17px; height: 34px; padding: 0 14px; white-space: nowrap; font-weight: 700; font-size: 14px; color: #fff; cursor: pointer;
+  background: linear-gradient(135deg, #6fbf73, #3f9a6e); box-shadow: 0 2px 8px rgba(63,154,110,.35); animation: walkGlow 2.6s ease-in-out infinite; transition: transform .12s ease, filter .15s; }
+.walk-cta .em { font-family: var(--emoji); font-size: 17px; vertical-align: -2px; }
+.walk-cta:hover { filter: brightness(1.08); transform: translateY(-1px); }
+.walk-cta:active { transform: scale(.95); }
+.walk-cta.wide { display: block; width: 100%; height: 46px; font-size: 16px; border-radius: 12px; margin: 2px 0 8px; }
+.walk-cta.wide .em { font-size: 20px; }
+@keyframes walkGlow { 0%,100% { box-shadow: 0 2px 8px rgba(63,154,110,.35); } 50% { box-shadow: 0 2px 16px rgba(111,191,115,.75); } }
