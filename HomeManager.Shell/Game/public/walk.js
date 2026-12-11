@@ -768,6 +768,7 @@ const tod = () => mood === 'night' ? 'night' : 'day';
 const wst = () => { const S = OH().S(); return (S && S.walk) || {}; };
 const todayList = k => { const w = wst()[k]; return w && w.date === OH().today() ? (w.got || []) : []; };
 let life = null;            // 지금 여행지의 생활 상태
+let star = null, starNext = 0;
 let fishing = null, dlg = null, banner = null, net = null, shake = 0, digAnim = 0, panel = null, fleeSaid = 0;
 const pickW = (list, rnd = Math.random) => { const tot = list.reduce((a, [, it]) => a + (it.w || 1), 0); let r = rnd() * tot; for (const e of list) if ((r -= e[1].w || 1) < 0) return e; return list[0]; };
 const speciesFor = (cat, extra) => Object.entries(LIFE()).filter(([k, it]) => it.cat === cat && (it.pl || []).includes(PL) && (it.when === '*' || it.when === tod()) && (!extra || extra(it)));
@@ -884,6 +885,9 @@ function lifeUpdate(dt, spd) {
   if (!life) return;
   const now = performance.now(), T = now / 1000;
   shake = Math.max(0, shake - dt); digAnim = Math.max(0, digAnim - dt);
+  // 🌠 밤하늘 별똥별: 올려다보고 E
+  if (star && T - star.t0 > 1.6) star = null;
+  if (!star && tod() === 'night' && T > starNext) { if (starNext) star = { t0: T, x: 0.15 + Math.random() * 0.6, y: 0.08 + Math.random() * 0.2, dx: 0.25 + Math.random() * 0.15, dy: 0.1 + Math.random() * 0.06, wished: false }; starNext = T + 12 + Math.random() * 22; }
   // 주민: 천천히 돌아다니고, 가까이 가면 나를 봐요
   for (const n of life.npcs) {
     const dme = Math.hypot(me3.x - n.x, me3.z - n.z);
@@ -989,6 +993,7 @@ function lifeInteract() {
   if (!life) return false;
   if (panel) { closePanel(); return true; }
   if (dlg) { nextLine(); return true; }
+  if (star && !star.wished && me3.pitch > 0.18) { star.wished = true; fanfare(); OH().act('walk', { kind: 'wish', pl: PL }); say('🌠 두 손 모아 소원을 빌었어요…'); return true; }
   if (fishing) {
     const F = fishing;
     if (F.phase === 'bite') {
@@ -1024,6 +1029,7 @@ function lifeInteract() {
 }
 function lifeHint() {
   if (dlg) return '💬 [E] 다음';
+  if (star && !star.wished && me3.pitch > 0.18) return '🌠 별똥별! [E] 소원 빌기';
   if (fishing) return fishing.phase === 'bite' ? '❗❗ 지금! [E] 당기기' : '🎣 찌를 보고 있어요… 쑥 들어가면 [E] · 움직이면 거둬요';
   const n = nearNpc(); if (n) return `💬 [E] ${n.v.name}에게 말 걸기${n.v.shop ? ' (팔기)' : ''}`;
   if (nearDig()) return '🦴 [E] 땅 파기';
@@ -1171,6 +1177,13 @@ function lifeHud(c, W, H, k, font, T) {
     if (em) { c.font = `${Math.round(18 * k)}px 'Segoe UI Emoji',sans-serif`; c.fillText(em, p[0] + tw / 2 + 4 * k, p[1] - 12 * k + Math.sin(T * 3) * 2 * k); }
     c.globalAlpha = 1;
   }
+  // 별똥별 (올려다볼 때만 보여요)
+  if (star && me3.pitch > 0.18) {
+    const a = Math.min(1, (performance.now() / 1000 - star.t0) / 1.2), x0 = star.x * W, y0 = star.y * H, x1 = x0 + star.dx * W * a, y1 = y0 + star.dy * H * a;
+    const g2 = c.createLinearGradient(x0, y0, x1, y1); g2.addColorStop(0, 'rgba(255,255,255,0)'); g2.addColorStop(1, 'rgba(255,250,220,.95)');
+    c.strokeStyle = g2; c.lineWidth = 3 * k; c.beginPath(); c.moveTo(Math.max(x0, x1 - 160 * k), y0 + (y1 - y0) * Math.max(0, 1 - 160 * k / Math.max(1, x1 - x0))); c.lineTo(x1, y1); c.stroke();
+    c.fillStyle = '#fffbe6'; c.beginPath(); c.arc(x1, y1, 3.5 * k, 0, 7); c.fill();
+  } else if (star && !star.wished && tod() === 'night') { c.font = font(13, true); c.fillStyle = 'rgba(255,250,220,.9)'; c.fillText('✨ 하늘을 올려다봐요!', W / 2, 100 * k); }
   // 낚싯줄
   if (fishing) { const p = project(fishing.x, 0.1, fishing.z); if (p) { c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 1.2 * k; c.beginPath(); c.moveTo(W * 0.74, H); c.quadraticCurveTo(W * 0.7, H * 0.4, p[0], p[1]); c.stroke(); c.strokeStyle = '#6b4a32'; c.lineWidth = 7 * k; c.beginPath(); c.moveTo(W * 0.8, H * 1.02); c.lineTo(W * 0.72, H * 0.72); c.stroke(); }
     if (fishing.phase === 'bite') { const pp = project(fishing.x, 0.6, fishing.z); if (pp) { c.font = font(34, true); c.fillStyle = '#ff4d6d'; c.fillText('❗', pp[0], pp[1] - 20 * k); } } }

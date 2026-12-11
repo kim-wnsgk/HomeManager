@@ -324,6 +324,7 @@
       { id: 'friend30', name: '산책길 단짝', icon: '🐾', stat: 'friendmax', n: 30, reward: 120 },
       { id: 'request10', name: '친절한 이웃', icon: '📦', stat: 'request3d', n: 10, reward: 100 },
       { id: 'travel4', name: '네 곳 모두 여행', icon: '🧳', stat: 'placevisit', n: 4, reward: 120 },
+      { id: 'wish10', name: '별똥별 소원 10번', icon: '🌠', stat: 'wish3d', n: 10, reward: 100 },
       { id: 'walkall2', name: '여행 사진 15곳', icon: '🖼️', stat: 'walkviews', n: 15, reward: 200 },
     ],
 

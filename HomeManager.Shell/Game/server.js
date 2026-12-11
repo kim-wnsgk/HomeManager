@@ -1108,6 +1108,15 @@ const ACTIONS = {
       checkAchievements();
       return { data: { key, size, n, first, bonus, done, love, record, dex: Object.keys(w.dex).length } };
     }
+    if (b.kind === 'wish') {
+      const k = 'wish:' + p.name, n = w.talk.got.filter(x => x === k).length;
+      if (n >= 3) return { msg: '🌠 오늘 소원은 세 번까지예요. 내일 밤에 또 빌어요' };
+      w.talk.got.push(k); state.coins += 15; bump('wish3d');
+      const mate = p.walk && [...players.values()].find(q => q.name !== p.name && q.walk && q.walk.pl === pl && Date.now() - q.walk.at < 5000 && Math.hypot(q.walk.x - p.walk.x, q.walk.z - p.walk.z) < 14);
+      const love = mate ? addLove(2, 'life', 15) : 0;
+      if (mate) notice(`🌠 ${p.name}님이 별똥별에 소원을 빌었어요`, p.pid);
+      return { msg: `🌠 별똥별에 소원을 빌었어요 +15코인${love ? ` 💗+${love} (같이 봤어요)` : ''}` };
+    }
     if (b.kind === 'sell') {
       const keys = b.all ? Object.keys(w.bag).filter(k => w.bag[k] > 0 && L[k]) : [String(b.key)];
       let coins = 0, cnt = 0;
