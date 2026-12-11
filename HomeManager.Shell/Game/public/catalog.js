@@ -164,6 +164,13 @@
       sled: { name: '썰매', icon: '🛷', price: 60, layer: 'furn', cat: '겨울 한정', season: 'winter', scale: 1.2 },
       deer: { name: '루돌프', icon: '🦌', price: 90, layer: 'furn', cat: '겨울 한정', season: 'winter', scale: 1.3 },
       santa: { name: '산타 인형', icon: '🎅', price: 70, layer: 'furn', cat: '겨울 한정', season: 'winter' },
+      // 🔨 3D 세상에서 재료로 만드는 가구 (상점에선 안 팔아요)
+      logbench: { name: '통나무 벤치', icon: '🪵', price: 30, layer: 'furn', cat: '만든 가구', craft: 1, scale: 1.2 },
+      woodbox: { name: '나무 상자', icon: '📦', price: 25, layer: 'furn', cat: '만든 가구', craft: 1 },
+      moai: { name: '돌 조각상', icon: '🗿', price: 60, layer: 'furn', cat: '만든 가구', craft: 1, scale: 1.3 },
+      anvil: { name: '대장간 모루', icon: '⚒️', price: 80, layer: 'furn', cat: '만든 가구', craft: 1 },
+      crown: { name: '금관 장식', icon: '👑', price: 300, layer: 'furn', cat: '만든 가구', craft: 1 },
+      woodsign: { name: '나무 팻말', icon: '🪧', price: 20, layer: 'wall', cat: '만든 가구', craft: 1 },
       rug_pink: { name: '분홍 러그', color: '#f6b8c8', price: 15, layer: 'rug', cat: '러그' },
       rug_blue: { name: '하늘 러그', color: '#a9c8f0', price: 15, layer: 'rug', cat: '러그' },
       rug_green: { name: '풀잎 러그', color: '#b8e0b0', price: 15, layer: 'rug', cat: '러그' },
@@ -325,6 +332,8 @@
       { id: 'request10', name: '친절한 이웃', icon: '📦', stat: 'request3d', n: 10, reward: 100 },
       { id: 'travel4', name: '네 곳 모두 여행', icon: '🧳', stat: 'placevisit', n: 4, reward: 120 },
       { id: 'wish10', name: '별똥별 소원 10번', icon: '🌠', stat: 'wish3d', n: 10, reward: 100 },
+      { id: 'gather100', name: '부지런한 나무꾼', icon: '🪓', stat: 'gather3d', n: 100, reward: 100 },
+      { id: 'craft10', name: '손재주 좋은 우리', icon: '🔨', stat: 'craft3d', n: 10, reward: 120 },
       { id: 'walkall2', name: '여행 사진 15곳', icon: '🖼️', stat: 'walkviews', n: 15, reward: 200 },
     ],
 
@@ -416,6 +425,34 @@
     LIFE_CAT: { fish: '🎣 물고기', bug: '🦋 곤충', fruit: '🍎 열매', dig: '🦴 화석·보물' },
     LIFE_DAY_CAP: 400,   // 하루에 잡을 수 있는 수 (실수 방지)
     LIFE_DIG: 4,         // 여행지마다 하루에 파는 자리
+    // 🪵 채집 재료 (3D 세상: G로 나무 베기·돌 캐기) — state.walk.mat
+    MATS: {
+      wood: { name: '나무', icon: '🪵', sell: 5 }, stone: { name: '돌', icon: '🪨', sell: 6 },
+      iron: { name: '철광석', icon: '🔩', sell: 30 }, gold: { name: '금덩이', icon: '🥇', sell: 150 },
+      clay: { name: '찰흙', icon: '🟤', sell: 12 }, sap: { name: '나무 수액', icon: '🍯', sell: 20 },
+    },
+    GATHER: { perNode: 3, dayCap: 80 },   // 나무·바위 하나에 하루 3번, 하루 전체 80번
+    // 🔨 만들기: tool = 3D 도구(하나만), item = 우리집 가구 (가방으로)
+    CRAFT: {
+      axe: { tool: 1, name: '튼튼한 도끼', icon: '🪓', need: { wood: 5, stone: 3 }, desc: '나무를 한 번에 2개씩 베요' },
+      pick: { tool: 1, name: '튼튼한 곡괭이', icon: '⛏️', need: { wood: 4, stone: 6, iron: 1 }, desc: '돌 2개씩 · 철광석·금이 더 잘 나와요' },
+      net: { tool: 1, name: '고급 잠자리채', icon: '🥅', need: { wood: 6, sap: 1 }, desc: '곤충을 덜 놓쳐요' },
+      rod: { tool: 1, name: '고급 낚싯대', icon: '🎣', need: { wood: 8, iron: 2 }, desc: '물고기가 더 크게 잡혀요' },
+      logbench: { item: 'logbench', need: { wood: 6 } },
+      woodbox: { item: 'woodbox', need: { wood: 5 } },
+      chair: { item: 'chair', need: { wood: 4 } },
+      dining: { item: 'dining', need: { wood: 8, stone: 2 } },
+      woodsign: { item: 'woodsign', need: { wood: 3, sap: 1 } },
+      rock: { item: 'rock', need: { stone: 3 } },
+      lantern: { item: 'lantern', need: { wood: 2, stone: 4, sap: 1 } },
+      campfire: { item: 'campfire', need: { wood: 10, stone: 4 } },
+      plant: { item: 'plant', need: { clay: 2, wood: 1 } },
+      vase: { item: 'vase', need: { clay: 3 } },
+      moai: { item: 'moai', need: { stone: 15, clay: 2 } },
+      anvil: { item: 'anvil', need: { stone: 6, iron: 4 } },
+      fountain: { item: 'fountain', need: { stone: 20, iron: 3, clay: 4 } },
+      crown: { item: 'crown', need: { gold: 3, iron: 2 } },
+    },
     // 🐾 산책길 주민 (shop: 물건 사 주는 가게)
     VILLAGERS: [
       { id: 'bori', name: '보리', kind: 'bear', pl: 'valley', home: [-16, 30], body: [0.62, 0.45, 0.32], acc: [0.95, 0.8, 0.5], hi: '느긋한 곰',

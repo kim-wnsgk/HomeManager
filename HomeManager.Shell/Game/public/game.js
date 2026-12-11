@@ -1604,7 +1604,7 @@ function renderShop() {
     }
     tools.appendChild(tg); box.appendChild(tools);
     const cats = {};
-    for (const [k, it] of Object.entries(C.ITEMS)) (cats[it.cat] = cats[it.cat] || []).push(k);
+    for (const [k, it] of Object.entries(C.ITEMS)) if (!it.craft) (cats[it.cat] = cats[it.cat] || []).push(k);
     for (const [cat, list] of Object.entries(cats)) {
       const sec = el('div', 'shopcat', `<h3>${cat === '겨울 한정' ? '❄️ ' : ''}${cat}${cat === '특별' ? ' <span class="muted small">(애정 레벨이 오르면 열려요)</span>' : cat === '겨울 한정' ? ' <span class="muted small">(12~2월에만)</span>' : ''}</h3>`);
       const grid = el('div', 'cards');

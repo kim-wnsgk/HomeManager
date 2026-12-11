@@ -792,7 +792,7 @@ const ACTIONS = {
       return { msg: `${tool.icon} ${josa(tool.name, '을', '를')} 샀어요 (창고)` };
     }
     const it = C.ITEMS[b.kind];
-    if (!it) return '없는 물건이에요';
+    if (!it || it.craft) return '없는 물건이에요';
     if (it.lv && C.loveLevel(state.love) + 1 < it.lv) return `애정 레벨 ${it.lv}부터 살 수 있어요`;
     if (it.season && C.season(today()) !== it.season) return '지금 계절에는 팔지 않아요';
     if (state.coins < it.price) return `코인이 부족해요 (${it.price}코인 필요)`;
@@ -1107,6 +1107,47 @@ const ACTIONS = {
       if (it.sell >= 250) sysChat(`✨ ${p.name}님이 산책길에서 ${it.icon} ${josa(it.name, '을', '를')} 찾았어요${size ? ` (${size}cm)` : ''}!`);
       checkAchievements();
       return { data: { key, size, n, first, bonus, done, love, record, dex: Object.keys(w.dex).length } };
+    }
+    if (b.kind === 'gather') {
+      // 🪵🪨 나무 베기·돌 캐기: 나무·바위 하나에 하루 perNode번, 하루 전체 dayCap번
+      if (!w.mat) w.mat = {};
+      if (!w.tools) w.tools = {};
+      if (!w.gat || w.gat.date !== td) w.gat = { date: td, by: {}, n: 0 };
+      const res = b.res === 'stone' ? 'stone' : 'wood', node = Math.floor(Number(b.node));
+      if (!(node >= 0 && node < 5000)) return '없는 자리예요';
+      if (w.gat.n >= C.GATHER.dayCap) return '오늘은 너무 많이 일했어요 · 내일 또 해요';
+      const nid = pl + ':' + res[0] + node, done = w.gat.by[nid] || 0;
+      if (done >= C.GATHER.perNode) return res === 'wood' ? '이 나무는 오늘 다 베었어요 · 내일 또 자라요' : '이 바위는 오늘 다 캤어요';
+      w.gat.by[nid] = done + 1; w.gat.n++;
+      const tool = res === 'wood' ? w.tools.axe : w.tools.pick, n = tool ? 2 : 1, got = { [res]: n };
+      const r = Math.random();
+      if (res === 'stone') { if (r < (tool ? 0.05 : 0.025)) got.gold = 1; else if (r < (tool ? 0.3 : 0.15)) got.iron = 1; else if (r < (tool ? 0.45 : 0.3)) got.clay = 1; }
+      else if (r < 0.12) got.sap = 1;
+      for (const [k, v] of Object.entries(got)) give(w.mat, k, v);
+      bump('gather3d');
+      return { data: { got, left: C.GATHER.perNode - done - 1, tool: !!tool } };
+    }
+    if (b.kind === 'craft') {
+      if (!w.mat) w.mat = {};
+      if (!w.tools) w.tools = {};
+      const rec = C.CRAFT[b.rec];
+      if (!rec || !Object.prototype.hasOwnProperty.call(C.CRAFT, b.rec)) return '없는 만들기예요';
+      if (rec.tool && w.tools[b.rec]) return '이미 가지고 있어요';
+      for (const [k, n] of Object.entries(rec.need)) if (!((w.mat[k] || 0) >= n)) return `재료가 부족해요 (${C.MATS[k].icon} ${C.MATS[k].name} ${n}개 필요)`;
+      for (const [k, n] of Object.entries(rec.need)) take(w.mat, k, n);
+      bump('craft3d');
+      if (rec.tool) { w.tools[b.rec] = 1; return { msg: `🔨 ${rec.icon} ${josa(rec.name, '을', '를')} 만들었어요! ${rec.desc}`, data: { tool: b.rec } }; }
+      const it = C.ITEMS[rec.item];
+      give(state.inventory, rec.item);
+      return { msg: `🔨 ${it.icon} ${josa(it.name, '을', '를')} 만들었어요! 우리집 꾸미기 가방에 넣었어요`, data: { item: rec.item } };
+    }
+    if (b.kind === 'sellmat') {
+      if (!w.mat) w.mat = {};
+      const k = String(b.key), m = C.MATS[k];
+      if (!m || !Object.prototype.hasOwnProperty.call(C.MATS, k) || !(w.mat[k] > 0)) return '팔 재료가 없어요';
+      const n = b.many ? w.mat[k] : 1;
+      take(w.mat, k, n); state.coins += m.sell * n;
+      return { msg: `🪙 ${m.icon} ${m.name} ${n}개를 팔았어요 +${m.sell * n}코인` };
     }
     if (b.kind === 'buy') {
       const mt = C.merchantToday(td), it = mt.items.find(x => x.k === b.item);
