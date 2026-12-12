@@ -1018,7 +1018,7 @@ const ACTIONS = {
     if (pl === 'beach' && (!p.walk || p.walk.pl !== 'beach')) bump('beachvisit');
     if (!state.walk.places) state.walk.places = {};
     if (!state.walk.places[pl]) { state.walk.places[pl] = 1; bump('placevisit'); checkAchievements(); }
-    p.walk = { pl, x: num(b.x, -110, 110), z: num(b.z, -100, 100), ry: num(b.ry, -1e4, 1e4), mv: b.mv === 2 ? 2 : b.mv ? 1 : 0, sit: b.sit ? 1 : 0, em: ['❤️', '😊', '👋', '😂', '🎵'].includes(b.em) ? b.em : '', j: num(b.j, 0, 3), lk: /^[0-9.]{1,15}$/.test(String(b.lk || '')) ? String(b.lk) : '', at: now };
+    p.walk = { pl, x: num(b.x, -110, 110), z: num(b.z, -100, 100), ry: num(b.ry, -1e4, 1e4), mv: b.mv === 2 ? 2 : b.mv ? 1 : 0, sit: b.sit ? 1 : 0, em: ['❤️', '😊', '👋', '😂', '🎵'].includes(b.em) ? b.em : '', j: num(b.j, 0, 3), lk: /^[0-9.]{1,15}$/.test(String(b.lk || '')) ? String(b.lk) : '', ac: /^[a-z]{1,8}$/.test(String(b.ac || '')) ? String(b.ac) : '', at: now };
     dirtyPlayers = true;
     const o = [...players.values()].find(q => q.name !== p.name && q.walk && q.walk.pl === pl && now - q.walk.at < 5000 && Math.hypot(q.walk.x - p.walk.x, q.walk.z - p.walk.z) < 3.4);
     if (o && (!p.handAt || now - p.handAt > 60000) && (!o.handAt || now - o.handAt > 55000)) {
@@ -1121,7 +1121,9 @@ const ACTIONS = {
       w.gat.by[nid] = done + 1; w.gat.n++;
       const tool = res === 'wood' ? w.tools.axe : w.tools.pick, n = tool ? 2 : 1, got = { [res]: n };
       const r = Math.random();
-      if (res === 'stone') { if (r < (tool ? 0.05 : 0.025)) got.gold = 1; else if (r < (tool ? 0.3 : 0.15)) got.iron = 1; else if (r < (tool ? 0.45 : 0.3)) got.clay = 1; }
+      const cave = pl === 'cave' ? 2 : 1;
+      if (res === 'stone' && cave > 1 && Math.random() < 0.15) got.crystal = 1;
+      if (res === 'stone') { if (r < (tool ? 0.05 : 0.025) * cave) got.gold = 1; else if (r < (tool ? 0.3 : 0.15) * cave) got.iron = 1; else if (r < (tool ? 0.45 : 0.3)) got.clay = 1; }
       else if (r < 0.12) got.sap = 1;
       for (const [k, v] of Object.entries(got)) give(w.mat, k, v);
       bump('gather3d');

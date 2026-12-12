@@ -170,6 +170,8 @@
       moai: { name: '돌 조각상', icon: '🗿', price: 60, layer: 'furn', cat: '만든 가구', craft: 1, scale: 1.3 },
       anvil: { name: '대장간 모루', icon: '⚒️', price: 80, layer: 'furn', cat: '만든 가구', craft: 1 },
       crown: { name: '금관 장식', icon: '👑', price: 300, layer: 'furn', cat: '만든 가구', craft: 1 },
+      crystallamp: { name: '수정 램프', icon: '🔮', price: 120, layer: 'furn', cat: '만든 가구', craft: 1, light: 1 },
+      geode: { name: '수정 바위', icon: '💎', price: 200, layer: 'furn', cat: '만든 가구', craft: 1, scale: 1.3, light: 0.5 },
       woodsign: { name: '나무 팻말', icon: '🪧', price: 20, layer: 'wall', cat: '만든 가구', craft: 1 },
       rug_pink: { name: '분홍 러그', color: '#f6b8c8', price: 15, layer: 'rug', cat: '러그' },
       rug_blue: { name: '하늘 러그', color: '#a9c8f0', price: 15, layer: 'rug', cat: '러그' },
@@ -430,12 +432,13 @@
     LIFE_CAT: { fish: '🎣 물고기', bug: '🦋 곤충', fruit: '🍎 열매', dig: '🦴 화석·보물' },
     LIFE_DAY_CAP: 400,   // 하루에 잡을 수 있는 수 (실수 방지)
     LIFE_DIG: 4,         // 여행지마다 하루에 파는 자리
-    PLACE_IDS: ['valley', 'beach', 'field', 'snow', 'mount'],   // 3D 여행지
+    PLACE_IDS: ['valley', 'beach', 'field', 'snow', 'mount', 'cave'],   // 3D 여행지 (cave = 산골 광산 안, 여행 메뉴엔 없음)
     // 🪵 채집 재료 (3D 세상: G로 나무 베기·돌 캐기) — state.walk.mat
     MATS: {
       wood: { name: '나무', icon: '🪵', sell: 5 }, stone: { name: '돌', icon: '🪨', sell: 6 },
       iron: { name: '철광석', icon: '🔩', sell: 30 }, gold: { name: '금덩이', icon: '🥇', sell: 150 },
       clay: { name: '찰흙', icon: '🟤', sell: 12 }, sap: { name: '나무 수액', icon: '🍯', sell: 20 },
+      crystal: { name: '수정', icon: '🔮', sell: 80 },
     },
     GATHER: { perNode: 3, dayCap: 80 },
     // 🏠 3D 집 넓히기: 2D 집 칸(x 2~10, y 2~8)은 그대로, 넓힌 칸은 state.room3.items에 따로 (y -99 = 뒷벽 장식)
@@ -465,6 +468,8 @@
       anvil: { item: 'anvil', need: { stone: 6, iron: 4 } },
       fountain: { item: 'fountain', need: { stone: 20, iron: 3, clay: 4 } },
       crown: { item: 'crown', need: { gold: 3, iron: 2 } },
+      crystallamp: { item: 'crystallamp', need: { crystal: 3, iron: 1 } },
+      geode: { item: 'geode', need: { crystal: 5, stone: 10 } },
     },
     // 🐾 산책길 주민 (shop: 물건 사 주는 가게)
     VILLAGERS: [
@@ -837,7 +842,8 @@
     let h = C.hash('merchant' + dateKey);
     const pool = C.MERCHANT_POOL.filter(k => C.ITEMS[k]), items = [];
     while (items.length < 3 && pool.length) { items.push(pool.splice(h % pool.length, 1)[0]); h = C.hash(String(h)); }
-    return { pl: C.PLACE_IDS[C.hash('mpl' + dateKey) % C.PLACE_IDS.length], items: items.map(k => ({ k, price: Math.max(10, Math.round(C.ITEMS[k].price * 0.8)) })) };
+    const pls = C.PLACE_IDS.filter(p => p !== 'cave');
+    return { pl: pls[C.hash('mpl' + dateKey) % pls.length], items: items.map(k => ({ k, price: Math.max(10, Math.round(C.ITEMS[k].price * 0.8)) })) };
   };
   // 🐾 주민의 오늘 부탁 (그 여행지에서 흔히 잡히는 것)
   C.lifeRequest = function (vid, dateKey) {
