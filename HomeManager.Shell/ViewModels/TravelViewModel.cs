@@ -20,8 +20,10 @@ namespace HomeManager.Shell.ViewModels
         public bool IsSelected { get; }
         public string Emoji => T.Emoji;
         public string Title => T.Title == "" ? (T.Destination == "" ? "이름 없는 여행" : T.Destination) : T.Title;
-        public string Sub => string.Join(" · ", new[] { TravelLogic.PlaceText(T), TravelLogic.LengthText(T) }.Where(s => s != "" && s != Title));
-        public string DateText => T.Start == null ? (T.Theme == "" ? "언젠가" : T.Theme) : TravelLogic.DateRange(T);
+        public string Sub => "";
+        public string DateText => T.Start == null
+            ? string.Join(" · ", new[] { TravelLogic.PlaceText(T), T.Theme }.Where(s => s != "" && s != Title).DefaultIfEmpty("언젠가"))
+            : TravelLogic.DateRange(T) + (TravelLogic.Nights(T) > 0 ? $" · {TravelLogic.Nights(T)}박" : " · 당일");
         public string DDay => TravelLogic.DDay(T, DateTime.Today);
         public string Bg => IsSelected ? "#EDF2FE" : "Transparent";
         public string Border => IsSelected ? "#9DB4F5" : "Transparent";
@@ -150,6 +152,15 @@ namespace HomeManager.Shell.ViewModels
     // ── 통계 ──
     public record PlaceRow(string Name, string Sub, double Ratio, string Icon);
     public record YearRow(string Year, string Text);
+    /// <summary>한눈에: 숫자 칸 (누르면 그 탭으로)</summary>
+    public record OverTile(string Key, string Icon, string Title, string Value, string Sub, double Ratio, bool HasRatio, string Color);
+    /// <summary>한눈에: 챙길 것</summary>
+    public record AlertRow(string Icon, string Text, string Color, string Key);
+    /// <summary>한눈에: 하루 한 줄</summary>
+    public record DayLine(int Day, string Header, string DateText, string Places, bool IsToday, bool Empty, string Note)
+    {
+        public bool HasNote => Note != "";
+    }
 
     /// <summary>
     /// 우리 여행: 여행마다 날짜별 일정 · 준비물 · 예약 · 비용(가계부 연결) · 후기 + 우리 여행 통계.
@@ -182,8 +193,23 @@ namespace HomeManager.Shell.ViewModels
         partial void OnIsEditingChanged(bool value) { OnPropertyChanged(nameof(HasTrip)); OnPropertyChanged(nameof(ShowStats)); }
 
         // ── 상세 탭 ──
-        public const string SecPlan = "일정", SecPrep = "준비", SecCost = "비용", SecReview = "후기";
-        private static string _lastSection = SecPlan;
+        public const string SecOver = "한눈에", SecPlan = "일정", SecPrep = "준비", SecCost = "비용", SecReview = "후기";
+        private static string _lastSection = SecOver;
+
+        // ── 한눈에 ──
+        [ObservableProperty] private List<OverTile> _tiles = new();
+        [ObservableProperty] private List<AlertRow> _alerts = new();
+        [ObservableProperty] private List<DayLine> _dayLines = new();
+        [ObservableProperty] private string _oHearts = "";
+        [ObservableProperty] private string _oReview = "";
+        public bool HasAlerts => Alerts.Count > 0;
+        public bool HasOReview => OHearts != "" || OReview != "";
+        partial void OnAlertsChanged(List<AlertRow> value) => OnPropertyChanged(nameof(HasAlerts));
+        [RelayCommand] private void Go(string? key)
+        {
+            if (key == "edit") { EditTrip(); return; }
+            if (!string.IsNullOrEmpty(key)) Section = key;
+        }
         [ObservableProperty] private string _section = _lastSection;
         partial void OnSectionChanged(string value) => _lastSection = value;
 
@@ -244,8 +270,8 @@ namespace HomeManager.Shell.ViewModels
         [RelayCommand] private void Select(TripRow? row)
         {
             if (row == null) return;
+            if (_selectedId != row.T.Id) Section = SecOver;   // 다른 여행을 고르면 '한눈에'부터
             _selectedId = row.T.Id; IsEditing = false;
-            Section = TravelLogic.Status(row.T, DateTime.Today) == TravelLogic.StDone && Section == SecPrep ? SecPlan : Section;
             Refresh();
         }
         [RelayCommand] private void ShowAll() { _selectedId = ""; IsEditing = false; Refresh(); }
@@ -316,6 +342,84 @@ namespace HomeManager.Shell.ViewModels
             ReviewDirty = false;
             OnPropertyChanged(nameof(HeartItems)); OnPropertyChanged(nameof(PhotoExists)); OnPropertyChanged(nameof(HasBestStops));
             OnPropertyChanged(nameof(HasCandidates)); OnPropertyChanged(nameof(HasCosts)); OnPropertyChanged(nameof(HasBookings));
+            RefreshOverview(t, n, spent, cands.Count);
+        }
+
+        private void RefreshOverview(Trip t, int n, decimal spent, int candCount)
+        {
+            var today = DateTime.Today;
+            var status = TravelLogic.Status(t, today);
+            bool done = status == TravelLogic.StDone, wish = status == TravelLogic.StWish;
+            var emptyDays = Enumerable.Range(1, n).Where(d => !t.Stops.Any(s => s.Day == d)).ToList();
+            var stops = t.Stops.Count; var visited = t.Stops.Count(s => s.Done);
+            var cd = t.Checks.Count(c => c.Done);
+            var tiles = new List<OverTile>
+            {
+                new(SecPlan, "📅", "일정", stops == 0 ? "비어 있음" : $"{stops}곳",
+                    n == 0 ? (stops == 0 ? "가고 싶은 곳을 적어 보세요" : "날짜를 정하면 하루씩 나눠요")
+                    : emptyDays.Count == 0 ? $"{n}일 모두 채움" + (visited > 0 ? $" · 다녀옴 {visited}" : "") : $"{n}일 중 {emptyDays.Count}일 비어 있음",
+                    0, false, "#1098AD"),
+            };
+            if (done)
+                tiles.Add(new(SecReview, "💌", "후기", t.Hearts > 0 ? new string('♥', t.Hearts) : "아직",
+                    t.Review != "" || t.BestHusband != "" || t.BestWife != "" ? "이야기 적음" + (t.Again ? " · 다시 가고 싶어요" : "") : "어땠는지 남겨 보세요", 0, false, "#E5484D"));
+            else
+                tiles.Add(new(SecPrep, "🎒", "준비물", t.Checks.Count == 0 ? "없음" : $"{cd} / {t.Checks.Count}",
+                    t.Checks.Count == 0 ? "기본 준비물을 넣어 보세요" : cd == t.Checks.Count ? "다 챙겼어요" : $"{t.Checks.Count - cd}개 남음",
+                    t.Checks.Count == 0 ? 0 : (double)cd / t.Checks.Count, t.Checks.Count > 0, "#12A26B"));
+            var next = t.Bookings.Where(b => b.Date is { } d && d.Date >= today).OrderBy(b => b.Date).ThenBy(b => b.Time).FirstOrDefault();
+            tiles.Add(new(SecPrep, "🎫", "예약", t.Bookings.Count == 0 ? "없음" : $"{t.Bookings.Count}개",
+                next != null ? $"다음: {next.Kind} {next.Date:M.d} {next.Time}".TrimEnd()
+                : t.Bookings.Count == 0 ? "항공·숙소를 적어 두세요" : string.Join(", ", t.Bookings.Select(b => b.Kind).Distinct()),
+                0, false, "#7048E8"));
+            tiles.Add(new(SecCost, "💰", "쓴 돈", spent > 0 ? $"{spent:N0}원" : "0원",
+                t.Budget > 0 ? (spent == 0 ? $"예산 {t.Budget:N0}원" : spent <= t.Budget ? $"예산의 {spent / t.Budget:P0}" : $"예산 {spent - t.Budget:N0}원 넘음") : spent > 0 ? (PerText == "" ? "예산 없음" : PerText.Split(" · ")[0]) : "가계부에서 연결해요",
+                BudgetRatio, t.Budget > 0, BudgetColor));
+            Tiles = tiles;
+
+            // 챙길 것
+            var al = new List<AlertRow>();
+            if (wish) al.Add(new("📅", "날짜를 정하면 다가오는 여행으로 옮겨지고 날짜별 일정을 짤 수 있어요", "#1098AD", "edit"));
+            if (!done && !wish)
+            {
+                foreach (var b in t.Bookings.Where(b => b.CancelBy is { } c && c.Date >= today && (c.Date - today).Days <= 7).OrderBy(b => b.CancelBy))
+                    al.Add(new("⚠", $"{b.Name} 무료 취소 {b.CancelBy:M.d}까지 (D-{(b.CancelBy!.Value.Date - today).Days})", "#E8590C", SecPrep));
+                if (t.Checks.Count == 0) al.Add(new("🎒", "준비물 목록이 아직 없어요", "#12A26B", SecPrep));
+                else if (cd < t.Checks.Count && status == TravelLogic.StSoon && (t.Start!.Value.Date - today).Days <= 14)
+                    al.Add(new("🎒", $"아직 안 챙긴 준비물 {t.Checks.Count - cd}개", "#12A26B", SecPrep));
+                if (emptyDays.Count > 0)
+                    al.Add(new("📅", "일정이 빈 날: " + string.Join(", ", emptyDays.Take(5).Select(d => $"{d}일차")) + (emptyDays.Count > 5 ? " …" : ""), "#1098AD", SecPlan));
+                if (t.Bookings.Count == 0 && t.Region == TravelLogic.Abroad) al.Add(new("🎫", "항공·숙소 예약을 적어 두면 예약 번호를 바로 볼 수 있어요", "#7048E8", SecPrep));
+            }
+            if (t.Budget > 0 && spent > t.Budget) al.Add(new("💰", $"예산보다 {spent - t.Budget:N0}원 더 썼어요", "#E5484D", SecCost));
+            else if (t.Budget > 0 && spent > t.Budget * 0.9m) al.Add(new("💰", $"예산이 {t.Budget - spent:N0}원 남았어요", "#E8590C", SecCost));
+            if (candCount > 0 && !wish) al.Add(new("💰", $"연결할 만한 가계부 지출 {candCount}개가 있어요", "#3D63DD", SecCost));
+            if (done && t.Hearts == 0 && t.Review == "" && t.BestHusband == "" && t.BestWife == "") al.Add(new("💌", "아직 후기를 안 적었어요", "#E5484D", SecReview));
+            Alerts = al;
+
+            // 하루 한 줄
+            var lines = new List<DayLine>();
+            for (int d = 1; d <= n; d++)
+            {
+                var ss = TravelLogic.StopsOf(t, d).ToList();
+                var dt = TravelLogic.DayDate(t, d);
+                lines.Add(new(d, $"{d}일차", dt is { } x ? x.ToString("M.d (ddd)") : "",
+                    ss.Count == 0 ? "비어 있어요" : string.Join("  →  ", ss.Select(s => $"{TravelLogic.StopIcon(s.Kind)} {s.Place}")),
+                    dt?.Date == today, ss.Count == 0, TravelLogic.NoteOf(t, d)));
+            }
+            var und = t.Stops.Where(s => s.Day == 0 || s.Day > n).ToList();
+            if (und.Count > 0)
+                lines.Add(new(0, n == 0 ? "하고 싶은 것" : "날짜 미정", "", string.Join("  ·  ", und.Select(s => $"{TravelLogic.StopIcon(s.Kind)} {s.Place}")), false, false, ""));
+            DayLines = lines;
+
+            OHearts = t.Hearts > 0 ? new string('♥', t.Hearts) : "";
+            OReview = string.Join("\n", new[]
+            {
+                t.BestHusband != "" ? $"남편: {t.BestHusband}" : "",
+                t.BestWife != "" ? $"아내: {t.BestWife}" : "",
+                t.Review,
+            }.Where(s => s != ""));
+            OnPropertyChanged(nameof(HasOReview));
         }
 
         // ═══════════════ 새 여행 · 고치기 ═══════════════

@@ -41,6 +41,26 @@
             </Setter>
             <Setter Property="Background" Value="White"/>
         </Style>
+        <!-- 한눈에: 누르면 그 탭으로 가는 칸 -->
+        <Style x:Key="TileButton" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="bd" Background="White" BorderBrush="#EBEEF3" BorderThickness="1" CornerRadius="12" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#F6F8FC"/>
+                                <Setter TargetName="bd" Property="BorderBrush" Value="#C9D5F2"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <!-- 동그란 체크 (다녀왔어요 · 챙겼어요) -->
         <Style x:Key="CheckCircle" TargetType="Button">
             <Setter Property="Cursor" Value="Hand"/>
@@ -360,6 +380,7 @@
                         <!-- 탭 -->
                         <Border DockPanel.Dock="Top" Background="White" CornerRadius="12" Padding="5" Margin="0,0,0,10" BorderBrush="#EBEEF3" BorderThickness="1" HorizontalAlignment="Left">
                             <StackPanel Orientation="Horizontal">
+                                <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE80F;" Content="한눈에" GroupName="tripSec" IsChecked="{Binding Section, Converter={StaticResource Eq}, ConverterParameter=한눈에}"/>
                                 <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE787;" Content="날짜별 일정" GroupName="tripSec" IsChecked="{Binding Section, Converter={StaticResource Eq}, ConverterParameter=일정}"/>
                                 <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE7BF;" Content="준비물 · 예약" GroupName="tripSec" IsChecked="{Binding Section, Converter={StaticResource Eq}, ConverterParameter=준비}"/>
                                 <RadioButton Style="{StaticResource TabRadio}" Tag="&#xE825;" Content="비용" GroupName="tripSec" IsChecked="{Binding Section, Converter={StaticResource Eq}, ConverterParameter=비용}"/>
@@ -368,6 +389,136 @@
                         </Border>
 
                         <Grid>
+                            <!-- ═ 한눈에 ═ -->
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{Binding Section, Converter={StaticResource EqVis}, ConverterParameter=한눈에}">
+                                <StackPanel>
+                                    <ItemsControl ItemsSource="{Binding Tiles}" Margin="-5,0,-5,10">
+                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Style="{StaticResource TileButton}" Padding="16,14" Margin="5" ToolTip="눌러서 자세히"
+                                                        Command="{Binding DataContext.GoCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Key}">
+                                                    <StackPanel>
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <TextBlock Text="{Binding Icon}" FontSize="14" Margin="0,0,6,0"/>
+                                                            <TextBlock Text="{Binding Title}" FontSize="12.5" Foreground="{StaticResource SubTextBrush}" VerticalAlignment="Center"/>
+                                                        </StackPanel>
+                                                        <TextBlock Text="{Binding Value}" FontSize="21" FontWeight="Bold" Foreground="{Binding Color}" Margin="0,6,0,0" TextTrimming="CharacterEllipsis"/>
+                                                        <ProgressBar Height="6" Maximum="1" Value="{Binding Ratio, Mode=OneWay}" Foreground="{Binding Color}" Background="#EEF1F5" BorderThickness="0" Margin="0,6,0,0"
+                                                                     Visibility="{Binding HasRatio, Converter={StaticResource BoolVis}}"/>
+                                                        <TextBlock Text="{Binding Sub}" FontSize="11.5" Foreground="{StaticResource SubTextBrush}" Margin="0,5,0,0" TextTrimming="CharacterEllipsis"/>
+                                                    </StackPanel>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+
+                                    <!-- 챙길 것 -->
+                                    <Border Style="{StaticResource Card}" Margin="0,0,0,12" Padding="16,12" Visibility="{Binding HasAlerts, Converter={StaticResource BoolVis}}">
+                                        <StackPanel>
+                                            <TextBlock Text="챙길 것" Style="{StaticResource SecTitle}" Margin="0,0,0,4"/>
+                                            <ItemsControl ItemsSource="{Binding Alerts}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Button Style="{StaticResource TileButton}" Padding="10,6" Margin="0,2" BorderThickness="0"
+                                                                Command="{Binding DataContext.GoCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Key}">
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                                <Border Width="6" Height="6" CornerRadius="3" Background="{Binding Color}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                                                <TextBlock Grid.Column="1" FontSize="13.5" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap" VerticalAlignment="Center">
+                                                                    <Run Text="{Binding Icon, Mode=OneWay}"/><Run Text="  "/><Run Text="{Binding Text, Mode=OneWay}"/>
+                                                                </TextBlock>
+                                                                <TextBlock Grid.Column="2" Text="›" FontSize="16" Foreground="#A0A7B4" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                                            </Grid>
+                                                        </Button>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
+                                        <!-- 하루 한 줄 -->
+                                        <Border Style="{StaticResource Card}" VerticalAlignment="Top" Padding="16,12">
+                                            <StackPanel>
+                                                <DockPanel>
+                                                    <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="날짜별 일정 ›" Command="{Binding GoCommand}" CommandParameter="일정"/>
+                                                    <TextBlock Text="여행 흐름" Style="{StaticResource SecTitle}"/>
+                                                </DockPanel>
+                                                <TextBlock Text="아직 일정이 없어요. '날짜별 일정'에서 채워 보세요." Style="{StaticResource SubText}" Visibility="{Binding DayLines, Converter={StaticResource Vis}, ConverterParameter=!}"/>
+                                                <ItemsControl ItemsSource="{Binding DayLines}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Grid Margin="0,6">
+                                                                <Grid.ColumnDefinitions><ColumnDefinition Width="92"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                                <StackPanel>
+                                                                    <StackPanel Orientation="Horizontal">
+                                                                        <TextBlock Text="{Binding Header}" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource TextBrush}"/>
+                                                                        <Border Background="#1098AD" CornerRadius="6" Padding="5,0" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="{Binding IsToday, Converter={StaticResource BoolVis}}">
+                                                                            <TextBlock Text="오늘" Foreground="White" FontSize="10.5"/>
+                                                                        </Border>
+                                                                    </StackPanel>
+                                                                    <TextBlock Text="{Binding DateText}" FontSize="11.5" Foreground="{StaticResource SubTextBrush}"/>
+                                                                </StackPanel>
+                                                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                                    <TextBlock Text="{Binding Places}" FontSize="13" TextWrapping="Wrap">
+                                                                        <TextBlock.Style>
+                                                                            <Style TargetType="TextBlock">
+                                                                                <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+                                                                                <Style.Triggers><DataTrigger Binding="{Binding Empty}" Value="True"><Setter Property="Foreground" Value="#A0A7B4"/></DataTrigger></Style.Triggers>
+                                                                            </Style>
+                                                                        </TextBlock.Style>
+                                                                    </TextBlock>
+                                                                    <TextBlock Text="{Binding Note, StringFormat=✍ {0}}" FontSize="11.5" Foreground="{StaticResource SubTextBrush}" TextWrapping="Wrap" Margin="0,2,0,0"
+                                                                               Visibility="{Binding HasNote, Converter={StaticResource BoolVis}}"/>
+                                                                </StackPanel>
+                                                            </Grid>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Grid.Column="1" Width="12"/>
+                                        <!-- 오른쪽: 예약 · 후기 -->
+                                        <StackPanel Grid.Column="2">
+                                            <Border Style="{StaticResource Card}" Padding="16,12" Margin="0,0,0,12" Visibility="{Binding HasBookings, Converter={StaticResource BoolVis}}">
+                                                <StackPanel>
+                                                    <DockPanel>
+                                                        <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="예약 ›" Command="{Binding GoCommand}" CommandParameter="준비"/>
+                                                        <TextBlock Text="예약" Style="{StaticResource SecTitle}"/>
+                                                    </DockPanel>
+                                                    <ItemsControl ItemsSource="{Binding Bookings}">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <Grid Margin="0,4">
+                                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                                    <TextBlock Text="{Binding Icon}" FontSize="15" Margin="0,0,8,0" VerticalAlignment="Top"/>
+                                                                    <StackPanel Grid.Column="1">
+                                                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" TextTrimming="CharacterEllipsis"/>
+                                                                        <TextBlock Text="{Binding Sub}" FontSize="11.5" Foreground="{StaticResource SubTextBrush}" TextTrimming="CharacterEllipsis"/>
+                                                                    </StackPanel>
+                                                                </Grid>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </Border>
+                                            <Border Style="{StaticResource Card}" Padding="16,12" Visibility="{Binding HasOReview, Converter={StaticResource BoolVis}}">
+                                                <StackPanel>
+                                                    <DockPanel>
+                                                        <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="후기 ›" Command="{Binding GoCommand}" CommandParameter="후기"/>
+                                                        <TextBlock Text="우리 후기" Style="{StaticResource SecTitle}"/>
+                                                    </DockPanel>
+                                                    <TextBlock Text="{Binding OHearts}" FontSize="18" Foreground="#E5484D" Visibility="{Binding OHearts, Converter={StaticResource Vis}}"/>
+                                                    <TextBlock Text="{Binding OReview}" FontSize="13" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap" Margin="0,4,0,0" LineHeight="20"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </StackPanel>
+                                    </Grid>
+                                </StackPanel>
+                            </ScrollViewer>
+
                             <!-- ═ 날짜별 일정 ═ -->
                             <DockPanel Visibility="{Binding Section, Converter={StaticResource EqVis}, ConverterParameter=일정}">
                                 <!-- 일정 추가 칸 -->
