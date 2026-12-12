@@ -792,7 +792,7 @@ const ACTIONS = {
       return { msg: `${tool.icon} ${josa(tool.name, '을', '를')} 샀어요 (창고)` };
     }
     const it = C.ITEMS[b.kind];
-    if (!it || it.craft) return '없는 물건이에요';
+    if (!it || (it.craft && !it.yard)) return '없는 물건이에요';
     if (it.lv && C.loveLevel(state.love) + 1 < it.lv) return `애정 레벨 ${it.lv}부터 살 수 있어요`;
     if (it.season && C.season(today()) !== it.season) return '지금 계절에는 팔지 않아요';
     if (state.coins < it.price) return `코인이 부족해요 (${it.price}코인 필요)`;
@@ -1173,6 +1173,102 @@ const ACTIONS = {
       if (i < 0) return '없는 물건이에요';
       give(state.inventory, r3.items[i].kind); r3.items.splice(i, 1);
       return { msg: '' };
+    }
+    // 🏡 마당 꾸미기 (골짜기 우리집 왼쪽 마당)
+    if (b.kind === 'yard' || b.kind === 'yardpick' || b.kind === 'yardturn') {
+      const Y = state.yard3 && Array.isArray(state.yard3.items) ? state.yard3 : (state.yard3 = { items: [] });
+      if (b.kind === 'yard') {
+        const kind = String(b.item || ''), it = C.ITEMS[kind], x = Math.round(Number(b.x) * 2) / 2, z = Math.round(Number(b.z) * 2) / 2;
+        if (!it || !(state.inventory[kind] > 0)) return '가방에 그 물건이 없어요';
+        if (it.layer === 'wall' || it.layer === 'rug') return '벽장식·깔개는 집 안에 놓아요';
+        if (!C.inYard(x, z)) return '마당 안에만 놓을 수 있어요';
+        if (Y.items.some(o => Math.hypot(o.x - x, o.z - z) < 0.9)) return '바로 옆에 다른 물건이 있어요';
+        if (Y.items.length >= 150) return '마당이 꽉 찼어요';
+        Y.items.push({ id: state.nextId++, kind, x, z, r: (Number(b.r) || 0) % 4 }); take(state.inventory, kind); bump('yard3d'); checkAchievements();
+        return { msg: '' };
+      }
+      const o = Y.items.find(q => q.id === Number(b.id)); if (!o) return '없는 물건이에요';
+      if (b.kind === 'yardturn') { o.r = ((o.r || 0) + 1) % 4; return { msg: '' }; }
+      give(state.inventory, o.kind); Y.items.splice(Y.items.indexOf(o), 1);
+      return { msg: '' };
+    }
+    // 💌 주민 편지: 하루에 한 번 1~2통, 선물 받기, 답장(친해짐)
+    if (b.kind === 'vmail' || b.kind === 'vmailget' || b.kind === 'vreply') {
+      if (!Array.isArray(w.vmail)) w.vmail = [];
+      const td = today(), vs = C.VILLAGERS.filter(v => !v.shop);
+      if (b.kind === 'vmail') {
+        if (w.vmailDate === td) return { quiet: true, data: { n: 0 } };
+        w.vmailDate = td;
+        let h = C.hash('vmail' + td), n = 1 + (h % 2);
+        for (let i = 0; i < n; i++) {
+          const v = vs[h % vs.length]; h = C.hash(String(h) + i);
+          const f = w.friend[v.id] || 0, r = h % 100;
+          const mats = ['wood', 'stone', 'clay', 'iron'], m = mats[h % (f >= 3 ? 4 : 3)];
+          const furn = C.FRIEND_GIFTS.concat(['y_flower', 'y_hedge', 'y_birdhouse', 'y_stone']).filter(k => C.ITEMS[k]);
+          const gift = r < 40 ? { t: 'mat', k: m, n: 3 + (h % 4) + (f >= 3 ? 3 : 0) } : r < 70 ? { t: 'coins', n: 30 + (h % 50) + f * 10 } : { t: 'item', k: furn[h % furn.length], n: 1 };
+          const ps = v.lines && v.lines.length ? v.lines[h % v.lines.length].replace(/\{mate\}/g, '너희') : '';
+          w.vmail.push({ id: state.nextId++, vid: v.id, text: C.VMAIL[(h >>> 3) % C.VMAIL.length] + (ps ? `\n추신: ${ps}` : ''), gift, at: Date.now(), got: 0, rep: 0 });
+        }
+        if (w.vmail.length > 40) w.vmail.splice(0, w.vmail.length - 40);
+        return { msg: '', data: { n } };
+      }
+      const L0 = w.vmail.find(q => q.id === Number(b.id)); if (!L0) return '없는 편지예요';
+      const v = C.VILLAGERS.find(x => x.id === L0.vid) || { name: '주민' };
+      if (b.kind === 'vmailget') {
+        if (L0.got) return '이미 받은 선물이에요';
+        L0.got = 1; const g = L0.gift || {};
+        let t = '';
+        if (g.t === 'mat' && C.MATS[g.k]) { if (!w.mat) w.mat = {}; w.mat[g.k] = (w.mat[g.k] || 0) + g.n; t = `${C.MATS[g.k].icon} ${C.MATS[g.k].name} ${g.n}개`; }
+        else if (g.t === 'coins') { state.coins += g.n; t = `🪙 ${g.n}코인`; }
+        else if (g.t === 'item' && C.ITEMS[g.k]) { give(state.inventory, g.k); t = `${C.ITEMS[g.k].icon} ${C.ITEMS[g.k].name} (꾸미기 가방)`; }
+        return { msg: `🎁 ${v.name}의 선물: ${t}` };
+      }
+      if (L0.rep) return '이미 답장했어요';
+      L0.rep = 1; w.friend[L0.vid] = (w.friend[L0.vid] || 0) + 1; bump('vreply'); checkAchievements();
+      return { msg: `✉️ ${v.name}에게 답장을 보냈어요 · 친해졌어요!` };
+    }
+    // 🗝️ 고대 유적 (1~5층): 상자 · 항아리 · 젤리 · 마지막 방 보물 (하루 단위로 새로)
+    if (b.kind === 'dgn') {
+      const td = today(), old = w.dgn || {};
+      if (old.date !== td) w.dgn = { date: td, opened: [], keys: [], pot: 0, slime: 0, best: old.best || 0 };
+      const D = w.dgn, fl = Math.max(1, Math.min(5, Math.floor(Number(b.fl)) || 1)), op = String(b.op || '');
+      if (!w.mat) w.mat = {};
+      const addMat = (k, n) => { w.mat[k] = (w.mat[k] || 0) + n; return `${C.MATS[k].icon}${C.MATS[k].name} ${n}`; };
+      if (op === 'enter') { if (fl > D.best) { D.best = fl; if (fl >= 2) { const t = `🗝️ ${p.name}님이 고대 유적 ${fl}층에 들어갔어요!`; sysChat(t); } } return { msg: '' }; }
+      if (op === 'chest') {
+        const n = Math.max(0, Math.min(7, Math.floor(Number(b.n)) || 0)), id = fl + ':' + n;
+        if (D.opened.includes(id)) return '이미 연 상자예요';
+        D.opened.push(id); const got = [];
+        if (n === 0 && !D.keys.includes(fl)) { D.keys.push(fl); got.push('🗝️ 다음 층 열쇠'); }
+        const coins = 25 * fl + Math.floor(Math.random() * 40); state.coins += coins; got.push(`🪙${coins}`);
+        got.push(addMat('iron', 1 + Math.floor(Math.random() * (1 + fl / 2))));
+        if (Math.random() < 0.15 + fl * 0.08) got.push(addMat('gold', 1));
+        if (Math.random() < 0.2 + fl * 0.06) got.push(addMat('crystal', 1));
+        if (Math.random() < 0.08 + fl * 0.04) { const k = Math.random() < 0.5 ? 'relic_vase' : 'relic_scroll'; give(state.inventory, k); got.push(`${C.ITEMS[k].icon} ${C.ITEMS[k].name}!`); }
+        bump('dgnchest'); checkAchievements();
+        return { msg: `🎁 상자를 열었어요! ${got.join(' · ')}` };
+      }
+      if (op === 'grand') {
+        if (fl !== 5 || !D.keys.includes(4)) return '아직 갈 수 없어요';
+        if (D.opened.includes('5:g')) return '오늘은 이미 보물을 찾았어요 · 내일 유적이 새로 바뀌어요';
+        D.opened.push('5:g');
+        const pool = ['relic_cup', 'relic_mask', 'relic_urn'], k = pool[Math.floor(Math.random() * pool.length)];
+        give(state.inventory, k); state.coins += 500; addLove(5); bump('dgnclear'); checkAchievements();
+        const t = `🏆 ${p.name}님이 고대 유적 가장 깊은 곳에서 ${C.ITEMS[k].icon} ${C.ITEMS[k].name}을(를) 찾았어요! +500코인 💗+5`; sysChat(t); notice(t, p.pid);
+        return { msg: t };
+      }
+      if (op === 'pot') {
+        if (D.pot >= 40) return { msg: '' };
+        D.pot++; const r = Math.random();
+        if (r < 0.5) { const c = 3 + Math.floor(Math.random() * 8 * fl); state.coins += c; return { msg: `🏺 쨍그랑! 🪙${c}` }; }
+        return { msg: `🏺 쨍그랑! ${addMat(r < 0.8 ? 'clay' : 'stone', 1 + Math.floor(Math.random() * 2))}` };
+      }
+      if (op === 'slime') {
+        if (D.slime >= 80) return { msg: '' };
+        D.slime++; const c = 4 * fl; state.coins += c; bump('slime3d'); checkAchievements();
+        return { msg: `🟢 젤리를 물리쳤어요! ${addMat('jelly', 1 + (Math.random() < 0.3 ? 1 : 0))} · 🪙${c}` };
+      }
+      return '알 수 없는 행동이에요';
     }
     if (b.kind === 'roast') {
       const k = String(b.key || ''), it = L[k];

@@ -172,6 +172,26 @@
       crown: { name: '금관 장식', icon: '👑', price: 300, layer: 'furn', cat: '만든 가구', craft: 1 },
       crystallamp: { name: '수정 램프', icon: '🔮', price: 120, layer: 'furn', cat: '만든 가구', craft: 1, light: 1 },
       geode: { name: '수정 바위', icon: '💎', price: 200, layer: 'furn', cat: '만든 가구', craft: 1, scale: 1.3, light: 0.5 },
+      jellylamp: { name: '젤리 램프', icon: '🟢', price: 90, layer: 'furn', cat: '만든 가구', craft: 1, light: 1 },
+      // 🗝️ 고대 유적 보물 (상자·마지막 방)
+      relic_vase: { name: '고대 항아리', icon: '🏺', price: 300, layer: 'furn', cat: '유적 보물', craft: 1 },
+      relic_scroll: { name: '옛 지도', icon: '📜', price: 250, layer: 'wall', cat: '유적 보물', craft: 1 },
+      relic_cup: { name: '황금 성배', icon: '🏆', price: 900, layer: 'furn', cat: '유적 보물', craft: 1, light: 0.4 },
+      relic_mask: { name: '고대 가면', icon: '🎭', price: 800, layer: 'wall', cat: '유적 보물', craft: 1 },
+      relic_urn: { name: '별빛 단지', icon: '⚱️', price: 1000, layer: 'furn', cat: '유적 보물', craft: 1, light: 0.6 },
+      // 🏡 마당 (3D 마당에만 놓아요)
+      y_fence: { name: '나무 울타리', icon: '🪵', price: 30, layer: 'yard', cat: '마당', craft: 1, yard: 1 },
+      y_flower: { name: '꽃밭', icon: '🌷', price: 40, layer: 'yard', cat: '마당', craft: 1, yard: 1 },
+      y_hedge: { name: '동글 덤불', icon: '🌳', price: 45, layer: 'yard', cat: '마당', craft: 1, yard: 1 },
+      y_stone: { name: '디딤돌', icon: '🪨', price: 15, layer: 'yard', cat: '마당', craft: 1, yard: 1 },
+      y_lamp: { name: '정원등', icon: '🏮', price: 80, layer: 'yard', cat: '마당', craft: 1, yard: 1 },
+      y_bench: { name: '정원 벤치', icon: '🪑', price: 90, layer: 'yard', cat: '마당', craft: 1, yard: 1 },
+      y_swing: { name: '나무 그네', icon: '🎠', price: 220, layer: 'yard', cat: '마당', craft: 1, yard: 1 },
+      y_pond: { name: '작은 연못', icon: '💧', price: 260, layer: 'yard', cat: '마당', craft: 1, yard: 1 },
+      y_parasol: { name: '파라솔 테이블', icon: '⛱️', price: 150, layer: 'yard', cat: '마당', craft: 1, yard: 1 },
+      y_birdhouse: { name: '새집', icon: '🐦', price: 70, layer: 'yard', cat: '마당', craft: 1, yard: 1 },
+      y_well: { name: '돌 우물', icon: '🪣', price: 300, layer: 'yard', cat: '마당', craft: 1, yard: 1 },
+      y_snowman: { name: '눈사람', icon: '⛄', price: 60, layer: 'yard', cat: '마당', craft: 1, yard: 1 },
       woodsign: { name: '나무 팻말', icon: '🪧', price: 20, layer: 'wall', cat: '만든 가구', craft: 1 },
       rug_pink: { name: '분홍 러그', color: '#f6b8c8', price: 15, layer: 'rug', cat: '러그' },
       rug_blue: { name: '하늘 러그', color: '#a9c8f0', price: 15, layer: 'rug', cat: '러그' },
@@ -336,6 +356,11 @@
       { id: 'wish10', name: '별똥별 소원 10번', icon: '🌠', stat: 'wish3d', n: 10, reward: 100 },
       { id: 'expand1', name: '집을 넓혔어요', icon: '🏡', stat: 'expand3d', n: 1, reward: 100 },
       { id: 'travel5', name: '산골까지 다섯 곳', icon: '⛰️', stat: 'placevisit', n: 5, reward: 150 },
+      { id: 'slime30', name: '젤리 사냥꾼', icon: '🟢', stat: 'slime3d', n: 30, reward: 150 },
+      { id: 'dgnchest', name: '보물 사냥꾼', icon: '🎁', stat: 'dgnchest', n: 20, reward: 200 },
+      { id: 'dgnclear', name: '유적 정복', icon: '🗝️', stat: 'dgnclear', n: 1, reward: 500 },
+      { id: 'yard10', name: '마당 정원사', icon: '🏡', stat: 'yard3d', n: 10, reward: 100 },
+      { id: 'vmail10', name: '주민 펜팔', icon: '💌', stat: 'vreply', n: 10, reward: 100 },
       { id: 'donate10', name: '전시관 후원자', icon: '🏛️', stat: 'donate3d', n: 10, reward: 100 },
       { id: 'donateall', name: '전시관 완성', icon: '🏆', stat: 'donate3d', n: 44, reward: 1000 },
       { id: 'roast10', name: '모닥불 요리사', icon: '🔥', stat: 'roast3d', n: 10, reward: 60 },
@@ -432,13 +457,15 @@
     LIFE_CAT: { fish: '🎣 물고기', bug: '🦋 곤충', fruit: '🍎 열매', dig: '🦴 화석·보물' },
     LIFE_DAY_CAP: 400,   // 하루에 잡을 수 있는 수 (실수 방지)
     LIFE_DIG: 4,         // 여행지마다 하루에 파는 자리
-    PLACE_IDS: ['valley', 'beach', 'field', 'snow', 'mount', 'cave'],   // 3D 여행지 (cave = 산골 광산 안, 여행 메뉴엔 없음)
+    PLACE_IDS: ['valley', 'beach', 'field', 'snow', 'mount', 'cave', 'muse', 'dgn'],   // muse = 전시관 안, dgn = 고대 유적
+    SPECIAL_PL: ['cave', 'muse', 'dgn'],   // 3D 여행지 (cave = 산골 광산 안, 여행 메뉴엔 없음)
     // 🪵 채집 재료 (3D 세상: G로 나무 베기·돌 캐기) — state.walk.mat
     MATS: {
       wood: { name: '나무', icon: '🪵', sell: 5 }, stone: { name: '돌', icon: '🪨', sell: 6 },
       iron: { name: '철광석', icon: '🔩', sell: 30 }, gold: { name: '금덩이', icon: '🥇', sell: 150 },
       clay: { name: '찰흙', icon: '🟤', sell: 12 }, sap: { name: '나무 수액', icon: '🍯', sell: 20 },
       crystal: { name: '수정', icon: '🔮', sell: 80 },
+      jelly: { name: '말랑 젤리', icon: '🟢', sell: 15 },
     },
     GATHER: { perNode: 3, dayCap: 80 },
     // 🏠 3D 집 넓히기: 2D 집 칸(x 2~10, y 2~8)은 그대로, 넓힌 칸은 state.room3.items에 따로 (y -99 = 뒷벽 장식)
@@ -470,6 +497,10 @@
       crown: { item: 'crown', need: { gold: 3, iron: 2 } },
       crystallamp: { item: 'crystallamp', need: { crystal: 3, iron: 1 } },
       geode: { item: 'geode', need: { crystal: 5, stone: 10 } },
+      jellylamp: { item: 'jellylamp', need: { jelly: 6, crystal: 1 } },
+      y_fence: { item: 'y_fence', need: { wood: 4 } },
+      y_stone: { item: 'y_stone', need: { stone: 3 } },
+      y_well: { item: 'y_well', need: { stone: 20, wood: 6, iron: 1 } },
     },
     // 🐾 산책길 주민 (shop: 물건 사 주는 가게)
     VILLAGERS: [
@@ -509,6 +540,8 @@
     MERCHANT: { id: 'bangul', name: '방울', kind: 'cat', body: [0.96, 0.95, 0.98], acc: [0.6, 0.42, 0.9], hi: '떠돌이 상인',
       lines: ['어머, 손님! 오늘은 여기 들렀어요~', '내일은 또 다른 곳에 가 있을 거예요', '좋은 물건은 금방 떠나요, 후훗'] },
     MERCHANT_POOL: ['telescope', 'guitar', 'fountain', 'tent', 'campfire', 'globe', 'lantern', 'teddy', 'piano', 'carousel', 'ferris', 'chapel', 'castle', 'clock', 'mirror', 'radio', 'coffee', 'frame', 'tulip', 'parasol'],
+    // 💌 주민이 보내는 편지 (날마다 1~2통)
+    VMAIL: ['오늘 아침에 문득 너희 생각이 나서 편지 써! 요즘 잘 지내지?', '어제 산책하다가 너희 집 앞을 지나갔는데 정말 예쁘더라~', '날씨가 좋아서 기분이 좋아! 이 좋은 기분 나눠 줄게.', '요즘 낚시가 잘 돼? 나는 어제 큰 거 놓쳤어 ㅠㅠ', '너희 둘이 손잡고 걷는 거 봤어. 보기 좋더라!', '선물 하나 넣었어. 별건 아니지만 마음에 들었으면 좋겠다!', '밤하늘 별이 정말 예쁘더라. 너희도 봤어?', '다음에 우리 동네 놀러 와! 맛있는 거 해 줄게.', '요즘 고대 유적 이야기가 돌던데… 조심해서 다녀!', '전시관에 새 전시품 들어왔다면서? 구경 갈게!', '모닥불 앞에서 구운 사과 먹어 봤어? 진짜 맛있어!', '오늘은 아무 일 없이 그냥 편지 쓰고 싶었어. 헤헤.'],
     FRIEND_GIFTS: ['plant', 'vase', 'teddy', 'lantern', 'guitar', 'telescope', 'campfire', 'tent', 'globe', 'fountain'],
   };
 
@@ -842,7 +875,7 @@
     let h = C.hash('merchant' + dateKey);
     const pool = C.MERCHANT_POOL.filter(k => C.ITEMS[k]), items = [];
     while (items.length < 3 && pool.length) { items.push(pool.splice(h % pool.length, 1)[0]); h = C.hash(String(h)); }
-    const pls = C.PLACE_IDS.filter(p => p !== 'cave');
+    const pls = C.PLACE_IDS.filter(p => !C.SPECIAL_PL.includes(p));
     return { pl: pls[C.hash('mpl' + dateKey) % pls.length], items: items.map(k => ({ k, price: Math.max(10, Math.round(C.ITEMS[k].price * 0.8)) })) };
   };
   // 🐾 주민의 오늘 부탁 (그 여행지에서 흔히 잡히는 것)
@@ -925,6 +958,9 @@
     { at: 50, name: '새 보금자리', reward: 30 }, { at: 120, name: '포근한 집', reward: 60 }, { at: 250, name: '아늑한 집', reward: 120 },
     { at: 450, name: '사랑스러운 집', reward: 200 }, { at: 800, name: '꿈의 집', reward: 400 }, { at: 1300, name: '우리만의 궁전', reward: 700 },
   ];
+  // 🏡 3D 마당: 골짜기 우리집 왼쪽 (x -17~-5, z 42~57)
+  C.YARD = { x0: -17, x1: -5, z0: 42, z1: 57 };
+  C.inYard = (x, z) => x >= C.YARD.x0 && x <= C.YARD.x1 && z >= C.YARD.z0 && z <= C.YARD.z1;
   C.room3 = state => C.ROOM3[Math.max(0, Math.min(C.ROOM3.length - 1, ((state && state.room3) || {}).lv || 0))];
   // 넓힌 집에서만 생긴 칸인지 (2D 집 안 칸은 아님)
   C.room3Extra = function (state, x, y) {

@@ -1704,7 +1704,7 @@ function renderInventory() {
   if (selItem && !(S.inventory[selItem] > 0)) selItem = null;
   renderIf('inventory', JSON.stringify(S.inventory) + '|' + selItem, box => {
     box.innerHTML = '';
-    const ks = Object.keys(S.inventory).filter(k => S.inventory[k] > 0 && C.ITEMS[k]);
+    const ks = Object.keys(S.inventory).filter(k => S.inventory[k] > 0 && C.ITEMS[k] && !C.ITEMS[k].yard);
     if (!ks.length) { box.innerHTML = '<p class="muted small">가방이 비었어요. 상점에서 사 오세요!</p>'; return; }
     for (const k of ks) {
       const it = C.ITEMS[k];
