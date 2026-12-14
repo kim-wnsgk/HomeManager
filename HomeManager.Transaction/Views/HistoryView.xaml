@@ -22,16 +22,72 @@
                         <ComboBox ItemsSource="{Binding MethodList}" SelectedItem="{Binding MethodFilter}" Width="100"/>
                     </StackPanel>
                     <StackPanel Margin="0,0,12,6">
-                        <TextBlock Text="카드" Style="{StaticResource FieldLabel}" Margin="0,0,0,3"/>
-                        <ComboBox ItemsSource="{Binding CardList}" ItemTemplate="{StaticResource OptionTemplate}" SelectedValuePath="Id" SelectedValue="{Binding CardFilter}" Width="150"/>
+                        <TextBlock Text="카드·통장" Style="{StaticResource FieldLabel}" Margin="0,0,0,3"/>
+                        <ComboBox ItemsSource="{Binding CardList}" ItemTemplate="{StaticResource OptionTemplate}" SelectedValuePath="Id" SelectedValue="{Binding CardFilter}" Width="190"/>
                     </StackPanel>
                     <StackPanel Margin="0,0,12,6">
-                        <TextBlock Text="검색 (내용·메모·금액) · Ctrl+F" Style="{StaticResource FieldLabel}" Margin="0,0,0,3"/>
+                        <TextBlock Text="검색 (내용·메모·금액·카드·통장) · Ctrl+F" Style="{StaticResource FieldLabel}" Margin="0,0,0,3"/>
                         <TextBox x:Name="SearchBox" Style="{StaticResource InputBox}" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged, Delay=250}" Width="150" Height="32" Padding="8,0"/>
                     </StackPanel>
                     <Button Style="{StaticResource LinkButton}" Content="필터 초기화" Command="{Binding ClearFiltersCommand}" VerticalAlignment="Bottom" Margin="0,0,0,12"/>
                 </WrapPanel>
+                <!-- 통장 한 번에 고르기 -->
+                <DockPanel Margin="0,4,0,0" Visibility="{Binding HasAccountChips, Converter={StaticResource BoolVis}}">
+                    <TextBlock DockPanel.Dock="Left" Text="통장별로 보기" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <ItemsControl ItemsSource="{Binding AccountChips}">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Cursor="Hand" Margin="0,2,6,2" ToolTip="이 통장으로 들어오고 나간 내역만 (한 번 더 누르면 해제)"
+                                        Command="{Binding DataContext.PickAccountCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Id}">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="bd" CornerRadius="14" Padding="8,4,11,4" BorderThickness="1.5" Background="White" BorderBrush="#D7DCE4">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Border Margin="0,0,6,0" VerticalAlignment="Center" Visibility="{Binding HasIcon, Converter={StaticResource BoolVis}}">
+                                                        <ContentPresenter Content="{Binding Icon}" ContentTemplate="{StaticResource BankIconSmallT}"/>
+                                                    </Border>
+                                                    <TextBlock x:Name="tx" Text="{Binding Name}" FontSize="12.5" VerticalAlignment="Center" Foreground="{StaticResource TextBrush}"/>
+                                                </StackPanel>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bd" Property="BorderBrush" Value="#9DB4F5"/></Trigger>
+                                                <DataTrigger Binding="{Binding IsOn}" Value="True">
+                                                    <Setter TargetName="bd" Property="Background" Value="#EDF2FE"/>
+                                                    <Setter TargetName="bd" Property="BorderBrush" Value="{StaticResource PrimaryBrush}"/>
+                                                    <Setter TargetName="tx" Property="FontWeight" Value="SemiBold"/>
+                                                    <Setter TargetName="tx" Property="Foreground" Value="{StaticResource PrimaryBrush}"/>
+                                                </DataTrigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </DockPanel>
             </StackPanel>
+        </Border>
+
+        <!-- 통장을 골랐을 때: 잔액 · 이 기간 들어온 돈 · 나간 돈 -->
+        <Border DockPanel.Dock="Top" Background="#EDF2FE" BorderBrush="#C9D5F2" BorderThickness="1" CornerRadius="12" Padding="16,12" Margin="0,0,0,12"
+                Visibility="{Binding IsAccountView, Converter={StaticResource BoolVis}}">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource SecondaryButton}" Content="잔액 흐름 보기" Command="{Binding OpenStatementCommand}" Margin="0,0,8,0"
+                            ToolTip="날짜마다 그때 잔액이 얼마였는지 (통장 내역 창)"/>
+                    <Button Style="{StaticResource LinkButton}" Content="✕ 통장 해제" Command="{Binding PickAccountCommand}" CommandParameter="" VerticalAlignment="Center"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,28,0">
+                        <TextBlock Text="{Binding AccName}" FontSize="15" FontWeight="Bold" Foreground="{StaticResource TextBrush}"/>
+                        <TextBlock Text="{Binding AccNote}" FontSize="11.5" Foreground="{StaticResource SubTextBrush}"/>
+                    </StackPanel>
+                    <StackPanel Margin="0,0,24,0"><TextBlock Text="지금 잔액" Style="{StaticResource SubText}"/><TextBlock Text="{Binding AccBalance}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource TextBrush}"/></StackPanel>
+                    <StackPanel Margin="0,0,24,0"><TextBlock Text="들어온 돈" Style="{StaticResource SubText}"/><TextBlock Text="{Binding AccIn}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource IncomeBrush}"/></StackPanel>
+                    <StackPanel><TextBlock Text="나간 돈" Style="{StaticResource SubText}"/><TextBlock Text="{Binding AccOut}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource ExpenseBrush}"/></StackPanel>
+                </StackPanel>
+            </DockPanel>
         </Border>
 
         <!-- 합계 / 버튼 -->

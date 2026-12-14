@@ -33,8 +33,8 @@
 
         <!-- 계좌 한 줄 (통장·현금 / 투자 / 연금) -->
         <DataTemplate x:Key="AccountRowT">
-            <Button Style="{StaticResource RowButton}" ToolTip="눌러서 수정"
-                    Command="{Binding DataContext.EditAccountCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
+            <Button Style="{StaticResource RowButton}" ToolTip="눌러서 이 통장의 내역 보기 (수정은 오른쪽 '수정')"
+                    Command="{Binding DataContext.ShowAccountHistoryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
                 <DockPanel>
                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource DragHandle}" Margin="-6,0,4,0"/>
                 <Grid>
@@ -54,12 +54,12 @@
                     </StackPanel>
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                         <!-- 통장 내역 (그동안 들어오고 나간 돈) -->
-                        <Button Content="내역" Cursor="Hand" Margin="10,0,0,0" Padding="7,2" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"
-                                Foreground="#0E7C66" ToolTip="이 통장에 그동안 들어오고 나간 내역"
-                                Command="{Binding DataContext.ShowAccountHistoryCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
+                        <Button Content="수정" Cursor="Hand" Margin="10,0,0,0" Padding="7,2" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"
+                                Foreground="{StaticResource SubTextBrush}" ToolTip="통장 이름·잔액·종류 고치기"
+                                Command="{Binding DataContext.EditAccountCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
-                                    <Border Background="#E7F6EF" CornerRadius="6" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border>
+                                    <Border Background="#F1F3F6" CornerRadius="6" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border>
                                 </ControlTemplate>
                             </Button.Template>
                         </Button>
@@ -209,7 +209,7 @@
                         <Border Style="{StaticResource IconTile}" Background="#EEF2FD"><TextBlock Text="&#xE825;" Style="{StaticResource IconGlyph}" Foreground="#3D63DD"/></Border>
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock Text="통장·현금" Style="{StaticResource SectionHead}"/>
-                            <TextBlock Text="입출금 통장, 파킹통장, 현금, 기타" Style="{StaticResource SubText}" FontSize="11"/>
+                            <TextBlock Text="입출금 통장, 파킹통장, 현금, 기타 · 누르면 통장 내역" Style="{StaticResource SubText}" FontSize="11"/>
                         </StackPanel>
                     </DockPanel>
                     <TextBlock Style="{StaticResource EmptyText}" Text="등록된 통장이 없어요. [＋ 계좌·자산]에서 '입출금'이나 '현금'을 골라 추가하세요."

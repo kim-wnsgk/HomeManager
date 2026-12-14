@@ -18,8 +18,28 @@ namespace HomeManager.Transaction.ViewModels
         public string[] TypeList { get; } = { "전체", EntryTypes.Expense, EntryTypes.Income, EntryTypes.Transfer, EntryTypes.CardPayment };
         public List<string> CategoryList => new[] { "전체" }.Concat(Data.ExpenseCategories).Concat(Data.IncomeCategories).Distinct().ToList();
         public List<string> MethodList => new[] { "전체" }.Concat(PayMethods.List).ToList();
+        /// <summary>카드·통장 거르기: 통장(종류별)과 카드를 한 목록에 (닫은 것은 뺌, 지금 고른 것은 남김)</summary>
         public List<Option> CardList =>
-            new[] { new Option("", "전체 카드") }.Concat(Data.Cards.Select(Option.Of)).ToList();
+            new[] { new Option("", "전체 카드·통장") }
+                .Concat(Data.Accounts.Where(a => !a.IsClosed || a.Id == CardFilter).Select(Option.Of))
+                .Concat(Data.Cards.Where(c => !c.IsClosed || c.Id == CardFilter).Select(Option.Of)).ToList();
+
+        /// <summary>한 번에 누르는 통장 칩 (대출·닫은 통장 빼고)</summary>
+        public List<AccountChip> AccountChips =>
+            Data.Accounts.Where(a => !a.IsClosed && !LedgerStore.IsLoan(a))
+                .Select(a => new AccountChip(a.Id, BankIcons.ShortName(a), a.Owner, BankIcons.ForAccount(a), a.Id == CardFilter)).ToList();
+        public bool HasAccountChips => Data.Accounts.Any(a => !a.IsClosed && !LedgerStore.IsLoan(a));
+        [RelayCommand] private void PickAccount(string? id) => CardFilter = CardFilter == id ? "" : id ?? "";
+
+        // ── 통장을 골랐을 때 위에 보여주는 요약 ──
+        private AccountInfo? SelAccount => Data.Accounts.FirstOrDefault(a => a.Id == CardFilter);
+        public bool IsAccountView => SelAccount != null;
+        [ObservableProperty] private string _accName = "";
+        [ObservableProperty] private string _accBalance = "";
+        [ObservableProperty] private string _accIn = "";
+        [ObservableProperty] private string _accOut = "";
+        [ObservableProperty] private string _accNote = "";
+        [RelayCommand] private void OpenStatement() { if (SelAccount is { } a) Dialogs.ShowAccountStatement(a); }
 
         [ObservableProperty] private string _typeFilter = "전체";
         [ObservableProperty] private string _categoryFilter = "전체";
@@ -146,17 +166,31 @@ namespace HomeManager.Transaction.ViewModels
         {
             OnPropertyChanged(nameof(CategoryList));
             OnPropertyChanged(nameof(CardList));
+            OnPropertyChanged(nameof(AccountChips)); OnPropertyChanged(nameof(HasAccountChips)); OnPropertyChanged(nameof(IsAccountView));
             var q = Store.Query(From, To, Owner);
+            var acc = SelAccount;
+            List<StatementLine>? accLines = null;
+            if (acc != null)
+            {
+                // 통장: 통장 내역 창과 같은 규칙 (이체·카드대금·연결된 체크카드 결제까지)
+                accLines = Store.AccountStatement(acc).Where(l => l.Entry.Date.Date >= From.Date && l.Entry.Date.Date <= To.Date).ToList();
+                var set = accLines.Select(l => l.Entry).ToHashSet();
+                q = Store.Query(From, To, Owners.All).Where(e => set.Contains(e));
+            }
             if (TypeFilter != "전체") q = q.Where(e => e.Type == TypeFilter);
             if (CategoryFilter != "전체") q = q.Where(e => e.Category == CategoryFilter);
             if (MethodFilter != "전체") q = q.Where(e => e.Type == EntryTypes.Expense && e.Method == MethodFilter);
-            if (!string.IsNullOrEmpty(CardFilter)) q = q.Where(e => e.CardId == CardFilter || e.ToCardId == CardFilter);
+            if (acc == null && !string.IsNullOrEmpty(CardFilter)) q = q.Where(e => e.CardId == CardFilter || e.ToCardId == CardFilter);
             if (!string.IsNullOrWhiteSpace(Search))
             {
                 var s = Search.Trim();
                 q = q.Where(e => e.Description.Contains(s, StringComparison.OrdinalIgnoreCase)
                               || e.Memo.Contains(s, StringComparison.OrdinalIgnoreCase)
                               || e.Category.Contains(s, StringComparison.OrdinalIgnoreCase)
+                              || Store.EntryMethodLabel(e).Contains(s, StringComparison.OrdinalIgnoreCase)
+                              || Store.AccountName(e.AccountId).Contains(s, StringComparison.OrdinalIgnoreCase)
+                              || Store.AccountName(e.ToAccountId).Contains(s, StringComparison.OrdinalIgnoreCase)
+                              || Store.CardName(e.ToCardId).Contains(s, StringComparison.OrdinalIgnoreCase)
                               || e.Amount.ToString().Contains(s.Replace(",", "")));
             }
             var list = q.OrderByDescending(e => e.Date).ThenByDescending(e => e.CreatedAt).ToList();
@@ -186,7 +220,24 @@ namespace HomeManager.Transaction.ViewModels
             SumTransfer = list.Where(e => e.Type == EntryTypes.Transfer).Sum(e => e.Amount);
             SumCardPayment = list.Where(e => e.Type == EntryTypes.CardPayment).Sum(e => e.Amount);
             Count = list.Count;
+
+            if (acc != null && accLines != null)
+            {
+                var shown = list.ToHashSet();
+                var lines = accLines.Where(l => shown.Contains(l.Entry)).ToList();
+                AccName = acc.Display;
+                AccBalance = $"{Store.AccountBalance(acc):N0}원";
+                AccIn = $"+{lines.Where(l => l.Delta > 0).Sum(l => l.Delta):N0}원";
+                AccOut = $"-{-lines.Where(l => l.Delta < 0).Sum(l => l.Delta):N0}원";
+                AccNote = $"{From:yyyy.MM.dd} ~ {To:yyyy.MM.dd} · 이 통장으로 들어오고 나간 {lines.Count}건 (이체·카드대금·연결된 체크카드 포함)";
+            }
         }
+    }
+
+    /// <summary>내역 화면 위 통장 칩</summary>
+    public record AccountChip(string Id, string Name, string Owner, BankIcons.Icon? Icon, bool IsOn)
+    {
+        public bool HasIcon => Icon != null;
     }
 
     public static class CsvExport
