@@ -1193,6 +1193,34 @@ const ACTIONS = {
       return { msg: '' };
     }
     // 💌 주민 편지: 하루에 한 번 1~2통, 선물 받기, 답장(친해짐)
+    if (b.kind === 'treasure') {
+      if (String(b.pl) !== C.treasurePl(today())) return '여기엔 보물이 없어요';
+      if (w.treasure === today()) return '오늘의 보물은 이미 찾았어요 · 내일 새 지도가 와요';
+      w.treasure = today(); bump('treasure3d');
+      if (!w.mat) w.mat = {}; const addMat = (k, n) => { w.mat[k] = (w.mat[k] || 0) + n; return `${C.MATS[k].icon}${C.MATS[k].name} ${n}`; };
+      const c = 250 + Math.floor(Math.random() * 350); state.coins += c; addLove(2);
+      const pool = Object.keys(C.ITEMS).filter(k => !C.ITEMS[k].craft && !C.ITEMS[k].yard && (C.ITEMS[k].price || 0) >= 200 && (C.ITEMS[k].price || 0) <= 1200);
+      let extra = '';
+      if (pool.length && Math.random() < 0.45) { const k = pool[Math.floor(Math.random() * pool.length)]; give(state.inventory, k); extra = ` · ${C.ITEMS[k].icon} ${C.ITEMS[k].name}`; }
+      else extra = ` · ${addMat(Math.random() < 0.5 ? 'gold' : 'crystal', 1 + Math.floor(Math.random() * 2))}`;
+      checkAchievements();
+      const t = `🗺️ ${p.name}님이 보물 지도의 보물 상자를 파냈어요! 🪙${c}${extra} 💗+2`; sysChat(t);
+      return { msg: t };
+    }
+    if (b.kind === 'deliv') {
+      const dv = C.delivOf(today()); if (!dv) return '배달 부탁이 없어요';
+      if (!w.deliv || w.deliv.date !== today()) w.deliv = { date: today(), st: 0 };
+      const D = w.deliv;
+      if (b.op === 'take') { if (b.vid !== dv.from) return '이 주민의 부탁이 아니에요'; if (D.st) return { msg: '' }; D.st = 1; return { msg: `📦 ${dv.fromName}의 소포를 받았어요 → ${dv.toName}에게 전해 줘요` }; }
+      if (b.op === 'give') {
+        if (b.vid !== dv.to || D.st !== 1) return '전해 줄 소포가 없어요';
+        D.st = 2; if (!w.friend) w.friend = {}; for (const id of [dv.from, dv.to]) w.friend[id] = (w.friend[id] || 0) + 2;
+        state.coins += 180; bump('deliv3d'); checkAchievements();
+        const t = `📦 ${p.name}님이 ${dv.fromName}의 소포를 ${dv.toName}에게 배달했어요! 🪙180 · 둘 다 더 친해졌어요`; sysChat(t);
+        return { msg: t };
+      }
+      return '알 수 없는 배달이에요';
+    }
     if (b.kind === 'dance') { const dd = w.danceDay === today() ? (w.dance || 0) : 0; if (dd >= 30) return { msg: '' }; w.danceDay = today(); w.dance = dd + 1; bump('dance3d'); checkAchievements(); return { msg: '' }; }
     if (b.kind === 'vmail' || b.kind === 'vmailget' || b.kind === 'vreply') {
       if (!Array.isArray(w.vmail)) w.vmail = [];

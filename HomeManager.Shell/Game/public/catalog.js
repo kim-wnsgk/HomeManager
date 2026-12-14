@@ -358,6 +358,8 @@
       { id: 'travel5', name: '산골까지 다섯 곳', icon: '⛰️', stat: 'placevisit', n: 5, reward: 150 },
       { id: 'slime30', name: '젤리 사냥꾼', icon: '🟢', stat: 'slime3d', n: 30, reward: 150 },
       { id: 'dgnchest', name: '보물 사냥꾼', icon: '🎁', stat: 'dgnchest', n: 20, reward: 200 },
+      { id: 'treasure5', name: '보물 사냥꾼', icon: '🗺️', stat: 'treasure3d', n: 5, reward: 300 },
+      { id: 'deliv5', name: '친절한 배달부', icon: '📦', stat: 'deliv3d', n: 5, reward: 200 },
       { id: 'kingjelly', name: '킹 젤리 물리치기', icon: '👑', stat: 'kingjelly', n: 1, reward: 300 },
       { id: 'dance20', name: '춤추는 우리', icon: '💃', stat: 'dance3d', n: 20, reward: 150 },
       { id: 'dgnclear', name: '유적 정복', icon: '🗝️', stat: 'dgnclear', n: 1, reward: 500 },
@@ -482,6 +484,7 @@
       axe: { tool: 1, name: '튼튼한 도끼', icon: '🪓', need: { wood: 5, stone: 3 }, desc: '나무를 한 번에 2개씩 베요' },
       pick: { tool: 1, name: '튼튼한 곡괭이', icon: '⛏️', need: { wood: 4, stone: 6, iron: 1 }, desc: '돌 2개씩 · 철광석·금이 더 잘 나와요' },
       net: { tool: 1, name: '고급 잠자리채', icon: '🥅', need: { wood: 6, sap: 1 }, desc: '곤충을 덜 놓쳐요' },
+      bike: { tool: 1, name: '나무 자전거', icon: '🚲', need: { wood: 10, iron: 4, stone: 2 }, desc: 'K 키로 타고 씽씽 달려요 (밖에서만)' },
       rod: { tool: 1, name: '고급 낚싯대', icon: '🎣', need: { wood: 8, iron: 2 }, desc: '물고기가 더 크게 잡혀요' },
       logbench: { item: 'logbench', need: { wood: 6 } },
       woodbox: { item: 'woodbox', need: { wood: 5 } },
@@ -885,6 +888,15 @@
     const v = C.VILLAGERS.find(x => x.id === vid); if (!v || v.shop) return null;
     const pool = Object.entries(C.LIFE).filter(([k, it]) => (it.cat === 'fruit' ? v.pl === 'beach' ? k === 'r_coconut' : v.pl !== 'snow' && ['r_apple', 'r_peach', 'r_pear', 'r_orange'].includes(k) : (it.pl || []).includes(v.pl) && it.when === '*' && it.w >= 6 && k !== 'f_boot')).map(([k]) => k);
     return pool[C.hash('req' + vid + dateKey) % pool.length];
+  };
+  // 🗺️ 오늘의 보물 지도가 가리키는 곳 · 📦 오늘의 배달 부탁 (둘 다 같은 날엔 같아요)
+  C.TREASURE_PL = ['valley', 'beach', 'field', 'snow', 'mount'];
+  C.treasurePl = dateKey => C.TREASURE_PL[C.hash('trpl' + dateKey) % C.TREASURE_PL.length];
+  C.delivOf = function (dateKey) {
+    const vs = C.VILLAGERS.filter(v => !v.shop && !v.merchant); if (vs.length < 2) return null;
+    const a = vs[C.hash('dvf' + dateKey) % vs.length], rest = vs.filter(v => v.pl !== a.pl), pool = rest.length ? rest : vs.filter(v => v !== a);
+    const b = pool[C.hash('dvt' + dateKey) % pool.length];
+    return { from: a.id, fromName: a.name, fromPl: a.pl, to: b.id, toName: b.name, toPl: b.pl };
   };
   C.weather = function (dateKey) {
     const m = Number(dateKey.slice(5, 7)), h = C.hash('weather' + dateKey) % 100;
