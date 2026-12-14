@@ -358,6 +358,8 @@
       { id: 'travel5', name: '산골까지 다섯 곳', icon: '⛰️', stat: 'placevisit', n: 5, reward: 150 },
       { id: 'slime30', name: '젤리 사냥꾼', icon: '🟢', stat: 'slime3d', n: 30, reward: 150 },
       { id: 'dgnchest', name: '보물 사냥꾼', icon: '🎁', stat: 'dgnchest', n: 20, reward: 200 },
+      { id: 'kingjelly', name: '킹 젤리 물리치기', icon: '👑', stat: 'kingjelly', n: 1, reward: 300 },
+      { id: 'dance20', name: '춤추는 우리', icon: '💃', stat: 'dance3d', n: 20, reward: 150 },
       { id: 'dgnclear', name: '유적 정복', icon: '🗝️', stat: 'dgnclear', n: 1, reward: 500 },
       { id: 'yard10', name: '마당 정원사', icon: '🏡', stat: 'yard3d', n: 10, reward: 100 },
       { id: 'vmail10', name: '주민 펜팔', icon: '💌', stat: 'vreply', n: 10, reward: 100 },

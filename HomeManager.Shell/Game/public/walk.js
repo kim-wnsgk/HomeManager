@@ -183,7 +183,7 @@ const FS_SKY = `
 precision highp float;
 varying vec2 vP;
 uniform float uYaw; uniform float uPitch; uniform float uTan; uniform float uAsp; uniform float uT;
-uniform vec3 uTop; uniform vec3 uHor; uniform vec3 uSun; uniform vec3 uDisc; uniform float uStars; uniform vec3 uFog; uniform vec3 uGndM;
+uniform vec3 uTop; uniform vec3 uHor; uniform vec3 uSun; uniform vec3 uDisc; uniform float uStars; uniform vec3 uFog; uniform vec3 uGndM; uniform float uBow;
 float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,45.164))) * 43758.5453); }
 float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
 float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h2(i), h2(i+vec2(1.0,0.0)), f.x), mix(h2(i+vec2(0.0,1.0)), h2(i+vec2(1.0,1.0)), f.x), f.y); }
@@ -210,6 +210,11 @@ void main(){
     float cov = smoothstep(0.52, 0.8, cn) * smoothstep(0.0, 0.12, d.y) * smoothstep(0.08, 0.3, br + uStars * 0.3);
     vec3 cc = mix(uHor, vec3(1.0), 0.55) * (0.55 + br * 0.6) + uDisc * 0.35 * pow(max(dot(d, uSun), 0.0), 5.0);
     col = mix(col, cc, cov * (0.85 - uStars * 0.45));
+  }
+  if (uBow > 0.0 && d.y > -0.02) {
+    vec3 bc = normalize(vec3(-uSun.x, -0.12, -uSun.z));
+    float bt = (acos(clamp(dot(d, bc), -1.0, 1.0)) - 0.68) / 0.06;
+    if (bt > 0.0 && bt < 1.0) { vec3 rb = clamp(abs(mod((1.0 - bt) * 0.78 * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0); col += rb * uBow * sin(bt * 3.14159) * 0.32 * smoothstep(-0.02, 0.2, d.y); }
   }
   float sd = dot(d, uSun);
   col += uDisc * pow(max(sd, 0.0), 8.0) * 0.12;
@@ -887,7 +892,7 @@ function ensure() {
     if (k === 'm') { if (panel && panel.tab === 'travel') closePanel(); else openPanel('travel'); return; }
     if (k === 't') { if (moodManual && mood === 'night') { moodManual = false; mood = moodNow(); say('🕰️ 실제 시간을 따라가요'); } else { if (!moodManual) { moodManual = true; mood = 'day'; } else mood = MOOD_KEYS[(MOOD_KEYS.indexOf(mood) + 1) % 3]; say(MOODS[mood].name + ' 로 바꿨어요 (T: 다음 · 밤 다음엔 실제 시간)'); } }
     if (k === 'f') { const d = fwd(); addRipple(me3.x + d[0] * 6, me3.z + d[2] * 6, true); }
-    if (/^[1-5]$/.test(k)) { myEm = { e: EMS[+k - 1], at: performance.now() }; liveAt = 0; chime(+k); }
+    if (/^[1-5]$/.test(k)) { myEm = { e: EMS[+k - 1], at: performance.now() }; liveAt = 0; chime(+k); emoteAct(+k); }
   });
   addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
   addEventListener('resize', () => open && size());
@@ -1161,8 +1166,9 @@ function enterDgn(fl) {
   me3.x = dgnInfo.start[0]; me3.z = dgnInfo.start[1] + 1.2; me3.yaw = Math.PI; me3.face = Math.PI; me3.pitch = -0.1;
   const cols = [[0.45, 0.9, 0.45], [0.45, 0.7, 1], [0.8, 0.5, 1], [1, 0.5, 0.4], [1, 0.85, 0.3]];
   slimes = dgnInfo.spawns.map((p, i) => ({ x: p[0], z: p[1], hp: 2 + Math.floor(fl / 2), ph: i, cd: 0, dead: 0, col: cols[fl - 1] }));
+  if (fl === 5 && !dgnState().boss) { const [x, z] = dgnInfo.down; slimes.push({ x, z: z + 2.6, hp: 14, max: 14, ph: 0, cd: 0, dead: 0, col: [1, 0.78, 0.25], boss: 1, sz: 2.3, jt: 2.5 }); }
   OH().act('walk', { kind: 'dgn', op: 'enter', fl }); flash(); chime(1);
-  say(fl === 1 ? '🗝️ 고대 유적 1층 · 상자 속 🗝️ 열쇠를 찾아 아래층으로! 젤리는 G로 (기운 조심)' : fl === 5 ? '🏆 가장 깊은 5층! 끝 방에 보물이 잠들어 있어요' : `🗝️ ${fl}층으로 내려왔어요 · 더 어둡고 젤리가 세요`);
+  say(fl === 1 ? '🗝️ 고대 유적 1층 · 상자 속 🗝️ 열쇠를 찾아 아래층으로! 젤리는 G로 (기운 조심)' : fl === 5 ? (dgnState().boss ? '🏆 가장 깊은 5층! 끝 방에 보물이 잠들어 있어요' : '👑 가장 깊은 5층! 보물을 지키는 킹 젤리가 있어요 · 뛰어오르면 Space로 피해요') : `🗝️ ${fl}층으로 내려왔어요 · 더 어둡고 젤리가 세요`);
 }
 function exitDgn(t) { setPlace('cave'); me3.x = 0; me3.z = -13.5; me3.yaw = Math.PI; me3.face = Math.PI; flash(); slimes = []; say(t || '⛏️ 동굴로 올라왔어요'); }
 const dgnState = () => { const D = wst().dgn; return D && D.date === OH().today() ? D : { opened: [], keys: [] }; };
@@ -1174,6 +1180,7 @@ function dgnInteract() {
   const D = dgnState();
   if (dgnNear(dgnInfo.start, 2)) { exitDgn('☀️ 유적에서 동굴로 올라왔어요'); return true; }
   if (dgnNear(dgnInfo.down, 2.3)) {
+    if (dgnFl === 5 && slimes.some(s => s.boss && !s.dead)) { say('👑 킹 젤리가 보물을 지키고 있어요 · 먼저 물리쳐요!'); return true; }
     if (dgnFl === 5) { doAct('plant', 0.8, null, dgnInfo.down); OH().act('walk', { kind: 'dgn', op: 'grand', fl: 5 }).then(r => { if (r) { fanfare(); doAct('hold', 2.2, '🏆'); banner = { icon: '🏆', title: '유적의 보물을 찾았어요!', sub: '꾸미기 가방을 열어 봐요 · 내일 유적이 새로 바뀌어요', at: performance.now() }; } }); }
     else if (D.keys.includes(dgnFl)) enterDgn(dgnFl + 1);
     else say('🔒 쇠창살이 잠겨 있어요 · 이 층 상자 속 🗝️ 열쇠를 찾아요');
@@ -1190,6 +1197,7 @@ function dgnInteract() {
 function dgnHint() {
   const D = dgnState();
   if (dgnNear(dgnInfo.start, 2)) return '☀️ [E] 유적 밖(동굴)으로 나가기';
+  const bs = slimes.find(s => s.boss && !s.dead); if (bs && Math.hypot(bs.x - me3.x, bs.z - me3.z) < 12) return `👑 킹 젤리 ${'❤️'.repeat(Math.ceil(bs.hp / 2))}${'🤍'.repeat(7 - Math.ceil(bs.hp / 2))} · [G] 공격 · 뛰어오르면 Space로 피해요!`;
   if (dgnNear(dgnInfo.down, 2.3)) return dgnFl === 5 ? (D.opened.includes('5:g') ? '🏆 오늘의 보물은 찾았어요 · 내일 유적이 바뀌어요' : '🏆 [E] 고대의 보물 상자 열기!') : D.keys.includes(dgnFl) ? `⬇️ [E] ${dgnFl + 1}층으로 내려가기` : '🔒 잠긴 쇠창살 · 상자 속 🗝️ 열쇠가 필요해요';
   const ch = nearChest(); if (ch) return D.opened.includes(dgnFl + ':' + ch.n) ? '📭 빈 상자' : '🎁 [E] 상자 열기';
   if (slimes.some(s => !s.dead && Math.hypot(s.x - me3.x, s.z - me3.z) < 3)) return '🗡️ [G] 젤리 물리치기 · 부딪히면 기운이 줄어요';
@@ -1200,12 +1208,12 @@ async function dgnHit() {
   if (chop) return;
   if (surv.e < 2) { say('😮‍💨 기운이 없어요 · 나가서 쉬어요'); return; }
   chop = { t: 0, res: 'sword' }; surv.e = Math.max(0, surv.e - 0.6);
-  const s = slimes.filter(s => !s.dead).map(s => [s, Math.hypot(s.x - me3.x, s.z - me3.z)]).filter(a => a[1] < 2.4).sort((a, b) => a[1] - b[1])[0];
+  const s = slimes.filter(s => !s.dead).map(s => [s, Math.hypot(s.x - me3.x, s.z - me3.z)]).filter(a => a[1] < 2.4 + ((a[0].sz || 1) - 1) * 0.7).sort((a, b) => a[1] - b[1])[0];
   if (s) {
     const sl = s[0], d = s[1] || 1; me3.face = Math.atan2(-(sl.x - me3.x), -(sl.z - me3.z));
-    sl.hp--; sl.hit = 0.35; sl.kx = (sl.x - me3.x) / d * 7; sl.kz = (sl.z - me3.z) / d * 7; shake = 0.15;
+    sl.hp--; sl.hit = 0.35; sl.kx = (sl.x - me3.x) / d * 7 / (sl.sz || 1) ** 2; sl.kz = (sl.z - me3.z) / d * 7 / (sl.sz || 1) ** 2; shake = 0.15;
     pops.push({ x: sl.x, y: 1.9, z: sl.z, txt: '💥', t: 0 }); try { const o = OH(), a = o.audio(); o.tone(180, a.currentTime, 0.08, 0.06, 'square'); } catch (e) { }
-    if (sl.hp <= 0) { sl.dead = 0.01; pops.push({ x: sl.x, y: 2.2, z: sl.z, txt: '🟢', t: -0.2 }); await OH().act('walk', { kind: 'dgn', op: 'slime', fl: dgnFl }); }
+    if (sl.hp <= 0) { sl.dead = 0.01; pops.push({ x: sl.x, y: 2.2, z: sl.z, txt: '🟢', t: -0.2 }); if (sl.boss) { const r = await OH().act('walk', { kind: 'dgn', op: 'boss', fl: 5 }); if (r) { fanfare(); doAct('hold', 2, '👑'); banner = { icon: '👑', title: '킹 젤리를 물리쳤어요!', sub: '이제 끝 방의 보물 상자를 열 수 있어요', at: performance.now() }; } } else await OH().act('walk', { kind: 'dgn', op: 'slime', fl: dgnFl }); }
     return;
   }
   const pot = dgnInfo.pots.find(p => !p.broken && Math.hypot(p.x - me3.x, p.z - me3.z) < 1.8);
@@ -1218,13 +1226,29 @@ function dgnTick(dt) {
     if (s.dead) { s.dead += dt; continue; }
     s.ph += dt * (s.chase ? 9 : 4); s.cd = Math.max(0, s.cd - dt); s.hit = Math.max(0, (s.hit || 0) - dt);
     const dx = me3.x - s.x, dz = me3.z - s.z, d = Math.hypot(dx, dz) || 0.01;
-    s.chase = d < 7;
+    s.chase = d < (s.boss ? 11 : 7);
+    if (s.boss) {
+      if (s.leap) {
+        const J = s.leap; J.t += dt; const k = Math.min(1, J.t / 0.85); s.x = lerp(J.fx, J.tx, k); s.z = lerp(J.fz, J.tz, k); s.ly = Math.sin(k * Math.PI) * 3;
+        if (k >= 1) {
+          s.leap = null; s.ly = 0; shake = 0.5; pops.push({ x: s.x, y: 1.6, z: s.z, txt: '💥', t: 0 });
+          try { const o = OH(), a = o.audio(); if (o.sound()) o.tone(60, a.currentTime, 0.4, 0.12, 'sine'); } catch (e) { }
+          const dd = Math.hypot(me3.x - s.x, me3.z - s.z);
+          if (dd < 2.9 && me3.jy < 0.35) { surv.e = Math.max(0, surv.e - 10); me3.vx = (me3.x - s.x) / (dd || 1) * 12; me3.vz = (me3.z - s.z) / (dd || 1) * 12; pops.push({ x: me3.x, y: groundY(me3.x, me3.z) + 2.2, z: me3.z, txt: '-10⚡', t: 0 }); if (surv.e <= 0) { surv.e = 15; exitDgn('😵 킹 젤리에게 깔려서 쓰러졌어요… 쉬었다 다시 도전해요'); return; } }
+          else if (dd < 4) pops.push({ x: me3.x, y: groundY(me3.x, me3.z) + 2.2, z: me3.z, txt: '휙! 피했어요', t: 0 });
+          if (!s.spawned && s.hp <= s.max / 2) { s.spawned = 1; for (let i = 0; i < 3; i++) { const a = i * 2.1; if (dgnFree(s.x + Math.cos(a) * 1.8, s.z + Math.sin(a) * 1.8, 0.4)) slimes.push({ x: s.x + Math.cos(a) * 1.8, z: s.z + Math.sin(a) * 1.8, hp: 2, ph: i, cd: 1, dead: 0, col: [1, 0.85, 0.4] }); } say('👑 킹 젤리가 꼬마 젤리를 불렀어요!'); }
+        }
+        continue;
+      }
+      s.jt -= dt;
+      if (s.chase && s.jt <= 0 && !s.hit) { s.jt = s.hp <= s.max / 2 ? 2.1 : 3.1; const ok = dgnFree(me3.x, me3.z, 0.4); s.leap = { t: 0, fx: s.x, fz: s.z, tx: ok ? me3.x : s.x, tz: ok ? me3.z : s.z }; pops.push({ x: s.x, y: 4, z: s.z, txt: '❗', t: 0 }); }
+    }
     let vx = s.kx || 0, vz = s.kz || 0; s.kx = vx * Math.max(0, 1 - dt * 6); s.kz = vz * Math.max(0, 1 - dt * 6);
     if (s.chase && !s.hit) { vx += dx / d * spd; vz += dz / d * spd; }
     else { s.wd = (s.wd || s.ph) + (Math.random() - 0.5) * dt * 3; vx += Math.sin(s.wd) * 0.6; vz += Math.cos(s.wd) * 0.6; }
     const nx = s.x + vx * dt, nz = s.z + vz * dt;
     if (dgnFree(nx, s.z, 0.4)) s.x = nx; if (dgnFree(s.x, nz, 0.4)) s.z = nz;
-    if (d < 0.9 && !s.cd && !s.hit) {
+    if (d < 0.9 * (s.sz || 1) && !s.cd && !s.hit) {
       s.cd = 1.3; surv.e = Math.max(0, surv.e - (4 + dgnFl)); me3.vx = dx / d * 9; me3.vz = dz / d * 9; shake = 0.3;
       pops.push({ x: me3.x, y: groundY(me3.x, me3.z) + 2.2, z: me3.z, txt: `-${4 + dgnFl}⚡`, t: 0 });
       if (surv.e <= 0) { surv.e = 15; exitDgn('😵 너무 지쳐서 쓰러졌어요… 정신 차려 보니 동굴이에요 · 쉬었다 다시 가요'); return; }
@@ -1262,8 +1286,10 @@ function specialDraw(drawMesh, PV, T) {
     for (const s of slimes) {
       if (s.dead > 0.6) continue;
       const sq = Math.sin(s.ph) * 0.15, k = s.dead ? Math.max(0.01, 1 - s.dead * 1.6) : 1;
-      drawMesh(figs.slime, M.mul(M.mul(M.tr(s.x, 1.0 + Math.max(0, Math.sin(s.ph)) * 0.25 * (s.chase ? 1 : 0.4), s.z), M.rotY(Math.atan2(-(me3.x - s.x), -(me3.z - s.z)))), M.sc((1 + sq) * k, (1 - sq) * k, (1 + sq) * k)), s.hit ? [2, 2, 2] : s.col);
-      drawShadow(drawMesh, s.x, s.z, 0.55, 1.0);
+      const R = s.sz || 1, ly = (s.ly || 0) + (s.boss ? 0 : Math.max(0, Math.sin(s.ph)) * 0.25 * (s.chase ? 1 : 0.4));
+      drawMesh(figs.slime, M.mul(M.mul(M.tr(s.x, 1.0 + ly, s.z), M.rotY(Math.atan2(-(me3.x - s.x), -(me3.z - s.z)))), M.sc((1 + sq) * k * R, (1 - sq) * k * R, (1 + sq) * k * R)), s.hit ? [2, 2, 2] : s.col);
+      drawShadow(drawMesh, s.x, s.z, 0.55 * R * (1 - Math.min(0.5, (s.ly || 0) / 6)), 1.0);
+      if (s.boss && !s.dead) bb.push({ e: '👑', x: s.x, y: 1.0 + ly + 0.95 * R * (1 - sq), z: s.z, s: 0.9 });
     }
   }
   // 그림자: 나 · 상대 · 주민 · 펫
@@ -1281,8 +1307,87 @@ function specialPts(pts, T) {
   if (!SPECIAL3() && !indoor && cur.stars < 0.4) for (let i = 0; i < 26; i++) { const a = i * 2.4, r = 2 + (i * 1.7) % 7, k = (T * 0.05 + i / 26) % 1; pts.push(me3.x + Math.cos(a + T * 0.03) * r, groundY(me3.x, me3.z) + 0.6 + k * 3, me3.z + Math.sin(a + T * 0.03) * r, 1, 0.97, 0.85, 0.35 * Math.sin(k * Math.PI) * (1 - cur.stars * 2), 0.22); }
 }
 
+// 💃 표정 키(1~5) → 몸 동작 · 근처 주민도 같이 신나요
+const EM_ACT = [['heart', 2.2], ['clap', 1.8], null, ['laugh', 2.2], ['dance', 4.5]];
+function emoteAct(i) {
+  const a = EM_ACT[i - 1]; if (!a || boat || fishing || me3.sit || chop) return;
+  doAct(a[0], a[1], null);
+  let joy = 0; if (life && !indoor) for (const n of life.npcs) if (Math.hypot(n.x - me3.x, n.z - me3.z) < 7) { n.joy = a[1]; joy++; }
+  if (a[0] === 'dance') { OH().act('walk', { kind: 'dance' }); if (joy) say(`💃 근처 주민 ${joy}명이 같이 신나 해요!`); }
+}
+// 🏡 주민이 마당 구경 와요
+const YARD_TALK = ['🌸 마당 예쁘다~', '😊 여기 너무 아늑해요', '🎶 쉬어 가도 돼요?', '✨ 꾸민 솜씨 최고!', '🍵 차 한잔하고 싶은 마당', '🐦 새들도 좋아하겠어요'];
+function yardVisitSay(n) {
+  pops.push({ x: n.x, y: groundY(n.x, n.z) + 2.4, z: n.z, txt: YARD_TALK[Math.floor(Math.random() * YARD_TALK.length)], t: -2.5 });
+  if (Math.hypot(n.x - me3.x, n.z - me3.z) < 18) say(`🏡 ${n.v.name || '주민'}${josa3(n.v.name || '주민', '이', '가')} 마당 구경을 왔어요`);
+  n.joy = 2;
+}
+const josa3 = (w, a, b) => { const c = (w || '').charCodeAt(w.length - 1) - 0xac00; return c >= 0 && c <= 11171 && c % 28 ? a : b; };
+// 🌧️ 비 온 날: 매시 40분부터 비가 그치고 🌈 무지개 · 길가 물웅덩이
+let bowK = 0, bowSaid = '', puddles = {};
+const rainDay = () => !indoor && !SPECIAL3() && PL !== 'snow' && C.weather && C.weather(OH().today()) === 'rain';
+const rainGap = () => window.__rainGap != null ? window.__rainGap : rainDay() && new Date().getMinutes() >= 40;
+function puddleList() {
+  if (puddles[PL]) return puddles[PL];
+  const r = mulberry(C.hash('pud' + PL)), out = [];
+  for (let k = 0; k < 16; k++) { const t = r(), p = pathPt(t), q = pathPt(t + 0.01), nx = -(q[1] - p[1]), nz = q[0] - p[0], l = Math.hypot(nx, nz) || 1, o = (r() - 0.5) * 3; const x = p[0] + nx / l * o, z = p[1] + nz / l * o; if (Math.hypot(x - LAKES[PL].x, z - LAKES[PL].z) > 14 && !(PL === 'valley' && C.inYard(x, z))) out.push({ x, z, r: 0.7 + r() * 0.8, a: r() * 3 }); }
+  return (puddles[PL] = out);
+}
+// 🎆 주말(금·토) 밤 불꽃놀이
+let fw = [], fwNext = 0, fwLast = 0, fwSaid = '';
+const FW_COL = [[1, 0.4, 0.5], [0.5, 0.8, 1], [1, 0.85, 0.35], [0.6, 1, 0.55], [0.85, 0.55, 1], [1, 0.6, 0.25]];
+const fwOn = () => window.__fw || (!indoor && !SPECIAL3() && cur.stars > 0.55 && [5, 6].includes(new Date().getDay()));
+function fwBurst(f) {
+  const n = 110, s = 8 + Math.random() * 5, ring = Math.random() < 0.3, c2 = FW_COL[Math.floor(Math.random() * FW_COL.length)];
+  for (let i = 0; i < n; i++) {
+    const u = Math.random() * 2 - 1, a = Math.random() * 6.28, r = Math.sqrt(1 - u * u);
+    let dx = r * Math.cos(a), dy = u, dz = r * Math.sin(a); if (ring) { dx = Math.cos(i / n * 6.28); dy = Math.sin(i / n * 6.28) * 0.3; dz = Math.sin(i / n * 6.28); }
+    fw.push({ x: f.x, y: f.y, z: f.z, vx: dx * s, vy: dy * s, vz: dz * s, t: 0, life: 1.5 + Math.random() * 0.9, col: Math.random() < 0.2 ? [1, 1, 0.9] : i % 3 ? f.col : c2 });
+  }
+  const d = Math.hypot(f.x - me3.x, f.z - me3.z);
+  try { const o = OH(); if (o.sound()) { const a = o.audio(); o.tone(70 + Math.random() * 40, a.currentTime + d / 150, 0.6, 0.09 * Math.max(0.25, 1 - d / 100), 'sine'); o.tone(900 + Math.random() * 400, a.currentTime + d / 150 + 0.05, 0.4, 0.012, 'triangle'); } } catch (e) { }
+}
+function fwTick(T, pts) {
+  const dt = Math.min(0.05, Math.max(0, T - fwLast)); fwLast = T;
+  if (fwOn() && T > fwNext) {
+    fwNext = T + 0.5 + Math.random() * 1.5;
+    const c = LAKES[PL] && LAKES[PL].x < 200 ? LAKES[PL] : { x: me3.x, z: me3.z - 30 }, cx = c.x + (Math.random() - 0.5) * 26, cz = c.z + (Math.random() - 0.5) * 26;
+    fw.push({ x: cx, y: height(cx, cz) + 1, z: cz, vx: (Math.random() - 0.5) * 2, vy: 21 + Math.random() * 7, vz: (Math.random() - 0.5) * 2, t: 0, fuse: 1.1 + Math.random() * 0.5, rocket: 1, col: FW_COL[Math.floor(Math.random() * FW_COL.length)] });
+    const sk = OH().today() + PL; if (fwSaid !== sk) { fwSaid = sk; say('🎆 주말 밤 불꽃놀이가 시작됐어요! 하늘을 올려다봐요'); }
+  }
+  const born = fw.length;
+  for (let i = 0; i < born; i++) {
+    const f = fw[i]; f.t += dt; f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt;
+    if (f.rocket) { f.vy -= 7 * dt; pts.push(f.x, f.y, f.z, 1, 0.85, 0.6, 1, 1.4); pts.push(f.x, f.y - 0.5, f.z, 1, 0.6, 0.3, 0.6, 1); pts.push(f.x, f.y - 1, f.z, 1, 0.5, 0.2, 0.3, 0.8); if (f.t > f.fuse) { f.dead = 1; fwBurst(f); } }
+    else { f.vy -= 3.2 * dt; const dr = Math.max(0, 1 - dt * 1.4); f.vx *= dr; f.vy *= dr; f.vz *= dr; const a = 1 - f.t / f.life; if (a <= 0) f.dead = 1; else pts.push(f.x, f.y, f.z, ...f.col, a * (0.75 + 0.25 * Math.sin(f.t * 30 + i)), 0.9 + a * 1.3); }
+  }
+  if (fw.length > 900) fw.splice(0, fw.length - 900);
+  fw = fw.filter(f => !f.dead);
+}
+function extraPts(pts, T) {
+  fwTick(T, pts);
+  // 표정 동작 반짝이 (하트는 분홍 · 춤·박수는 금빛)
+  const sp = (x, z, k) => { for (let i = 0; i < 6; i++) { const q = (T * 0.7 + i / 6) % 1; pts.push(x + Math.sin(i * 2.3 + T) * 0.55, groundY(x, z) + 2.1 + q * 1.5, z + Math.cos(i * 1.7 + T * 0.5) * 0.45, ...(k === 'heart' ? [1, 0.45, 0.6] : [1, 0.88, 0.4]), 1 - q, 1.5); } };
+  if (act3 && /^(heart|dance|clap)$/.test(act3.k)) sp(me3.x, me3.z, act3.k);
+  for (const s of mates3()) if (/^(heart|dance|clap)$/.test(s.ac || '')) sp(s.x, s.z, s.ac);
+  // 물웅덩이: 비 올 땐 빗방울 동그라미 · 밟으면 첨벙
+  if (rainDay()) for (const p of puddleList()) {
+    if (Math.abs(p.x - me3.x) > 40 || Math.abs(p.z - me3.z) > 40) continue;
+    const y = groundY(p.x, p.z) + 0.07;
+    if (!rainGap()) for (let i = 0; i < 2; i++) { const k = (T * 1.3 + i * 0.5 + p.a) % 1, a = p.a * 7 + i * 2.1 + Math.floor(T * 1.3 + i * 0.5 + p.a) * 1.7; pts.push(p.x + Math.cos(a) * p.r * 0.5, y, p.z + Math.sin(a) * p.r * 0.4, 0.85, 0.92, 1, 0.6 * (1 - k), 0.3 + k * 1.2); }
+    if (Math.hypot(me3.x - p.x, me3.z - p.z) < p.r && Math.hypot(me3.vx, me3.vz) > 1) for (let i = 0; i < 5; i++) { const a = T * 9 + i * 1.3; pts.push(me3.x + Math.cos(a) * 0.4, y + 0.1 + Math.abs(Math.sin(T * 12 + i)) * 0.35, me3.z + Math.sin(a) * 0.4, 0.8, 0.9, 1, 0.8, 0.5); }
+  }
+  if (bowK > 0.6) { const sk = OH().today() + new Date().getHours(); if (bowSaid !== sk) { bowSaid = sk; say('🌈 비가 그치고 무지개가 떴어요!'); } }
+}
+function extraDraw(drawMesh) {
+  if (!rainDay() || !P_LIT.u.uAlpha) return;
+  const L = P_LIT.u; gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+  for (const p of puddleList()) { if (Math.abs(p.x - me3.x) > 60 || Math.abs(p.z - me3.z) > 60) continue; const y = groundY(p.x, p.z) + 0.045; gl.uniform1f(L.uAlpha, 0.55); drawMesh(figs.shadow, M.mul(M.mul(M.tr(p.x, y, p.z), M.rotY(p.a)), M.sc(p.r, 1, p.r * 0.7)), [0.45, 0.55, 0.75]); gl.uniform1f(L.uAlpha, 0.35); drawMesh(figs.shadow, M.mul(M.mul(M.tr(p.x + 0.1, y + 0.005, p.z), M.rotY(p.a)), M.sc(p.r * 0.55, 1, p.r * 0.35)), [1.6, 1.7, 1.9]); }
+  gl.uniform1f(L.uAlpha, 1); gl.depthMask(true); gl.disable(gl.BLEND);
+}
+
 window.__rebuild3d = () => { for (const k of Object.keys(worlds)) delete worlds[k]; setPlace(PL); };
-window.__walkLife = () => ({ doAct, enterDgn, exitDgn, enterMuse, exitMuse, dgn: () => ({ dgnInfo, slimes, dgnFl }), yardCursor, yardItems, life, fishing, dlg, me3, treeList, rockList, interact, lifeHint, pets3, gatherHit, openPanel, setPlace: p => setPlace(p) });
+window.__walkLife = () => ({ doAct, emoteAct, fw: () => fw, bow: () => bowK, puddleList, enterDgn, exitDgn, enterMuse, exitMuse, dgn: () => ({ dgnInfo, slimes, dgnFl }), yardCursor, yardItems, life, fishing, dlg, me3, treeList, rockList, interact, lifeHint, pets3, gatherHit, openPanel, setPlace: p => setPlace(p) });
 window.closeWalk = closeWalk;
 // 들어오면 3D 세상을 바로 열어요 (Esc·✕로 2D 화면, 🌳 버튼으로 다시 3D)
 let autoOpened = false;
@@ -1630,14 +1735,14 @@ function lifeUpdate(dt, spd) {
   // 주민: 천천히 돌아다니고, 가까이 가면 나를 봐요
   for (const n of life.npcs) {
     const dme = Math.hypot(me3.x - n.x, me3.z - n.z);
-    const talking = dlg && dlg.n === n;
+    const talking = dlg && dlg.n === n; n.joy = Math.max(0, (n.joy || 0) - dt);
     if (dme < 4.5 || talking) {
       const want = Math.atan2(-(me3.x - n.x), -(me3.z - n.z)); let dd = want - n.ry; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); n.ry += dd * Math.min(1, dt * 5); n.mv = 0;
     } else if (n.v.shop) { let dd = n.face - n.ry; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); n.ry += dd * Math.min(1, dt * 2); n.mv = 0; }
     else if (n.wait > 0) { n.wait -= dt; n.mv = 0; }
     else {
       const dx = n.tx - n.x, dz = n.tz - n.z, l = Math.hypot(dx, dz);
-      if (l < 0.3) { n.wait = 2 + Math.random() * 5; for (let t = 0; t < 10; t++) { const a = Math.random() * 6.28, r = Math.random() * 8; const x = n.v.home[0] + Math.cos(a) * r, z = n.v.home[1] + Math.sin(a) * r; if (land(x, z) && !colliders.some(c => Math.hypot(c[0] - x, c[1] - z) < c[2] + 0.6)) { n.tx = x; n.tz = z; break; } } }
+      if (l < 0.3) { n.wait = 2 + Math.random() * 5; if (n.yv) { n.yv = 0; n.wait = 8; yardVisitSay(n); } else if (PL === 'valley' && !n.v.shop && yardItems().length >= 3 && Math.random() < (window.__yardVisit || 0.15)) { const ys = yardItems(), o = ys[Math.floor(Math.random() * ys.length)], a = Math.random() * 6.28; n.tx = o.x + Math.cos(a) * 1.3; n.tz = o.z + Math.sin(a) * 1.3; n.yv = 1; n.wait = 0.3; } else for (let t = 0; t < 10; t++) { const a = Math.random() * 6.28, r = Math.random() * 8; const x = n.v.home[0] + Math.cos(a) * r, z = n.v.home[1] + Math.sin(a) * r; if (land(x, z) && !colliders.some(c => Math.hypot(c[0] - x, c[1] - z) < c[2] + 0.6)) { n.tx = x; n.tz = z; break; } } }
       else { n.x += dx / l * 1.1 * dt; n.z += dz / l * 1.1 * dt; const want = Math.atan2(-dx, -dz); let dd = want - n.ry; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); n.ry += dd * Math.min(1, dt * 4); n.mv = 1; n.ph += dt * 8; }
     }
     if (dme < 0.95 && dme > 0.01) { me3.x = n.x + (me3.x - n.x) / dme * 0.95; me3.z = n.z + (me3.z - n.z) / dme * 0.95; }
@@ -2212,9 +2317,9 @@ function lifeDraw(drawMesh, T) {
   if (!life) return;
   for (const n of life.npcs) {
     if (Math.hypot(n.x - me3.x, n.z - me3.z) > 90) continue;
-    const hop = n.mv ? Math.abs(Math.sin(n.ph)) * 0.1 : Math.sin(T * 2 + n.ph) * 0.02;
+    const hop = n.mv ? Math.abs(Math.sin(n.ph)) * 0.1 : Math.sin(T * 2 + n.ph) * 0.02 + (n.joy ? Math.abs(Math.sin(T * 8 + n.ph)) * 0.3 : 0);
     const br = n.mv ? 1 + Math.abs(Math.sin(n.ph)) * 0.06 : 1 + Math.sin(T * 2.3 + n.ph) * 0.03;   // 숨쉬기·통통 걷기
-    drawMesh(n.mesh, M.mul(M.mul(M.mul(M.tr(n.x, groundY(n.x, n.z) + hop, n.z), M.rotY(n.ry + (dlg && dlg.n === n ? 0 : Math.sin(T * 0.6 + n.ph) * 0.12))), M.rotZ(n.mv ? Math.sin(n.ph) * 0.06 : 0)), M.sc(2 - br, br, 2 - br)));
+    drawMesh(n.mesh, M.mul(M.mul(M.mul(M.tr(n.x, groundY(n.x, n.z) + hop, n.z), M.rotY(n.ry + (dlg && dlg.n === n ? 0 : Math.sin(T * 0.6 + n.ph) * 0.12) + (n.joy ? Math.sin(T * 5) * 0.5 : 0))), M.rotZ(n.mv ? Math.sin(n.ph) * 0.06 : 0)), M.sc(2 - br, br, 2 - br)));
     if (n.stall) drawMesh(n.stall, M.tr(0, 0, 0));
   }
   const fruitGot = todayList('fruit');
@@ -2261,6 +2366,7 @@ function lifePts(pts, T) {
   // 🚿 물뿌리개 물줄기
   if (act3 && act3.k === 'water' && act3.t > 0.3) { const f = me3.face; for (let i = 0; i < 14; i++) { const u = ((T * 2.2 + i / 14) % 1); pts.push(me3.x - Math.sin(f) * (0.95 + u * 0.4), groundY(me3.x, me3.z) + 0.75 - u * u * 0.75, me3.z - Math.cos(f) * (0.95 + u * 0.4), 0.55, 0.8, 1, 0.8, 0.35); } }
   specialPts(pts, T);
+  extraPts(pts, T);
   if (digAnim > 0) for (let i = 0; i < 8; i++) { const f = fwd(), a = i * 0.8 + T * 3; pts.push(me3.x + f[0] * 1.2 + Math.cos(a) * 0.4, groundY(me3.x, me3.z) + 0.2 + (0.7 - digAnim) * 1.5 - (i % 3) * 0.1, me3.z + f[2] * 1.2 + Math.sin(a) * 0.4, 0.6, 0.45, 0.3, 0.8, 0.5); }
 }
 function lifeHud(c, W, H, k, font, T) {
@@ -2354,20 +2460,20 @@ function drawPerson(drawMesh, x, y, z, ry, color, ph, mv, sit, holdSide, air, ex
   const crouch = /^(pet|dig|plant|roast)$/.test(ac) ? 1 : 0;
   // 가만히 오래 서 있으면: 기지개 · 두리번
   const iu = !ac && !mv && !sit && !air && ex.idle > 7 ? (ex.idle - 7) % 10 : -1, stretch = iu >= 0 && iu < 2.2 ? Math.sin(iu / 2.2 * Math.PI) : 0, looka = iu > 5 && iu < 8 ? Math.sin((iu - 5) / 3 * Math.PI * 2) * 0.7 : 0;
-  const hop = ac === 'hold' ? Math.abs(Math.sin(Math.min(at, 0.9) * 7)) * 0.18 * Math.max(0, 1 - at) : 0;
+  const hop = ac === 'hold' ? Math.abs(Math.sin(Math.min(at, 0.9) * 7)) * 0.18 * Math.max(0, 1 - at) : ac === 'dance' ? Math.abs(Math.sin(at * 7)) * 0.14 : ac === 'clap' || ac === 'heart' ? Math.abs(Math.sin(at * 9)) * 0.05 : 0;
   const bob = mv && !air && !sit ? Math.abs(Math.sin(ph)) * (run ? 0.09 : 0.055) : Math.sin(T * 2.1 + seed) * 0.012;
-  const lean = mv && !sit ? (run ? 0.22 : 0.08) : ac === 'pet' ? 0.35 : ac === 'dig' ? 0.35 + Math.sin(at * 9) * 0.12 : ac === 'plant' ? 0.45 : ac === 'water' ? 0.12 : ac === 'roast' ? 0.2 : ac === 'bite' ? -0.18 + Math.sin(at * 30) * 0.05 : ac === 'eat' ? -0.04 : -stretch * 0.1;
+  const lean = mv && !sit ? (run ? 0.22 : 0.08) : ac === 'laugh' ? -0.14 + Math.sin(at * 20) * 0.05 : ac === 'pet' ? 0.35 : ac === 'dig' ? 0.35 + Math.sin(at * 9) * 0.12 : ac === 'plant' ? 0.45 : ac === 'water' ? 0.12 : ac === 'roast' ? 0.2 : ac === 'bite' ? -0.18 + Math.sin(at * 30) * 0.05 : ac === 'eat' ? -0.04 : -stretch * 0.1;
   const breathe = 1 + Math.sin(T * 2.1 + seed) * 0.018;
-  const base = M.mul(M.mul(M.tr(x, y + bob + hop - crouch * 0.26, z), M.rotY(ry)), M.sc(0.8, 0.8, 0.8));
+  const base = M.mul(M.mul(M.tr(x, y + bob + hop - crouch * 0.26, z), M.rotY(ry + (ac === 'dance' ? Math.sin(at * 2.2) * 1.4 : 0))), M.sc(0.8, 0.8, 0.8));
   const col = hex(color), sw = air ? 0 : Math.sin(ph) * amp;
   const hip = M.mul(base, M.tr(0, 0.58, 0));
   // 다리 (쪼그려 앉기 · 앉기 · 점프 · 걷기)
   for (const sd of [-1, 1]) {
-    const lr = sit ? 1.45 : crouch ? (sd > 0 ? 1.25 : -0.25) : air ? (sd > 0 ? 0.7 : -0.35) : mv ? sw * sd : 0;
+    const lr = sit ? 1.45 : crouch ? (sd > 0 ? 1.25 : -0.25) : air ? (sd > 0 ? 0.7 : -0.35) : mv ? sw * sd : ac === 'dance' ? Math.max(0, Math.sin(at * 7 + (sd > 0 ? 0 : Math.PI))) * 0.6 : 0;
     const lg = M.mul(M.mul(hip, M.tr(sd * (man ? 0.15 : 0.13), 0, 0)), M.rotX(lr)); drawMesh(figs.pants, lg, LK.pc); drawMesh(figs.shoe, lg);
   }
   // 몸
-  const rock = ac === 'shake' ? Math.sin(at * 26) * 0.07 : 0;
+  const rock = ac === 'shake' ? Math.sin(at * 26) * 0.07 : ac === 'dance' ? Math.sin(at * 7) * 0.16 : ac === 'laugh' ? Math.sin(at * 20) * 0.05 : 0;
   const body = M.mul(M.mul(hip, M.rotX(-lean)), M.rotZ((mv && !air ? Math.sin(ph) * 0.04 : 0) + rock));
   const tb = M.mul(body, M.sc(man ? 1.12 : 1, breathe, man ? 1.05 : 1));
   drawMesh(LK.os ? figs.tops[LK.os] || figs.tops[1] : figs.torso, tb, col);
@@ -2387,6 +2493,10 @@ function drawPerson(drawMesh, x, y, z, ry, color, ph, mv, sit, holdSide, air, ex
     else if (ac === 'hold') A = M.rotZ(sd * (2.75 + Math.sin(at * 5) * 0.08));
     else if (ac === 'roast') { A = M.mul(M.rotX(1.15 + Math.sin(at * 3) * 0.05), M.rotZ(-sd * 0.2)); if (R) { tool = 'stick'; trel = M.rotX(0.3); } }
     else if (ac === 'fish' || ac === 'bite') { const j = ac === 'bite' ? Math.sin(at * 32) * 0.25 + 0.3 : Math.sin(T * 1.5) * 0.04; A = R ? M.mul(M.rotX(0.95 + j), M.rotZ(-0.25)) : M.mul(M.rotX(0.9 + j), M.rotZ(0.45)); if (R) { tool = 'rod'; trel = M.rotX(1.55); } }
+    else if (ac === 'dance') A = M.mul(M.rotZ(sd * (1.9 + Math.sin(at * 7 + (R ? 0 : Math.PI)) * 0.8)), M.rotX(Math.sin(at * 3.5) * 0.3));
+    else if (ac === 'heart') A = M.mul(M.rotZ(sd * (2.75 + Math.sin(at * 4) * 0.05)), M.rotX(-0.35));
+    else if (ac === 'laugh') A = M.mul(M.rotX(0.55 + Math.sin(at * 20) * 0.08), M.rotZ(-sd * 0.6));
+    else if (ac === 'clap') A = M.mul(M.rotX(1.4), M.rotZ(-sd * (0.12 + Math.abs(Math.sin(at * 9)) * 0.35)));
     else if (waving) A = M.rotZ(2.6 + Math.sin(T * 12) * 0.35);
     else if (holding) A = M.rotZ(0.75 * sd);
     else if (air) A = M.rotZ(2.3 * sd + Math.sin(T * 9) * 0.1);
@@ -2398,14 +2508,14 @@ function drawPerson(drawMesh, x, y, z, ry, color, ph, mv, sit, holdSide, air, ex
     if (tool && figs.tools[tool]) drawMesh(figs.tools[tool], M.mul(M.mul(sh, M.tr(0, -0.42, 0)), trel || M.tr(0, 0, 0)));
   }
   // 머리 (갸웃 · 두리번 · 먹을 때 오물오물 · 깜빡)
-  const tilt = mv ? 0 : ac === 'pet' ? 0.18 : Math.sin(T * 0.7 + seed * 2) * 0.06;
-  const nod = ac === 'eat' ? Math.sin(at * 11) * 0.08 : ac === 'hold' ? -0.35 : ac === 'pet' || ac === 'plant' || ac === 'dig' ? 0.35 : stretch * -0.4;
+  const tilt = mv ? 0 : ac === 'pet' ? 0.18 : ac === 'dance' ? Math.sin(at * 3.5) * 0.25 : Math.sin(T * 0.7 + seed * 2) * 0.06;
+  const nod = ac === 'laugh' ? -0.25 + Math.sin(at * 20) * 0.1 : ac === 'dance' ? Math.sin(at * 7) * 0.12 : ac === 'eat' ? Math.sin(at * 11) * 0.08 : ac === 'hold' ? -0.35 : ac === 'pet' || ac === 'plant' || ac === 'dig' ? 0.35 : stretch * -0.4;
   const head = M.mul(M.mul(M.mul(M.mul(body, M.tr(0, 1.42 + (mv ? Math.abs(Math.sin(ph)) * 0.03 : 0), 0)), M.rotY(looka)), M.rotZ(tilt)), M.rotX(lean * 0.5 - (ex.look || 0) + nod));
   drawMesh(figs.head2, head); drawMesh(figs.hair[LK.hs] || figs.hair[0], head, LK.hc);
   if (!man) drawMesh(figs.blush, head);
   drawMesh(figs.brows, man ? M.mul(head, M.sc(1.15, 1.6, 1)) : head);
   if (LK.hat && figs.hats[LK.hat]) drawMesh(figs.hats[LK.hat], head);
-  const bl = (T + seed * 1.7) % 3.6, blink = ac === 'eat' || ac === 'pet' || stretch > 0.5 ? 0.15 : bl < 0.12 ? 0.12 : 1;
+  const bl = (T + seed * 1.7) % 3.6, blink = ac === 'eat' || ac === 'pet' || ac === 'laugh' || ac === 'heart' || ac === 'clap' || stretch > 0.5 ? 0.15 : bl < 0.12 ? 0.12 : 1;
   drawMesh(figs.eyes, M.mul(head, M.sc(1, blink, 1)));
 }
 let lastPV = null;
@@ -2449,8 +2559,9 @@ function frame(tMs) {
   gl.useProgram(P_SKY.p);
   gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf); gl.enableVertexAttribArray(P_SKY.a.aP); gl.vertexAttribPointer(P_SKY.a.aP, 2, gl.FLOAT, false, 0, 0);
   const U = P_SKY.u;
+  bowK += ((rainGap() && !indoor && cur.stars < 0.3 ? 1 : 0) - bowK) * 0.02;
   gl.uniform1f(U.uYaw, me3.yaw); gl.uniform1f(U.uPitch, me3.pitch); gl.uniform1f(U.uTan, Math.tan(fov / 2)); gl.uniform1f(U.uAsp, asp); gl.uniform1f(U.uT, T);
-  gl.uniform3fv(U.uTop, cur.top); gl.uniform3fv(U.uHor, cur.hor); gl.uniform3fv(U.uSun, sun); gl.uniform3fv(U.uDisc, cur.disc); gl.uniform1f(U.uStars, cur.stars); gl.uniform3fv(U.uFog, cur.fog); gl.uniform3fv(U.uGndM, cur.sky.map((v, i) => v * [0.55, 0.75, 0.6][i]));
+  gl.uniform3fv(U.uTop, cur.top); gl.uniform3fv(U.uHor, cur.hor); gl.uniform3fv(U.uSun, sun); gl.uniform3fv(U.uDisc, cur.disc); gl.uniform1f(U.uStars, cur.stars); gl.uniform3fv(U.uFog, cur.fog); if (U.uBow) gl.uniform1f(U.uBow, bowK); gl.uniform3fv(U.uGndM, cur.sky.map((v, i) => v * [0.55, 0.75, 0.6][i]));
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   gl.disableVertexAttribArray(P_SKY.a.aP);
   // 땅 · 나무
@@ -2485,6 +2596,7 @@ function frame(tMs) {
     drawPerson(drawMesh, me3.x, by, me3.z, me3.face, OH().me().color, me3.ph, myMv(), me3.sit, hand ? -1 : 0, me3.jy > 0, myEx());
   }
   lifeDraw(drawMesh, T);
+  extraDraw(drawMesh);
   specialDraw(drawMesh, PV, T);
   // 물
   gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -2508,7 +2620,7 @@ function frame(tMs) {
   }
   { const pc = SEA === 'autumn' ? [1, 0.55, 0.2] : [1, 0.78, 0.86]; for (const p of petals) if (p.y > -50) pts.push(p.x, p.y, p.z, ...pc, 0.9, SEA === 'autumn' ? 0.5 : 0.35); }
   const wth = SPECIAL3() ? '' : PL === 'snow' ? 'snow' : C.weather ? (SEA === 'winter' && C.weather(OH().today()) !== 'rain' && (C.weather(OH().today()) === 'snow' || new Date().getHours() % 3 === 0) ? 'snow' : C.weather(OH().today())) : '';
-  if (wth === 'snow' || wth === 'rain') {
+  if (wth === 'snow' || wth === 'rain' && !rainGap()) {
     const rain = wth === 'rain', dt2 = 1 / 60;
     for (const q of wx) {
       q.y -= (rain ? 16 : 1.4 + q.s) * dt2; q.x += (rain ? 0.6 : Math.sin(T + q.s * 9) * 0.5) * dt2;

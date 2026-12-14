@@ -1193,6 +1193,7 @@ const ACTIONS = {
       return { msg: '' };
     }
     // 💌 주민 편지: 하루에 한 번 1~2통, 선물 받기, 답장(친해짐)
+    if (b.kind === 'dance') { const dd = w.danceDay === today() ? (w.dance || 0) : 0; if (dd >= 30) return { msg: '' }; w.danceDay = today(); w.dance = dd + 1; bump('dance3d'); checkAchievements(); return { msg: '' }; }
     if (b.kind === 'vmail' || b.kind === 'vmailget' || b.kind === 'vreply') {
       if (!Array.isArray(w.vmail)) w.vmail = [];
       const td = today(), vs = C.VILLAGERS.filter(v => !v.shop);
@@ -1251,10 +1252,18 @@ const ACTIONS = {
       if (op === 'grand') {
         if (fl !== 5 || !D.keys.includes(4)) return '아직 갈 수 없어요';
         if (D.opened.includes('5:g')) return '오늘은 이미 보물을 찾았어요 · 내일 유적이 새로 바뀌어요';
+        if (!D.boss) return '👑 킹 젤리가 보물을 지키고 있어요 · 먼저 물리쳐요';
         D.opened.push('5:g');
         const pool = ['relic_cup', 'relic_mask', 'relic_urn'], k = pool[Math.floor(Math.random() * pool.length)];
         give(state.inventory, k); state.coins += 500; addLove(5); bump('dgnclear'); checkAchievements();
         const t = `🏆 ${p.name}님이 고대 유적 가장 깊은 곳에서 ${C.ITEMS[k].icon} ${C.ITEMS[k].name}을(를) 찾았어요! +500코인 💗+5`; sysChat(t); notice(t, p.pid);
+        return { msg: t };
+      }
+      if (op === 'boss') {
+        if (fl !== 5 || !D.keys.includes(4)) return '아직 갈 수 없어요';
+        if (D.boss) return { msg: '' };
+        D.boss = 1; state.coins += 200; bump('kingjelly'); checkAchievements();
+        const t = `👑 ${p.name}님이 고대 유적 5층의 킹 젤리를 물리쳤어요! +200코인 ${addMat('jelly', 5)}`; sysChat(t);
         return { msg: t };
       }
       if (op === 'pot') {
