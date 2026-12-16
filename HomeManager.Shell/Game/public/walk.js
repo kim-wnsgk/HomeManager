@@ -237,9 +237,12 @@ void main(){
     vec2 cp = d.xz / (d.y + 0.06) * 0.9 + vec2(uT * 0.01, uT * 0.004);
     float cn = 0.0, am = 0.55; vec2 q = cp;
     for (int i = 0; i < 4; i++) { cn += am * n2(q); q = q * 2.07 + vec2(3.1, 1.7); am *= 0.5; }
+    float cs = 0.0; am = 0.55; q = cp + normalize(uSun.xz + vec2(0.001)) * 0.35;
+    for (int i = 0; i < 3; i++) { cs += am * n2(q); q = q * 2.07 + vec2(3.1, 1.7); am *= 0.5; }
     float br = dot(uTop, vec3(0.333));
     float cov = smoothstep(0.52, 0.8, cn) * smoothstep(0.0, 0.12, d.y) * smoothstep(0.08, 0.3, br + uStars * 0.3);
-    vec3 cc = mix(uHor, vec3(1.0), 0.55) * (0.55 + br * 0.6) + uDisc * 0.35 * pow(max(dot(d, uSun), 0.0), 5.0);
+    float lit = clamp(0.62 + (cn - cs) * 2.2, 0.45, 1.08);
+    vec3 cc = mix(uHor, vec3(1.0), 0.55) * (0.55 + br * 0.6) * lit + uDisc * 0.35 * pow(max(dot(d, uSun), 0.0), 5.0) + uDisc * 0.25 * smoothstep(0.75, 0.0, cov) * pow(max(dot(d, uSun), 0.0), 3.0);
     col = mix(col, cc, cov * (0.85 - uStars * 0.45));
   }
   if (uBow > 0.0 && d.y > -0.02) {
@@ -274,6 +277,8 @@ const FS_WATER = `
 precision highp float;
 varying vec3 vW; varying float vR;
 uniform vec3 uCam; uniform vec3 uSun; uniform vec3 uDisc; uniform vec3 uTop; uniform vec3 uHor; uniform vec3 uFog; uniform float uFogD; uniform float uT; uniform float uEmit;
+float wh(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
+float wn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(wh(i), wh(i+vec2(1.0,0.0)), f.x), mix(wh(i+vec2(0.0,1.0)), wh(i+vec2(1.0,1.0)), f.x), f.y); }
 void main(){
   vec3 v = normalize(uCam - vW);
   vec3 n = normalize(vec3(sin(vW.x*1.7+uT*1.5)*0.05 + sin(vW.x*4.1 - vW.z*3.3 + uT*2.6)*0.025 + sin(vW.z*9.0 + vW.x*2.0 + uT*3.7)*0.012 + vR*0.3,
@@ -282,6 +287,8 @@ void main(){
   vec3 deep = mix(vec3(0.04,0.2,0.27), uTop*0.55, 0.3);
   vec3 r = reflect(-v, n);
   vec3 sky = mix(uHor, uTop, smoothstep(0.0, 0.5, r.y));
+  { vec2 cp = r.xz / (max(r.y, 0.02) + 0.06) * 0.9 + vec2(uT * 0.01, uT * 0.004); float cn = 0.55 * wn(cp) + 0.28 * wn(cp * 2.07 + vec2(3.1, 1.7)) + 0.14 * wn(cp * 4.3 + vec2(1.0, 5.0));
+    float br = dot(uTop, vec3(0.333)); sky = mix(sky, mix(uHor, vec3(1.0), 0.55) * (0.55 + br * 0.6), smoothstep(0.5, 0.8, cn) * 0.75 * smoothstep(0.08, 0.3, br)); }
   vec3 col = mix(deep, sky, clamp(0.18 + fr * 0.85, 0.0, 1.0));
   col += vec3(0.05, 0.12, 0.1) * (0.5 + 0.5 * sin(vW.x * 0.3 + vW.z * 0.2 + uT * 0.4)) * (1.0 - fr);
   col += uDisc * pow(max(dot(r, uSun), 0.0), 220.0) * 2.4 + uDisc * pow(max(dot(r, uSun), 0.0), 18.0) * 0.12;
@@ -365,6 +372,15 @@ function upload(g) {
   return { p: mk(g.p), n: mk(g.n), c: mk(g.c), e: mk(g.e), count: g.p.length / 3 };
 }
 
+// 굵기가 줄어드는 가지 (a→b 아무 방향)
+function frustum(g, a, b, r0, r1, col, seg = 6) {
+  const ax = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...ax) || 1, d = ax.map(v => v / L);
+  const t = Math.abs(d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+  let u = [d[1] * t[2] - d[2] * t[1], d[2] * t[0] - d[0] * t[2], d[0] * t[1] - d[1] * t[0]]; const ul = Math.hypot(...u); u = u.map(v => v / ul);
+  const w = [d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2], d[0] * u[1] - d[1] * u[0]];
+  const P = (c, r, k) => { const an = k / seg * Math.PI * 2, cs = Math.cos(an) * r, sn = Math.sin(an) * r; return [c[0] + u[0] * cs + w[0] * sn, c[1] + u[1] * cs + w[1] * sn, c[2] + u[2] * cs + w[2] * sn]; };
+  for (let k = 0; k < seg; k++) g.quad(P(a, r0, k), P(a, r0, k + 1), P(b, r1, k + 1), P(b, r1, k), col.map(v => v * (0.92 + (k % 2) * 0.08)));
+}
 // ---------- 세상 만들기 ----------
 function buildWorld() {
   const rnd = mulberry({ beach: 777, field: 4242, snow: 1225, mount: 1031 }[PL] || 20261210);
@@ -419,12 +435,21 @@ function buildWorld() {
     { const sc = PL === 'snow' || (SEA === 'winter' && PL !== 'beach') ? [0.72, 0.76, 0.86] : SEA === 'autumn' ? [0.36, 0.33, 0.18] : [0.22, 0.36, 0.2], r0 = (kind === 'pine' || kind === 'snowpine' ? 1.9 : 1.7) * s; for (let q = 0; q < 10; q++) { const a0 = q / 10 * 6.283, a1 = (q + 1) / 10 * 6.283, p0 = [x + Math.cos(a0) * r0, 0, z + Math.sin(a0) * r0], p1 = [x + Math.cos(a1) * r0, 0, z + Math.sin(a1) * r0]; p0[1] = height(p0[0], p0[2]) + 0.04; p1[1] = height(p1[0], p1[2]) + 0.04; g.tri([x, y + 0.14, z], p1, p0, sc); } }
     if (kind === 'pine' && SEA === 'winter' && PL !== 'beach') kind = 'snowpine';
     if (kind === 'pine' || kind === 'snowpine') {
-      g.cone(x, y, z, 0.32 * s, 1.4 * s, 6, [0.4, 0.28, 0.2], 0, 0.25 * s);
-      const gc = kind === 'snowpine' ? [0.12, 0.3, 0.24] : [0.16 + rnd() * 0.05, 0.38 + rnd() * 0.08, 0.24];
-      for (let k = 0; k < 3; k++) { g.cone(x, y + (1.1 + k * 1.15) * s, z, (2.1 - k * 0.55) * s, 2.0 * s, 8, gc.map(v => v * (1 + k * 0.08)), 0.25); if (kind === 'snowpine') g.cone(x, y + (1.75 + k * 1.15) * s, z, (1.25 - k * 0.3) * s, 1.36 * s, 8, [0.95, 0.97, 1], 0.1); }
+      const tall = 1 + rnd() * 0.35, TK = [0.36 + rnd() * 0.06, 0.25, 0.18];
+      frustum(g, [x, y - 0.2, z], [x, y + 5.6 * s * tall, z], 0.3 * s, 0.05 * s, TK, 7);
+      for (let k = 0; k < 4; k++) { const a = k * 1.7 + rnd(); frustum(g, [x, y + 0.05, z], [x + Math.cos(a) * 0.55 * s, y - 0.12, z + Math.sin(a) * 0.55 * s], 0.13 * s, 0.03 * s, TK, 4); }
+      const gc = kind === 'snowpine' ? [0.12, 0.3, 0.24] : [0.13 + rnd() * 0.05, 0.33 + rnd() * 0.08, 0.21];
+      const NT = 6;
+      for (let k = 0; k < NT; k++) { const f = k / (NT - 1), ty = y + (1.0 + f * 3.9 * tall) * s, rr = (2.25 - f * 1.7) * s * (0.9 + rnd() * 0.2), ox = (rnd() - 0.5) * 0.18 * s, oz = (rnd() - 0.5) * 0.18 * s, sh = 0.82 + f * 0.3 + (rnd() - 0.5) * 0.08;
+        g.cone(x + ox, ty - 0.35 * s, z + oz, rr, 1.5 * s * (1 - f * 0.25), 9, gc.map((v, i) => v * sh * (i === 1 ? 1 + (rnd() - 0.5) * 0.08 : 1)), 0.25);
+        if (kind === 'snowpine') g.cone(x + ox, ty + 0.05 * s, z + oz, rr * 0.7, 1.05 * s * (1 - f * 0.25), 9, [0.95, 0.97, 1], 0.1); }
       return;
     }
-    g.cone(x, y, z, 0.3 * s, 2.6 * s, 6, [0.45, 0.32, 0.24], 0, 0.2 * s);
+    const TK = kind === 'cherry' ? [0.38, 0.27, 0.24] : [0.42 + rnd() * 0.05, 0.31, 0.22], lean = rnd() * 6.283, lx = Math.cos(lean) * 0.25 * s, lz = Math.sin(lean) * 0.25 * s;
+    const top = [x + lx, y + 2.5 * s, z + lz], ends = [[top[0], y + 3.4 * s, top[2]]];
+    frustum(g, [x, y - 0.2, z], [x + lx * 0.4, y + 1.4 * s, z + lz * 0.4], 0.34 * s, 0.25 * s, TK, 7); frustum(g, [x + lx * 0.4, y + 1.4 * s, z + lz * 0.4], top, 0.25 * s, 0.17 * s, TK, 7);
+    for (let k = 0; k < 4; k++) { const a = k * 1.6 + rnd(); frustum(g, [x, y + 0.1, z], [x + Math.cos(a) * 0.6 * s, y - 0.1, z + Math.sin(a) * 0.6 * s], 0.16 * s, 0.04 * s, TK, 4); }
+    for (let k = 0; k < 3; k++) { const a = lean + k * 2.1 + rnd() * 0.6, h0 = (1.6 + k * 0.35) * s, b0 = [x + lx * 0.5, y + h0, z + lz * 0.5], e = [b0[0] + Math.cos(a) * 1.3 * s, y + h0 + 1.25 * s, b0[2] + Math.sin(a) * 1.3 * s]; frustum(g, b0, e, 0.13 * s, 0.05 * s, TK, 5); ends.push(e); }
     const GREEN = [[0.4, 0.66, 0.32], [0.34, 0.58, 0.3], [0.48, 0.7, 0.36]], AUT = [[0.95, 0.7, 0.2], [0.92, 0.5, 0.18], [0.85, 0.32, 0.18]], SNOWY = [[0.93, 0.95, 0.99], [0.85, 0.88, 0.94], [0.97, 0.98, 1]];
     let pal = kind === 'cherry' ? [[1, 0.76, 0.84], [0.98, 0.68, 0.8], [1, 0.84, 0.9]] : kind === 'maple' ? [[0.95, 0.45, 0.2], [0.9, 0.3, 0.2], [0.98, 0.65, 0.25]] : GREEN;
     if (PL !== 'mount' && PL !== 'beach') {
@@ -434,10 +459,10 @@ function buildWorld() {
       if (SEA === 'autumn' && kind !== 'maple') pal = kind === 'cherry' ? [[0.95, 0.5, 0.3], [0.85, 0.35, 0.25], [0.98, 0.7, 0.35]] : AUT;
       if (SEA === 'winter') pal = SNOWY;
     }
-    const n = 3 + Math.floor(rnd() * 3);
-    for (let k = 0; k < n; k++) {
-      const a = rnd() * 6.28, d = k ? 0.9 * s : 0;
-      g.blob(x + Math.cos(a) * d, y + (2.8 + rnd() * 0.8) * s, z + Math.sin(a) * d, (1.3 + rnd() * 0.5) * s, pal[k % 3], rnd, 0.85, 1);
+    for (let k = 0; k < ends.length; k++) {
+      const e = ends[k], big = k === 0 ? 1.35 : 1.05;
+      g.blob(e[0], e[1], e[2], big * (0.95 + rnd() * 0.3) * s, pal[k % 3].map(v => v * (0.94 + rnd() * 0.1)), rnd, 0.82, 1);
+      for (let m = 0; m < 2; m++) { const a = rnd() * 6.283, d = big * 0.75 * s; g.blob(e[0] + Math.cos(a) * d, e[1] + (rnd() - 0.6) * 0.6 * s, e[2] + Math.sin(a) * d, big * (0.55 + rnd() * 0.25) * s, pal[(k + m + 1) % 3].map(v => v * (0.9 + rnd() * 0.12)), rnd, 0.8, 1); }
     }
     if ((kind === 'cherry' && SEA === 'spring') || ((kind === 'maple' || kind === 'leaf' || kind === 'cherry') && SEA === 'autumn' && i3++ % 2 === 0)) cherryPts.push([x, y + 3 * s, z]);
   };
@@ -515,6 +540,21 @@ function buildWorld() {
     }
     // 숲길 입구 팻말
     { const [x, z] = TRAIL3[0], y = height(x - 1.6, z - 2); g.box(x - 1.6, y + 0.75, z - 2, 0.12, 1.5, 0.12, [0.5, 0.36, 0.24]); g.box(x - 1.6, y + 1.35, z - 2, 1.4, 0.42, 0.08, [0.72, 0.55, 0.36], 1.1); g.box(x - 1.6, y + 1.35, z - 2.1, 0.3, 0.2, 0.02, [0.3, 0.55, 0.3], 1.1); }
+  }
+  // 🌱 풀 포기 (바람에 살랑, 모든 바깥 여행지)
+  if (!SPECIAL3()) {
+    const gr = mulberry(9001 + PL.length);
+    for (let k = 0, KN = gfxHi ? 15000 : 4000; k < KN; k++) {
+      const x = (gr() - 0.5) * (PL === 'valley' ? 250 : 176), z = (gr() - 0.5) * (PL === 'valley' ? 250 : 176), h = height(x, z);
+      if (h < 0.8 || Math.hypot(x, z) > rimR(x, z) + 6 || pathDist(x, z) < 2.2 || trailD(x, z) < 1.6 || (PL === 'beach' && z < 30) || (PL === 'valley' && C.inYard(x, z))) continue;
+      const snowy = PL === 'snow' || SEA === 'winter';
+      if (snowy && gr() < 0.75) continue;
+      const base = snowy ? [0.6, 0.62, 0.45] : SEA === 'autumn' ? [0.62, 0.56, 0.28] : PL === 'field' ? [0.55, 0.66, 0.3] : PL === 'mount' ? [0.48, 0.55, 0.28] : [0.36, 0.6, 0.28];
+      const c = base.map(v => v * (0.95 + gr() * 0.3)), n = 4 + Math.floor(gr() * 3), hh = 0.2 + gr() * 0.25;
+      for (let b = 0; b < n; b++) { const a = gr() * 6.283, w = 0.05, tx = x + Math.cos(a) * 0.14, tz = z + Math.sin(a) * 0.12, bx = x + Math.cos(a + 1.57) * w, bz = z + Math.sin(a + 1.57) * w, cx = x - Math.cos(a + 1.57) * w, cz = z - Math.sin(a + 1.57) * w;
+        g.tri([bx, h - 0.03, bz], [cx, h - 0.03, cz], [tx, h + hh * (0.7 + gr() * 0.5), tz], c, 0.35); }
+      if (!snowy && SEA !== 'autumn' && gr() < 0.06) { const fc = [[1, 1, 1], [1, 0.85, 0.3], [0.85, 0.6, 1], [1, 0.6, 0.7]][Math.floor(gr() * 4)]; g.box(x, h + hh * 0.9, z, 0.012, hh * 0.9, 0.012, [0.3, 0.5, 0.25]); g.sphere(x, h + hh * 1.4, z, 0.06, fc, 0.6, 6); }
+    }
   }
   // 집 둘레 벚꽃
   if (PL === 'valley') for (const [x, z] of [[-8, 60], [9, 62], [-19.5, 50]]) tree(x, z, 'cherry');
@@ -729,7 +769,7 @@ function buildBeach(g, rnd, free, tree) {
     let px = x, py = y, pz = z;
     for (let k = 0; k < 7; k++) {
       const nx = px + Math.cos(lean) * 0.06 * k, nz = pz + Math.sin(lean) * 0.06 * k;
-      g.box(nx, py + 0.5 * s, nz, (0.36 - k * 0.02) * s, 1.0 * s, (0.36 - k * 0.02) * s, k % 2 ? [0.58, 0.45, 0.3] : [0.52, 0.4, 0.27], lean);
+      const r0 = (0.2 - k * 0.012) * s; frustum(g, [px, py - (k ? 0.05 : 0.3), pz], [nx, py + 0.85 * s, nz], r0, r0 * 0.86, k % 2 ? [0.58, 0.45, 0.3] : [0.52, 0.4, 0.27], 8); g.cone(nx, py + 0.78 * s, nz, r0 * 1.08, 0.12 * s, 8, [0.45, 0.34, 0.22], 0, r0 * 0.9);
       px = nx; pz = nz; py += 0.85 * s;
     }
     for (let k = 0; k < 7; k++) {
@@ -1677,27 +1717,27 @@ function shadowInit() {
   } catch (e) { console.warn('shadow off', e); SHD = { ok: false }; }
   return SHD;
 }
-function lightMat(sun, cx, cz) {
+function lightMat(sun, cx, cz, D = 90, n = 1) {
   const st = 2 * SH_R / SH_N; cx = Math.round(cx / st) * st; cz = Math.round(cz / st) * st;
-  const cy = groundY(cx, cz), f = sun, e = [cx + f[0] * 90, cy + f[1] * 90, cz + f[2] * 90];
+  const cy = groundY(cx, cz), f = sun, e = [cx + f[0] * D, cy + f[1] * D, cz + f[2] * D];
   const up = Math.abs(f[1]) > 0.98 ? [0, 0, 1] : [0, 1, 0];
   const nz = f, nx = (() => { const v = [up[1] * nz[2] - up[2] * nz[1], up[2] * nz[0] - up[0] * nz[2], up[0] * nz[1] - up[1] * nz[0]], l = Math.hypot(...v); return v.map(a => a / l); })();
   const ny = [nz[1] * nx[2] - nz[2] * nx[1], nz[2] * nx[0] - nz[0] * nx[2], nz[0] * nx[1] - nz[1] * nx[0]];
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const view = new Float32Array([nx[0], ny[0], nz[0], 0, nx[1], ny[1], nz[1], 0, nx[2], ny[2], nz[2], 0, -dot(nx, e), -dot(ny, e), -dot(nz, e), 1]);
-  const n = 1, fa = 200, R = SH_R;
+  const fa = 200, R = SH_R;
   const ortho = new Float32Array([1 / R, 0, 0, 0, 0, 1 / R, 0, 0, 0, 0, -2 / (fa - n), 0, 0, 0, -(fa + n) / (fa - n), 1]);
   return M.mul(ortho, view);
 }
 function shadowPass(sun, T, dtReal) {
   // 느린 PC면 알아서 가볍게
   if (gfxHi && dtReal > 0.05) { slowT += dtReal; if (slowT > 6) { gfxHi = false; localStorage.setItem('ourhome.gfx', 'lo'); say('⚡ 화면이 느려서 그래픽을 가볍게 바꿨어요 · 0 키로 다시 좋게'); } } else slowT = Math.max(0, slowT - dtReal * 0.5);
-  const want = gfxHi && !indoor && sun[1] > 0.06 ? Math.min(1, (sun[1] - 0.06) * 6) * (1 - cur.stars) : 0;
+  const want = !gfxHi ? 0 : indoor ? 0.75 : sun[1] > 0.06 ? Math.min(1, (sun[1] - 0.06) * 6) * (1 - cur.stars) : 0;
   shK += (want - shK) * 0.1;
   shList = shNext; shNext = []; shRec = shK > 0.01;
   if (shK < 0.01 || !shList.length) { shLV = null; return; }
   const S = shadowInit(); if (!S.ok) { shK = 0; shRec = false; shLV = null; return; }
-  shLV = lightMat(sun, me3.x - Math.sin(me3.yaw) * 10, me3.z - Math.cos(me3.yaw) * 10);
+  shLV = indoor ? lightMat([0.079, 0.99, 0.099], 0, 0, 2.95, 0.02) : lightMat(sun, me3.x - Math.sin(me3.yaw) * 10, me3.z - Math.cos(me3.yaw) * 10);
   gl.bindFramebuffer(gl.FRAMEBUFFER, S.fb); gl.viewport(0, 0, SH_N, SH_N);
   gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.useProgram(S.p.p); gl.uniformMatrix4fv(S.p.u.uLV, false, shLV); gl.uniform1f(S.p.u.uT, T);
@@ -1959,6 +1999,156 @@ function lifeMeshes() {
   figs.hole = part(q => { q.cone(0, 0.01, 0, 0.55, 0.01, 10, [0.25, 0.17, 0.1]); q.blob(0.55, 0.05, 0.2, 0.3, [0.5, 0.36, 0.24], mulberry(10), 0.4); });
 }
 // 주민 모양 (앞쪽 = -z)
+// 🐾 동물 주민·펫 (부위별 몸: 다리로 걷고, 팔 흔들고, 고개 돌리고, 꼬리 흔들어요)
+const rigCache = {};
+const lit = (c, k) => c.map(v => Math.min(1, v * k));
+const mixC = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+function limbM(q, r0, r1, L, col, seg = 10, x = 0, z = 0) { q.cone(x, -L, z, r1, L, seg, col, 0, r0); q.sphere(x, 0, z, r0, col, 1, seg); q.sphere(x, -L, z, r1, col, 1, seg); }
+function eyePair(q, ex, ey, ez, r, gap) {
+  for (const s of [-1, 1]) { q.sphere(s * gap, ey, ez, r, [0.06, 0.05, 0.05], 1, 10); q.sphere(s * gap + r * 0.3, ey + r * 0.35, ez - r * 0.75, r * 0.3, [1, 1, 1], 1, 6); }
+}
+// 서서 다니는 주민
+function villagerRig(v) {
+  const key = 'v' + v.kind + v.body + v.acc + (v.shop ? 1 : 0);
+  if (rigCache[key]) return rigCache[key];
+  const B = v.body, A = v.acc, k = v.kind, bird = k === 'penguin' || k === 'gull', r = mulberry(key.length * 17 + 3);
+  const belly = bird ? [0.98, 0.98, 0.96] : k === 'sheep' ? A : mixC(B, [1, 0.97, 0.92], 0.45), dk = lit(B, 0.78), nose = [0.12, 0.08, 0.08];
+  const R = {};
+  R.torso = mk3(q => {
+    q.sphere(0, 0.22, 0, 0.42, B, 1.0, 16, 1.0); q.sphere(0, 0.55, 0.01, 0.33, B, 1.0, 14, 1.06);
+    q.sphere(0, 0.28, -0.14, 0.3, belly, 1.15, 12, 0.92);
+    if (k === 'sheep') for (let i = 0; i < 14; i++) { const a = i * 0.9, y = 0.1 + (i % 4) * 0.17; q.blob(Math.cos(a) * 0.36, y, Math.sin(a) * 0.33, 0.2, lit(B, 0.96 + r() * 0.06), r, 1); }
+    if (k === 'gull') q.box(0, 0.75, 0, 0.5, 0.06, 0.44, [0.4, 0.55, 0.8]);
+    if (v.shop) { q.box(0, 0.3, -0.36, 0.5, 0.48, 0.04, [0.95, 0.9, 0.8]); q.box(0, 0.36, -0.385, 0.2, 0.12, 0.02, [0.85, 0.75, 0.6]); for (const s of [-1, 1]) q.box(s * 0.2, 0.62, -0.25, 0.04, 0.3, 0.04, [0.95, 0.9, 0.8]); }
+  });
+  R.head = mk3(q => {
+    const hr = k === 'sheep' ? 0.3 : 0.36, hy = 0.26;
+    q.sphere(0, hy, 0, hr, k === 'sheep' ? A : B, 0.94, 16, 1.05);
+    if (k === 'sheep') { for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283; q.blob(Math.cos(a) * 0.26, hy + 0.22 + Math.sin(a * 2) * 0.03, Math.sin(a) * 0.2 + 0.04, 0.15, B, r, 1); } q.blob(0, hy + 0.3, -0.05, 0.16, B, r); for (const s of [-1, 1]) q.sphere(s * 0.33, hy + 0.02, 0.02, 0.07, A, 0.5, 8, 2.2); }
+    // 주둥이
+    if (k === 'bear') { q.sphere(0, hy - 0.09, -0.27, 0.15, A, 0.75, 12, 1.15); q.sphere(0, hy - 0.04, -0.4, 0.055, nose, 0.75, 8, 1.3); q.box(0, hy - 0.15, -0.39, 0.05, 0.05, 0.02, nose); }
+    if (k === 'cat') { for (const s of [-1, 1]) q.sphere(s * 0.06, hy - 0.08, -0.31, 0.07, lit(belly, 1.02), 0.8, 8); q.sphere(0, hy - 0.04, -0.35, 0.03, [1, 0.55, 0.6], 0.8, 6); for (const s of [-1, 1]) for (const dy of [-0.02, -0.07]) q.box(s * 0.2, hy - 0.06 + dy, -0.3, 0.2, 0.008, 0.008, [0.95, 0.95, 0.95], s * 0.15); }
+    if (k === 'rabbit') { for (const s of [-1, 1]) q.sphere(s * 0.055, hy - 0.08, -0.31, 0.07, belly, 0.85, 8); q.sphere(0, hy - 0.03, -0.35, 0.03, [1, 0.55, 0.65], 0.8, 6); q.box(0, hy - 0.15, -0.33, 0.06, 0.05, 0.02, [1, 1, 1]); }
+    if (k === 'squirrel') { for (const s of [-1, 1]) q.sphere(s * 0.16, hy - 0.08, -0.2, 0.13, belly, 0.85, 10); q.sphere(0, hy - 0.04, -0.34, 0.04, nose, 0.8, 6); }
+    if (k === 'sheep') { q.sphere(0, hy - 0.1, -0.22, 0.13, lit(A, 0.95), 0.8, 10); q.sphere(0, hy - 0.08, -0.33, 0.035, [0.35, 0.25, 0.25], 0.7, 6); }
+    if (k === 'penguin') { q.sphere(0, hy - 0.02, -0.1, 0.27, [0.98, 0.98, 0.96], 0.9, 12, 1.1); q.sphere(0, hy - 0.05, -0.38, 0.07, A, 0.6, 8, 1.2); q.sphere(0, hy - 0.06, -0.44, 0.045, A, 0.55, 8, 1); }
+    if (k === 'gull') { q.sphere(0, hy - 0.05, -0.38, 0.07, A, 0.6, 8, 1); q.sphere(0, hy - 0.06, -0.47, 0.05, A, 0.5, 8, 0.9); q.sphere(0, hy - 0.08, -0.54, 0.03, [0.9, 0.3, 0.2], 0.8, 6); }
+    eyePair(q, 0, hy + 0.04, k === 'sheep' ? -0.26 : -0.31, 0.05, k === 'squirrel' ? 0.15 : 0.13);
+    if (!bird) for (const s of [-1, 1]) q.sphere(s * 0.22, hy - 0.08, -0.27, 0.055, [1, 0.62, 0.66], 0.5, 8);
+    // 귀
+    if (k === 'bear') for (const s of [-1, 1]) { q.sphere(s * 0.27, hy + 0.27, 0.02, 0.11, B, 1, 10, 1); q.sphere(s * 0.27, hy + 0.27, -0.04, 0.065, A, 1, 8, 1); }
+    if (k === 'cat') for (const s of [-1, 1]) { q.cone(s * 0.2, hy + 0.2, 0.02, 0.11, 0.24, 8, B); q.cone(s * 0.2, hy + 0.21, -0.02, 0.06, 0.16, 6, [1, 0.7, 0.72]); }
+    if (k === 'squirrel') for (const s of [-1, 1]) { q.cone(s * 0.19, hy + 0.22, 0.04, 0.08, 0.2, 8, B); q.cone(s * 0.19, hy + 0.38, 0.04, 0.03, 0.08, 6, dk); }
+  });
+  R.ear = k === 'rabbit' ? mk3(q => { q.sphere(0, 0.28, 0, 0.09, B, 3.2, 10, 1); q.sphere(0, 0.28, -0.035, 0.05, [1, 0.7, 0.75], 3.6, 8, 1); }) : null;
+  R.arm = bird ? mk3(q => q.sphere(0, -0.22, 0.02, 0.12, k === 'gull' ? [0.7, 0.72, 0.76] : B, 2.3, 10, 0.4)) : mk3(q => { limbM(q, 0.1, 0.085, 0.3, B); q.sphere(0, -0.37, 0, 0.1, k === 'sheep' ? A : lit(B, 0.92), 0.95, 10); });
+  R.leg = bird ? mk3(q => { limbM(q, 0.05, 0.04, 0.38, A, 8); q.box(0, -0.42, -0.08, 0.2, 0.04, 0.24, A); }) : mk3(q => { limbM(q, 0.14, 0.12, 0.32, k === 'sheep' ? A : B); q.sphere(0, -0.44, -0.07, 0.14, k === 'sheep' ? [0.25, 0.22, 0.22] : dk, 0.55, 10, 0.95); });
+  R.tail = mk3(q => {
+    if (k === 'bear' || k === 'sheep') q.sphere(0, 0, 0.05, 0.1, B, 1, 8);
+    if (k === 'rabbit') q.blob(0, 0, 0.06, 0.13, [1, 1, 1], r);
+    if (k === 'cat') for (let i = 0; i < 9; i++) { const t = i / 8; q.sphere(0, 0.05 + Math.sin(t * 2.4) * 0.5, 0.08 + t * 0.45 - t * t * 0.25, 0.065 - t * 0.015, i > 6 ? lit(B, 0.85) : B, 1, 8); }
+    if (k === 'squirrel') for (let i = 0; i < 8; i++) { const t = i / 7; q.blob(0, 0.05 + t * 0.95, 0.25 + Math.sin(t * 3) * 0.22, 0.2 + Math.sin(t * 3.1) * 0.1, i % 2 ? B : lit(B, 1.08), r, 1.1); }
+    if (k === 'penguin') q.sphere(0, -0.1, 0.05, 0.1, B, 0.6, 8, 1.2);
+    if (k === 'gull') q.box(0, 0.05, 0.12, 0.32, 0.05, 0.3, [0.75, 0.77, 0.8]);
+  });
+  return (rigCache[key] = R);
+}
+function drawVillager(drawMesh, n, T, x, y, z, ry, talk) {
+  const R = villagerRig(n.v), mv = n.mv, p = n.ph, sw = mv ? Math.sin(p) : 0, bird = n.v.kind === 'penguin' || n.v.kind === 'gull';
+  const joy = n.joy ? 1 : 0, br = 1 + Math.sin(T * 2.3 + p) * 0.02;
+  const root = M.mul(M.tr(x, y, z), M.rotY(ry));
+  const hipY = bird ? 0.46 : 0.55;
+  const hips = M.mul(M.mul(M.mul(root, M.tr(0, hipY + (mv ? Math.abs(Math.cos(p)) * 0.05 : 0), 0)), M.rotZ(bird && mv ? sw * 0.14 : sw * 0.05)), M.rotY(sw * 0.1));
+  for (const sd of [-1, 1]) drawMesh(R.leg, M.mul(M.mul(hips, M.tr(sd * (bird ? 0.14 : 0.18), 0.04, 0)), M.rotX(bird ? 0 : sd * sw * 0.6)));
+  drawMesh(R.torso, M.mul(hips, M.sc(1, br, 1)));
+  for (const sd of [-1, 1]) {
+    const up = joy ? 2.5 + Math.sin(T * 11 + sd) * 0.35 : talk ? (sd > 0 ? 0.5 + Math.sin(T * 3) * 0.25 : 0.2) : 0.22;
+    const fw = joy ? 0 : talk && sd > 0 ? 0.5 : -sd * sw * 0.65;
+    drawMesh(R.arm, M.mul(M.mul(M.mul(hips, M.tr(sd * (bird ? 0.36 : 0.36), bird ? 0.55 : 0.66, 0)), M.rotZ(sd * (bird ? up * 0.5 + 0.1 + (mv ? Math.abs(sw) * 0.3 : 0) : up))), M.rotX(fw)));
+  }
+  const look = talk ? 0 : Math.sin(T * 0.5 + p * 2) * 0.35 * (mv ? 0.3 : 1), tilt = talk ? Math.sin(T * 1.3) * 0.12 : Math.sin(T * 0.7 + p) * 0.05, nod = mv ? Math.sin(p * 2) * 0.05 : joy ? -0.25 : 0;
+  const head = M.mul(M.mul(M.mul(M.mul(hips, M.tr(0, 0.86, 0)), M.rotY(look)), M.rotZ(tilt)), M.rotX(nod));
+  drawMesh(R.head, head);
+  if (R.ear) for (const sd of [-1, 1]) drawMesh(R.ear, M.mul(M.mul(M.mul(head, M.tr(sd * 0.13, 0.5, 0.04)), M.rotZ(-sd * (0.12 + Math.sin(T * 2 + p + sd) * 0.06))), M.rotX(0.15 + (mv ? Math.abs(sw) * 0.25 : 0))));
+  drawMesh(R.tail, M.mul(M.mul(hips, M.tr(0, 0.12, 0.36)), M.rotY(Math.sin(T * (mv ? 9 : 2.5) + p) * (joy ? 0.6 : 0.25))));
+}
+// 펫 (네 발 · 새)
+const PET_BODY = {
+  cat: { B: [1, 0.75, 0.4], A: [1, 0.92, 0.8], f: 'cat' }, blackcat: { B: [0.2, 0.2, 0.22], A: [0.95, 0.8, 0.3], f: 'cat' }, fox: { B: [0.95, 0.5, 0.2], A: [1, 1, 1], f: 'fox' },
+  dog: { B: [0.85, 0.65, 0.4], A: [1, 0.9, 0.8], f: 'dog' }, poodle: { B: [0.98, 0.9, 0.88], A: [0.95, 0.78, 0.78], f: 'poodle' }, panda: { B: [1, 1, 1], A: [0.15, 0.15, 0.15], f: 'panda' },
+  hamster: { B: [1, 0.8, 0.55], A: [1, 1, 0.95], f: 'hamster' }, rabbit: { B: [1, 1, 1], A: [1, 0.7, 0.75], f: 'rabbit' }, unicorn: { B: [1, 0.97, 1], A: [1, 0.75, 0.9], f: 'unicorn' },
+  chick: { B: [1, 0.88, 0.3], A: [1, 0.6, 0.2], f: 'bird' }, duck: { B: [1, 1, 1], A: [1, 0.65, 0.15], f: 'bird' }, penguin: { B: [0.2, 0.22, 0.3], A: [1, 0.75, 0.2], f: 'peng' },
+};
+function petRig(kind) {
+  const P = PET_BODY[kind] || PET_BODY.dog, key = 'p' + kind;
+  if (rigCache[key]) return rigCache[key];
+  const { B, A, f } = P, r = mulberry(key.length * 13 + 5), R = { f }, belly = mixC(B, [1, 0.97, 0.92], 0.5), dk = lit(B, 0.75), nose = [0.1, 0.07, 0.07];
+  const S = { cat: [0.5, 0.26, 0.17], fox: [0.55, 0.28, 0.18], dog: [0.6, 0.3, 0.2], poodle: [0.55, 0.32, 0.19], panda: [0.62, 0.26, 0.28], hamster: [0.32, 0.08, 0.2], rabbit: [0.42, 0.14, 0.2], unicorn: [0.95, 0.62, 0.27], bird: [0.3, 0.16, 0.2], peng: [0.3, 0.14, 0.24] }[f];
+  const [len, legL, bw] = S; R.len = len; R.legL = legL; R.bw = bw;
+  if (f === 'bird' || f === 'peng') {
+    R.body = mk3(q => { q.sphere(0, 0.2, 0.02, 0.2, B, 1.0, 14, 0.95); if (f === 'peng') q.sphere(0, 0.18, -0.08, 0.15, [0.98, 0.98, 0.96], 1.15, 12, 0.9); q.sphere(0, 0.42, -0.04, 0.14, B, 1, 14); if (f === 'peng') q.sphere(0, 0.41, -0.1, 0.1, [0.98, 0.98, 0.96], 0.9, 10); q.sphere(0, 0.4, -0.18, 0.045, A, 0.55, 8, 1.2); q.sphere(0, 0.39, -0.22, 0.03, A, 0.5, 8, 1); eyePair(q, 0, 0.45, -0.12, 0.025, 0.07); q.sphere(0, 0.2, 0.2, 0.06, B, 0.6, 8, 1.4); if (kind === 'chick') q.blob(0, 0.57, -0.02, 0.04, B, r); });
+    R.leg = mk3(q => { limbM(q, 0.022, 0.018, 0.1, A, 6); q.box(0, -0.115, -0.04, 0.09, 0.02, 0.11, A); });
+    R.wing = mk3(q => q.sphere(0, -0.08, 0.03, 0.06, f === 'peng' ? B : lit(B, 0.94), 2.0, 8, 0.4));
+    return (rigCache[key] = R);
+  }
+  R.body = mk3(q => {
+    const n = 4; for (let i = 0; i < n; i++) { const t = i / (n - 1), z = -len / 2 + t * len; q.sphere(0, 0, z, bw * (1 - Math.abs(t - 0.45) * 0.35), f === 'panda' && t < 0.4 ? A : B, 0.92, 12, 0.95); }
+    q.sphere(0, -bw * 0.35, 0, bw * 0.75, belly, 0.6, 10, 0.85);
+    if (f === 'poodle') for (let i = 0; i < 6; i++) q.blob((r() - 0.5) * bw, (r() - 0.3) * bw, (r() - 0.5) * len, bw * 0.55, B, r, 1);
+    if (f === 'unicorn') for (let i = 0; i < 8; i++) q.blob(0, bw * 0.95 + i * 0.07, -len / 2 - 0.02 - i * 0.03, 0.07, [[1, 0.6, 0.8], [0.7, 0.75, 1], [0.85, 0.65, 1]][i % 3], r, 1);
+  });
+  R.head = mk3(q => {
+    const hr = f === 'unicorn' ? 0.15 : f === 'hamster' ? 0.13 : f === 'panda' ? 0.17 : 0.15;
+    q.sphere(0, 0, 0, hr, B, 0.95, 14, 1.05);
+    const sn = f === 'fox' ? 0.16 : f === 'dog' || f === 'poodle' ? 0.12 : f === 'unicorn' ? 0.2 : f === 'panda' ? 0.07 : 0.05;
+    q.sphere(0, -hr * 0.3, -hr * 0.75, hr * 0.55, f === 'fox' || f === 'cat' || f === 'panda' ? belly : f === 'unicorn' ? lit(B, 0.96) : lit(B, 1.02), 0.75, 10, 0.9);
+    if (sn > 0.06) q.sphere(0, -hr * 0.3, -hr * 0.75 - sn * 0.6, hr * 0.45, f === 'fox' ? belly : lit(B, 0.98), 0.72, 10, 0.85);
+    q.sphere(0, -hr * 0.15, -hr * 0.9 - sn, hr * 0.17, f === 'unicorn' ? [0.8, 0.55, 0.6] : f === 'rabbit' || f === 'hamster' ? [1, 0.55, 0.65] : nose, 0.75, 8, 1.2);
+    if (f === 'panda') for (const s of [-1, 1]) q.sphere(s * hr * 0.38, hr * 0.12, -hr * 0.72, hr * 0.26, A, 1.25, 8, 0.9);
+    eyePair(q, 0, hr * 0.15, -hr * 0.86, hr * 0.16, hr * 0.38);
+    // 귀
+    for (const s of [-1, 1]) {
+      if (f === 'cat' || f === 'fox') { q.cone(s * hr * 0.55, hr * 0.6, 0.01, hr * 0.38, hr * (f === 'fox' ? 1.1 : 0.85), 8, B); q.cone(s * hr * 0.55, hr * 0.64, -0.015, hr * 0.2, hr * 0.6, 6, [1, 0.75, 0.75]); }
+      if (f === 'dog') q.sphere(s * hr * 0.88, -hr * 0.05, 0.02, hr * 0.32, dk, 2.0, 8, 0.45);
+      if (f === 'poodle') q.blob(s * hr * 0.9, -hr * 0.1, 0.02, hr * 0.45, B, r, 1.5);
+      if (f === 'panda' || f === 'hamster') q.sphere(s * hr * 0.62, hr * 0.72, 0.01, hr * 0.28, f === 'panda' ? A : lit(B, 0.9), 1, 8);
+      if (f === 'unicorn') q.cone(s * hr * 0.5, hr * 0.7, 0.05, hr * 0.22, hr * 0.7, 6, B);
+      if (f === 'rabbit') { q.sphere(s * hr * 0.32, hr * 1.7, 0.03, hr * 0.28, B, 3.2, 8, 0.9); q.sphere(s * hr * 0.32, hr * 1.7, 0.0, hr * 0.15, A, 3.4, 6, 0.9); }
+      if (f === 'hamster') q.sphere(s * hr * 0.6, -hr * 0.25, -hr * 0.45, hr * 0.42, belly, 0.9, 8);
+    }
+    if (f === 'poodle') q.blob(0, hr * 0.7, 0, hr * 0.6, B, r, 1);
+    if (f === 'unicorn') { q.cone(0, hr * 0.75, -hr * 0.45, hr * 0.13, hr * 1.5, 8, [1, 0.85, 0.4]); }
+  });
+  R.leg = mk3(q => { limbM(q, bw * 0.3, bw * 0.24, legL, f === 'panda' ? A : f === 'unicorn' ? lit(B, 0.97) : B, 8); q.sphere(0, -legL - bw * 0.05, -bw * 0.12, bw * 0.28, f === 'panda' ? A : f === 'unicorn' ? [0.75, 0.65, 0.7] : lit(B, f === 'fox' ? 0.55 : 0.95), 0.6, 8); if (f === 'poodle') q.blob(0, -legL * 0.85, 0, bw * 0.38, B, r, 1); });
+  R.tail = mk3(q => {
+    if (f === 'cat' || f === 'dog') for (let i = 0; i < 7; i++) { const t = i / 6; q.sphere(0, t * (f === 'cat' ? 0.32 : 0.2), t * (f === 'cat' ? 0.12 : 0.15), (f === 'cat' ? 0.04 : 0.045) * (1 - t * 0.3), B, 1, 6); }
+    if (f === 'fox') for (let i = 0; i < 6; i++) { const t = i / 5; q.blob(0, t * 0.12, 0.05 + t * 0.32, 0.08 + Math.sin(t * 3) * 0.05, i === 5 ? [1, 1, 1] : B, r, 1); }
+    if (f === 'poodle' || f === 'rabbit' || f === 'hamster' || f === 'panda') q.blob(0, 0.02, 0.04, f === 'hamster' ? 0.03 : 0.07, f === 'panda' ? B : f === 'rabbit' ? [1, 1, 1] : B, r, 1);
+    if (f === 'unicorn') for (let i = 0; i < 8; i++) { const t = i / 7; q.blob(0, -t * 0.4, 0.05 + t * 0.12, 0.07, [[1, 0.6, 0.8], [0.7, 0.75, 1], [0.85, 0.65, 1]][i % 3], r, 1.3); }
+  });
+  return (rigCache[key] = R);
+}
+function drawPet(drawMesh, q, T, x, y, z, ry, hopK) {
+  const R = petRig(q.p.kind), mv = q.mv, p = q.ph, root = M.mul(M.mul(M.tr(x, y, z), M.rotY(ry)), M.rotZ(hopK));
+  if (R.f === 'bird' || R.f === 'peng') {
+    const sw = mv ? Math.sin(p) : 0, body = M.mul(M.mul(root, M.tr(0, 0.12 + (mv ? Math.abs(Math.cos(p)) * 0.03 : 0), 0)), M.rotZ(sw * 0.12));
+    for (const sd of [-1, 1]) drawMesh(R.leg, M.mul(M.mul(body, M.tr(sd * 0.07, 0.02, 0)), M.rotX(sd * sw * 0.5)));
+    drawMesh(R.body, M.mul(body, M.rotX(mv ? 0 : Math.sin(T * 1.7 + p) * 0.08 - Math.max(0, Math.sin(T * 0.6 + p) - 0.85) * 2.5)));
+    for (const sd of [-1, 1]) drawMesh(R.wing, M.mul(M.mul(body, M.tr(sd * 0.18, 0.3, 0.02)), M.rotZ(sd * (0.12 + (mv ? Math.abs(Math.sin(p * 1.5)) * 0.6 : Math.max(0, Math.sin(T * 3 + p)) * 0.2)))));
+    return;
+  }
+  const hop = R.f === 'rabbit' || R.f === 'hamster', g = mv ? p : 0, legL = R.legL, bw = R.bw, len = R.len;
+  const bob = mv ? (hop ? Math.max(0, Math.sin(g)) * 0.12 : Math.abs(Math.cos(g)) * 0.025) : Math.sin(T * 2.2 + p) * 0.005;
+  const body = M.mul(M.mul(root, M.tr(0, legL + bw * 0.55 + bob, 0)), M.rotX(hop && mv ? -Math.cos(g) * 0.18 : 0));
+  // 다리: 대각선끼리 같이 (토끼·햄스터는 깡충)
+  const legs = [[-1, -1, 0], [1, -1, Math.PI], [-1, 1, Math.PI], [1, 1, 0]];
+  for (const [sx, sz, off] of legs) { const a = mv ? (hop ? Math.sin(g + (sz < 0 ? 0 : 0.8)) * 0.6 : Math.sin(g + off) * 0.55) : sz > 0 && R.f === 'dog' ? 0 : 0; drawMesh(R.leg, M.mul(M.mul(body, M.tr(sx * bw * 0.55, -bw * 0.35, sz * len * 0.42)), M.rotX(a))); }
+  drawMesh(R.body, M.mul(body, M.sc(1, 1 + Math.sin(T * 2.4 + p) * 0.02, 1)));
+  const sniff = !mv && Math.sin(T * 0.4 + p) > 0.7 ? 0.45 : 0, look = mv ? 0 : Math.sin(T * 0.5 + p * 3) * 0.5;
+  const hy = R.f === 'unicorn' ? bw * 1.5 : bw * 0.75, hz = -len / 2 - bw * (R.f === 'unicorn' ? 0.6 : 0.55);
+  drawMesh(R.head, M.mul(M.mul(M.mul(M.mul(body, M.tr(0, hy, hz)), M.rotY(look)), M.rotX(sniff + (mv ? Math.sin(g * 2) * 0.05 : 0))), M.rotZ(mv ? 0 : Math.sin(T * 0.8 + p) * 0.1)));
+  drawMesh(R.tail, M.mul(M.mul(M.mul(body, M.tr(0, bw * 0.3, len / 2 + bw * 0.4)), M.rotY(Math.sin(T * (mv ? 12 : R.f === 'dog' ? 9 : 2) + p) * 0.45)), M.rotX(-0.3)));
+}
 function npcMesh(v) {
   const q = new Geo(), r = mulberry(v.id.length * 31 + 7), B = v.body, A = v.acc, dark = [0.12, 0.1, 0.1];
   q.blob(0, 0.62, 0, 0.44, B, r, 1.15);
@@ -2658,7 +2848,7 @@ function lifeDraw(drawMesh, T) {
     if (Math.hypot(n.x - me3.x, n.z - me3.z) > 90) continue;
     const hop = n.mv ? Math.abs(Math.sin(n.ph)) * 0.1 : Math.sin(T * 2 + n.ph) * 0.02 + (n.joy ? Math.abs(Math.sin(T * 8 + n.ph)) * 0.3 : 0);
     const br = n.mv ? 1 + Math.abs(Math.sin(n.ph)) * 0.06 : 1 + Math.sin(T * 2.3 + n.ph) * 0.03;   // 숨쉬기·통통 걷기
-    drawMesh(n.mesh, M.mul(M.mul(M.mul(M.tr(n.x, groundY(n.x, n.z) + hop, n.z), M.rotY(n.ry + (dlg && dlg.n === n ? 0 : Math.sin(T * 0.6 + n.ph) * 0.12) + (n.joy ? Math.sin(T * 5) * 0.5 : 0))), M.rotZ(n.mv ? Math.sin(n.ph) * 0.06 : 0)), M.sc(2 - br, br, 2 - br)));
+    { const talk = !!(dlg && dlg.n === n); drawVillager(drawMesh, n, T, n.x, groundY(n.x, n.z) + (n.joy ? Math.abs(Math.sin(T * 8 + n.ph)) * 0.3 : 0), n.z, n.ry + (talk ? 0 : Math.sin(T * 0.6 + n.ph) * 0.06) + (n.joy ? Math.sin(T * 5) * 0.5 : 0), talk); }
     if (n.stall) drawMesh(n.stall, M.tr(0, 0, 0));
   }
   const fruitGot = todayList('fruit');
@@ -2681,7 +2871,7 @@ function lifeDraw(drawMesh, T) {
     }
   }
   farmDraw(drawMesh, T);
-  for (const q of pets3) { if (q.hop > 0) q.hop -= 1 / 60; const hp = q.hop > 0 ? Math.abs(Math.sin(q.hop * 9)) * 0.3 : 0; drawMesh(q.mesh, M.mul(M.mul(M.mul(M.tr(q.x, (onDeck(q.x, q.z) ? 0.42 : groundY(q.x, q.z)) + (q.mv ? Math.abs(Math.sin(q.ph)) * 0.18 : 0) + hp, q.z), M.rotY(q.ry)), M.rotZ(q.hop > 0 ? Math.sin(q.hop * 14) * 0.15 : 0)), M.sc(0.45, 0.45, 0.45))); }
+  for (const q of pets3) { if (q.hop > 0) q.hop -= 1 / 60; const hp = q.hop > 0 ? Math.abs(Math.sin(q.hop * 9)) * 0.3 : 0; drawPet(drawMesh, q, T, q.x, (onDeck(q.x, q.z) ? 0.42 : groundY(q.x, q.z)) + hp, q.z, q.ry, q.hop > 0 ? Math.sin(q.hop * 14) * 0.15 : 0); }
   const digGot = todayList('dig');
   for (const s of life.digs) {
     const y = groundY(s.x, s.z);
