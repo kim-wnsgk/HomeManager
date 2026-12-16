@@ -49,6 +49,17 @@ const makePath = () => Array.from({ length: 240 }, (_, i) => pathPt(i / 240 * Ma
 PATH = makePath();
 const waterNear = (x, z) => PL === 'beach' ? z < 6 : lakeD(x, z) < 24;
 function pathDist(x, z) { let m = 1e9; for (const p of PATH) { const d = (p[0] - x) ** 2 + (p[1] - z) ** 2; if (d < m) m = d; } return Math.sqrt(m); }
+// 🌲 골짜기 서쪽으로 넓힌 땅: 소나무 숲길 · 개울과 나무다리 · 언덕 전망대 · 작은 연못
+const XLOBE = a => sstep(2.65, 3.0, a) * (1 - sstep(4.55, 4.85, a));
+const rimR = (x, z) => { if (PL !== 'valley') return 84; let a = Math.atan2(z, x); if (a < 0) a += Math.PI * 2; return 84 + 40 * XLOBE(a); };
+const TRAIL3 = [[-51, -11.5], [-60, -19], [-71, -16], [-82, -22], [-92, -31], [-100, -37]];
+const STREAM3 = [[-72, -96], [-80, -72], [-87, -52], [-86, -35], [-89, -18], [-99, -4], [-108, 5]];
+const LOOK3 = { x: -106, z: -40 }, POND3 = { x: -112, z: 9, r: 5.5 };
+let BRIDGE3 = null;
+function segD(P, x, z) { let m = 1e9; for (let i = 0; i + 1 < P.length; i++) { const [ax, az] = P[i], [bx, bz] = P[i + 1], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); m = Math.min(m, Math.hypot(x - ax - dx * t, z - az - dz * t)); } return m; }
+const trailD = (x, z) => PL === 'valley' && x < -45 ? segD(TRAIL3, x, z) : 1e9;
+const streamD = (x, z) => PL === 'valley' && x < -60 ? Math.min(segD(STREAM3, x, z), Math.max(0, Math.hypot(x - POND3.x, (z - POND3.z) * 1.2) - POND3.r + 1.4)) : 1e9;
+function onBridge(x, z) { const b = BRIDGE3; if (!b || PL !== 'valley') return null; const px = x - b.x, pz = z - b.z, al = px * b.ux + pz * b.uz, sd = Math.abs(-px * b.uz + pz * b.ux); return Math.abs(al) < b.len / 2 + 0.3 && sd < 1.15 ? b.y + 0.32 * Math.cos(al / b.len * Math.PI) : null; }
 const lakeD = (x, z) => Math.hypot((x - LAKE.x) / 1.2, z - LAKE.z) / LAKE.r;
 function height(x, z) {
   if (PL === 'muse' || PL === 'dgn') return 1.0;
@@ -65,7 +76,11 @@ function height(x, z) {
   const k = 1 - sstep(8, 21, lakeD(x, z));
   h = h * (1 - k) - 2.4 * k;
   const r = Math.hypot(x, z);
-  h += Math.max(0, r - 84) ** 2 * (PL === 'snow' ? 0.012 : PL === 'mount' ? 0.03 : 0.006);
+  if (PL === 'valley' && x < -40) {
+    const lk = Math.hypot(x - LOOK3.x, z - LOOK3.z); h += 6.2 * (1 - sstep(3.2, 16, lk));
+    const sd = streamD(x, z); if (sd < 4.2) h = lerp(h, -0.7, 1 - sstep(1.3, 4.2, sd));
+  }
+  h += Math.max(0, r - rimR(x, z)) ** 2 * (PL === 'snow' ? 0.012 : PL === 'mount' ? 0.03 : 0.006);
   if (PL === 'mount') h += Math.max(0, r - 60) ** 1.5 * 0.05 * (1 + 0.6 * Math.sin(Math.atan2(z, x) * 5));   // 둘레가 산
   return h;
 }
@@ -354,17 +369,17 @@ function upload(g) {
 function buildWorld() {
   const rnd = mulberry({ beach: 777, field: 4242, snow: 1225, mount: 1031 }[PL] || 20261210);
   SEA = seasonOf(PL);
-  rockList = []; treeList = []; colliders = []; benches = []; lamps = []; clovers = []; cherryPts = []; flies = []; me3.deck = null; camp = null;
+  BRIDGE3 = null; rockList = []; treeList = []; colliders = []; benches = []; lamps = []; clovers = []; cherryPts = []; flies = []; me3.deck = null; camp = null;
   const g = new Geo();
   // 땅
-  const N = 110, S = 210, step = S / N;
+  const N = PL === 'valley' ? 140 : 110, S = PL === 'valley' ? 280 : 210, step = S / N;
   const hs = [], cols = [];
   for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
     const x = -S / 2 + i * step, z = -S / 2 + j * step, h = height(x, z);
-    const pd = pathDist(x, z), nz = 0.5 + 0.5 * Math.sin(x * 0.13 + Math.cos(z * 0.11) * 2);
+    const pd = Math.min(pathDist(x, z), trailD(x, z) * 1.3), nz = 0.5 + 0.5 * Math.sin(x * 0.13 + Math.cos(z * 0.11) * 2);
     let c = [lerp(0.47, 0.36, nz), lerp(0.7, 0.58, nz), lerp(0.33, 0.27, nz)];
     const r = Math.hypot(x, z);
-    if (r > 84) c = c.map((v, k) => lerp(v, [0.38, 0.55, 0.36][k], sstep(84, 104, r)));
+    { const R0 = rimR(x, z); if (r > R0) c = c.map((v, k) => lerp(v, [0.38, 0.55, 0.36][k], sstep(R0, R0 + 20, r))); }
     if (h < 0.75) c = c.map((v, k) => lerp(v, [0.84, 0.78, 0.6][k], sstep(0.75, 0.2, h)));
     if (h < -0.3) c = [0.55, 0.5, 0.38];
     if (PL === 'beach') {
@@ -394,7 +409,7 @@ function buildWorld() {
   }
   // 🔥 모닥불 자리 (길에서 안쪽으로 4m)
   const camp0 = (() => { const t = CAMP_T[PL] || 0, p = pathPt(t), q = pathPt(t + 0.01), nx = -(q[1] - p[1]), nz = q[0] - p[0], l = Math.hypot(nx, nz) || 1, s = PL === 'beach' ? 1 : -1; return [p[0] + s * nx / l * 4.5, p[1] + s * nz / l * 4.5]; })();
-  const free = (x, z, pad = 3) => pathDist(x, z) > pad && height(x, z) > 0.8 && Math.hypot(x, z) < 86 && Math.hypot(x - 0, z - 56) > 10 && !(PL === 'valley' && x > 5 && x < 22 && z > 47 && z < 59) && !(PL === 'valley' && Math.hypot(x - SHOP3.x, z - SHOP3.z) < 8) && !(PL === 'valley' && Math.hypot(x - MUSE3.x, z - MUSE3.z) < 9) && !(camp0 && Math.hypot(x - camp0[0], z - camp0[1]) < 5) && !(PL === 'valley' && x > C.YARD.x0 - 2 && x < C.YARD.x1 + 2 && z > C.YARD.z0 - 2 && z < C.YARD.z1 + 2) && PL !== 'muse' && PL !== 'dgn';
+  const free = (x, z, pad = 3) => pathDist(x, z) > pad && height(x, z) > 0.8 && Math.hypot(x, z) < rimR(x, z) + 2 && trailD(x, z) > pad * 0.8 && streamD(x, z) > 4.2 && Math.hypot(x - LOOK3.x, z - LOOK3.z) > (PL === 'valley' && x > LOOK3.x - 2 ? 15 : 7) && Math.hypot(x - 0, z - 56) > 10 && !(PL === 'valley' && x > 5 && x < 22 && z > 47 && z < 59) && !(PL === 'valley' && Math.hypot(x - SHOP3.x, z - SHOP3.z) < 8) && !(PL === 'valley' && Math.hypot(x - MUSE3.x, z - MUSE3.z) < 9) && !(camp0 && Math.hypot(x - camp0[0], z - camp0[1]) < 5) && !(PL === 'valley' && x > C.YARD.x0 - 2 && x < C.YARD.x1 + 2 && z > C.YARD.z0 - 2 && z < C.YARD.z1 + 2) && PL !== 'muse' && PL !== 'dgn';
   const biome = (x, z) => { let a = Math.atan2(z, x); if (a < 0) a += Math.PI * 2; return a > 1.7 && a < 3.1 ? 'cherry' : a >= 3.1 && a < 4.15 ? 'pine' : a >= 4.15 && a < 4.95 ? 'maple' : 'mix'; };
   // 나무
   let i3 = 0;
@@ -440,6 +455,66 @@ function buildWorld() {
     const dense = b === 'mix' ? 0.35 : 0.8;
     if (rnd() > dense) continue;
     tree(x, z, b === 'mix' ? (rnd() < 0.5 ? 'cherry' : rnd() < 0.5 ? 'pine' : 'leaf') : b);
+  }
+  // 🌲 서쪽 숲길 · 개울 · 다리 · 언덕 전망대
+  if (PL === 'valley') {
+    // 숲길 둘레 소나무 숲
+    for (let k = 0; k < 700; k++) {
+      const x = -128 + rnd() * 80, z = -104 + rnd() * 128;
+      if (Math.hypot(x, z) < 80 || !free(x, z, 3.2)) continue;
+      const td = trailD(x, z); if (rnd() > (td < 9 ? 0.9 : 0.55)) continue;
+      tree(x, z, rnd() < 0.62 ? 'pine' : rnd() < 0.5 ? 'leaf' : 'maple');
+    }
+    // 숲길 가장자리 돌 · 덤불 · 버섯
+    for (let k = 0; k < 90; k++) {
+      const i = Math.floor(rnd() * (TRAIL3.length - 1)), t = rnd(), [ax, az] = TRAIL3[i], [bx, bz] = TRAIL3[i + 1], dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz), sd = rnd() < 0.5 ? -1 : 1, o = 2.2 + rnd() * 2.5;
+      const x = ax + dx * t - dz / l * o * sd, z = az + dz * t + dx / l * o * sd, y = height(x, z); if (streamD(x, z) < 4) continue;
+      if (k % 3 === 0) g.blob(x, y + 0.12, z, 0.25 + rnd() * 0.3, [0.56, 0.55, 0.52], rnd, 0.6);
+      else if (k % 3 === 1) g.blob(x, y + 0.3, z, 0.45 + rnd() * 0.35, SEA === 'winter' ? [0.9, 0.93, 0.98] : SEA === 'autumn' ? [0.62, 0.45, 0.22] : [0.27, 0.5, 0.26], rnd, 0.7, 0.4);
+      else { g.cone(x, y, z, 0.04, 0.16, 6, [0.95, 0.92, 0.85], 0, 0.04); g.sphere(x, y + 0.18, z, 0.09, [0.85, 0.3, 0.25], 0.55, 8); }
+    }
+    // 개울 둑 돌
+    for (let k = 0; k < 70; k++) {
+      const i = Math.floor(rnd() * (STREAM3.length - 1)), t = rnd(), [ax, az] = STREAM3[i], [bx, bz] = STREAM3[i + 1], dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz), sd = rnd() < 0.5 ? -1 : 1, o = 2.6 + rnd() * 1.2;
+      const x = ax + dx * t - dz / l * o * sd, z = az + dz * t + dx / l * o * sd; if (trailD(x, z) < 3) continue;
+      g.blob(x, height(x, z) + 0.05, z, 0.3 + rnd() * 0.45, [0.5, 0.52, 0.5].map(v => v * (0.9 + rnd() * 0.2)), rnd, 0.55);
+    }
+    // 연못가 갈대
+    for (let k = 0; k < 40; k++) { const a = rnd() * 6.283, r = POND3.r + 0.4 + rnd() * 1.2, x = POND3.x + Math.cos(a) * r, z = POND3.z + Math.sin(a) * r / 1.2, y = height(x, z); for (let q = 0; q < 3; q++) g.box(x + (rnd() - 0.5) * 0.3, y + 0.45, z + (rnd() - 0.5) * 0.3, 0.04, 0.9 + rnd() * 0.4, 0.04, SEA === 'winter' ? [0.78, 0.72, 0.55] : [0.45, 0.6, 0.3], rnd() * 3, 0.6); g.box(x, y + 1.0, z, 0.07, 0.22, 0.07, [0.45, 0.3, 0.2], 0, 0.6); }
+    // 나무다리: 숲길과 개울이 만나는 곳
+    let best = null;
+    for (let i = 0; i + 1 < TRAIL3.length; i++) for (let t = 0; t <= 1; t += 0.02) { const [ax, az] = TRAIL3[i], [bx, bz] = TRAIL3[i + 1], x = ax + (bx - ax) * t, z = az + (bz - az) * t, d = segD(STREAM3, x, z); if (!best || d < best.d) { const l = Math.hypot(bx - ax, bz - az); best = { d, x, z, ux: (bx - ax) / l, uz: (bz - az) / l }; } }
+    if (best && best.d < 1.5) {
+      const len = 11, e0 = height(best.x - best.ux * len / 2, best.z - best.uz * len / 2), e1 = height(best.x + best.ux * len / 2, best.z + best.uz * len / 2);
+      const b = BRIDGE3 = { x: best.x, z: best.z, ux: best.ux, uz: best.uz, len, y: Math.max(e0, e1, 1.0) + 0.05 }, ry = Math.atan2(b.ux, b.uz), WD = [0.56, 0.4, 0.27], WD2 = [0.46, 0.32, 0.21];
+      const at = (al, sd) => [b.x + b.ux * al - b.uz * sd, b.z + b.uz * al + b.ux * sd], yAt = al => b.y + 0.32 * Math.cos(al / len * Math.PI);
+      for (let al = -len / 2; al <= len / 2 + 0.01; al += 0.42) { const [x, z] = at(al, 0); g.box(x, yAt(al) - 0.06, z, 2.3, 0.1, 0.38, ((al * 2.38) | 0) % 2 ? WD : WD2, ry); }
+      for (const sd of [-1.15, 1.15]) {
+        for (const [k, al] of [-len / 2, -len / 4, 0, len / 4, len / 2].entries()) { const [x, z] = at(al, sd), y = yAt(al); g.box(x, y + 0.42, z, 0.14, 0.95, 0.14, WD2, ry); if (k === 0 || k === 4) g.sphere(x, y + 0.95, z, 0.1, WD, 1, 8); }
+        for (let q = 0; q < 4; q++) { const a0 = -len / 2 + q * len / 4, a1 = a0 + len / 4, [x0, z0] = at(a0, sd), [x1, z1] = at(a1, sd), y0 = yAt(a0) + 0.86, y1 = yAt(a1) + 0.86; const n = 6; for (let m = 0; m < n; m++) { const u = (m + 0.5) / n; g.box(x0 + (x1 - x0) * u, y0 + (y1 - y0) * u, z0 + (z1 - z0) * u, 0.08, 0.08, len / 4 / n + 0.02, WD, ry); } }
+      }
+      for (const sd of [-1, 1]) { const [x, z] = at(sd * (len / 2 - 0.3), 0); g.box(x, b.y - 0.6, z, 2.6, 1.2, 0.5, [0.55, 0.53, 0.5], ry); }
+    }
+    // 언덕 전망대
+    { const x = LOOK3.x, z = LOOK3.z, y = height(x, z), ST = [0.7, 0.68, 0.64], WD = [0.52, 0.37, 0.25];
+      g.cone(x, y - 0.3, z, 4.6, 0.36, 24, ST, 0, 4.4);
+      for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283, r = 2.6 + (i % 3) * 0.6; g.box(x + Math.cos(a) * r, y + 0.07, z + Math.sin(a) * r, 0.7, 0.03, 0.5, [0.62, 0.6, 0.57], a); }
+      const open = Math.atan2(TRAIL3[TRAIL3.length - 1][1] - z, TRAIL3[TRAIL3.length - 1][0] - x);
+      for (let i = 0; i < 24; i++) { const a = i / 24 * 6.283; let da = Math.abs(a - open) % 6.283; if (da > Math.PI) da = 6.283 - da; if (da < 0.45) continue; const px = x + Math.cos(a) * 4.3, pz = z + Math.sin(a) * 4.3; g.box(px, y + 0.5, pz, 0.12, 1.0, 0.12, WD); const a2 = a + 6.283 / 24; let da2 = Math.abs(a2 - open) % 6.283; if (da2 > Math.PI) da2 = 6.283 - da2; if (da2 >= 0.45) { const qx = x + Math.cos(a2) * 4.3, qz = z + Math.sin(a2) * 4.3; g.box((px + qx) / 2, y + 0.95, (pz + qz) / 2, 0.08, 0.08, Math.hypot(qx - px, qz - pz) + 0.05, WD, Math.atan2(qx - px, qz - pz)); g.box((px + qx) / 2, y + 0.55, (pz + qz) / 2, 0.05, 0.05, Math.hypot(qx - px, qz - pz), WD, Math.atan2(qx - px, qz - pz)); } colliders.push([px, pz, 0.35]); }
+      // 망원경 (골짜기 호수 쪽을 봐요)
+      const lx = LAKE.x - x, lz = LAKE.z - z, ll = Math.hypot(lx, lz), tx = x + lx / ll * 2.6, tz = z + lz / ll * 2.6, try_ = Math.atan2(lx, lz);
+      for (let i = 0; i < 3; i++) { const a = i / 3 * 6.283; g.box(tx + Math.cos(a) * 0.22, y + 0.55, tz + Math.sin(a) * 0.22, 0.05, 1.1, 0.05, [0.3, 0.3, 0.32], 0); }
+      { const cs = Math.cos(try_), sn = Math.sin(try_); for (let k = 0; k < 6; k++) { const al = -0.35 + k * 0.14, r = 0.09 + k * 0.012; g.cone(tx + sn * al, y + 1.15 + al * 0.25 - r, tz + cs * al, r, r * 2, 10, k === 5 ? [0.85, 0.7, 0.35] : [0.25, 0.32, 0.45], 0, r); } }
+      colliders.push([tx, tz, 0.45]);
+      // 벤치 두 개 (호수 쪽을 보며)
+      for (const o of [-1.6, 1.6]) { const bx = x + lx / ll * 0.2 - lz / ll * o, bz = z + lz / ll * 0.2 + lx / ll * o, fr = Math.atan2(lx, lz); g.box(bx, y + 0.42, bz, 1.5, 0.08, 0.45, WD, fr + Math.PI / 2); g.box(bx - lx / ll * 0.2, y + 0.7, bz - lz / ll * 0.2, 1.5, 0.45, 0.07, WD, fr + Math.PI / 2); for (const s of [-0.6, 0.6]) g.box(bx - lz / ll * s, y + 0.2, bz + lx / ll * s, 0.08, 0.4, 0.4, [0.3, 0.3, 0.3], fr + Math.PI / 2); benches.push({ x: bx, z: bz, face: fr + Math.PI, y: y + 0.12 }); }
+      // 팻말 · 등불
+      { const sx = TRAIL3[TRAIL3.length - 1][0], sz = TRAIL3[TRAIL3.length - 1][1] + 1.8, sy = height(sx, sz); g.box(sx, sy + 0.7, sz, 0.12, 1.4, 0.12, WD); g.box(sx, sy + 1.3, sz, 1.3, 0.45, 0.08, [0.72, 0.55, 0.36], 0.4); }
+      g.box(x - lx / ll * 3.4, y + 1.1, z - lz / ll * 3.4, 0.12, 2.2, 0.12, [0.25, 0.25, 0.27]); g.box(x - lx / ll * 3.4, y + 2.3, z - lz / ll * 3.4, 0.36, 0.36, 0.36, [1, 0.85, 0.5], 0, 0, 1);
+      lamps.push([x - lx / ll * 3.4, y + 2.3, z - lz / ll * 3.4]);
+    }
+    // 숲길 입구 팻말
+    { const [x, z] = TRAIL3[0], y = height(x - 1.6, z - 2); g.box(x - 1.6, y + 0.75, z - 2, 0.12, 1.5, 0.12, [0.5, 0.36, 0.24]); g.box(x - 1.6, y + 1.35, z - 2, 1.4, 0.42, 0.08, [0.72, 0.55, 0.36], 1.1); g.box(x - 1.6, y + 1.35, z - 2.1, 0.3, 0.2, 0.02, [0.3, 0.55, 0.3], 1.1); }
   }
   // 집 둘레 벚꽃
   if (PL === 'valley') for (const [x, z] of [[-8, 60], [9, 62], [-19.5, 50]]) tree(x, z, 'cherry');
@@ -547,6 +622,7 @@ function buildWorld() {
   world = upload(g);
   // 물
   const wv = [];
+  if (PL === 'valley') for (let z = -100; z < 20; z++) for (let x = -124; x < -62; x++) { if (streamD(x + 0.5, z + 0.5) < 4.2 && height(x + 0.5, z + 0.5) < 0.35) wv.push(x, z, x, z + 1, x + 1, z + 1, x, z, x + 1, z + 1, x + 1, z); }
   const WB = PL === 'beach' ? { x: -110, z: -110, nx: 110, nz: 58, s: 2 } : { x: LAKE.x - 35, z: LAKE.z - 30, nx: 70, nz: 60, s: 1 };
   for (let j = 0; j < WB.nz; j++) for (let i = 0; i < WB.nx; i++) {
     const x0 = WB.x + i * WB.s, z0 = WB.z + j * WB.s, s1 = WB.s;
@@ -1684,17 +1760,23 @@ function footstep() { const o = OH(); if (!o.sound()) return; try { const a = o.
 // ---------- 움직임 ----------
 const fwd = () => [-Math.sin(me3.yaw), 0, -Math.cos(me3.yaw)];
 function onDeck(x, z) { const d = me3.deck; if (!d) return false; const px = x - d.x0, pz = z - d.z0, along = px * d.ux + pz * d.uz, side = Math.abs(-px * d.uz + pz * d.ux); return along > -1 && along < d.len + 0.5 && side < 1.2; }
-function groundY(x, z) { if (indoor) return 0; return onDeck(x, z) ? Math.max(0.42, height(x, z)) : height(x, z); }
+function groundY(x, z) { if (indoor) return 0; const bg = onBridge(x, z); if (bg != null) return Math.max(bg, height(x, z)); return onDeck(x, z) ? Math.max(0.42, height(x, z)) : height(x, z); }
 function walkable(x, z) {
   if (!indoor && PL === 'dgn') return !!dgnFree(x, z, 0.3);
   if (!indoor && PL === 'muse') return x > -17.6 && x < 17.6 && z > -25.6 && z < 11.6;
   if (indoor) { const B = roomB(); return x > B.X0 + 0.45 && x < B.X1 - 0.45 && z > B.Z0 + 0.45 && z < 5.3; }
   if (boat) return height(x, z) < -0.45 && !onDeck(x, z) && (PL === 'beach' ? Math.abs(x) < 100 && z > -100 : Math.hypot(x, z) < 95);
-  if (PL === 'beach' ? (Math.abs(x) > 86 || z > 54) : Math.hypot(x, z) > 88) return false;
-  if (height(x, z) < -0.15 && !onDeck(x, z)) return false;
+  if (PL === 'beach' ? (Math.abs(x) > 86 || z > 54) : Math.hypot(x, z) > rimR(x, z) + 4) return false;
+  if (height(x, z) < -0.15 && !onDeck(x, z) && onBridge(x, z) == null) return false;
   return true;
 }
+let xSaid = {};
 function update(dt) {
+  if (PL === 'valley' && !indoor) { const near = (k, x, z, r, msg) => { const d = Math.hypot(me3.x - x, me3.z - z); if (d < r && !xSaid[k]) { xSaid[k] = 1; say(msg); } else if (d > r + 12) xSaid[k] = 0; };
+    near('look', LOOK3.x, LOOK3.z, 4.5, '🔭 언덕 전망대 · 골짜기와 호수가 한눈에 보여요 (벤치에 앉아 쉬어 가요)');
+    if (BRIDGE3) near('bridge', BRIDGE3.x, BRIDGE3.z, 3, '🌉 개울 나무다리 · 졸졸 물소리');
+    near('trail', TRAIL3[0][0], TRAIL3[0][1], 3, '🌲 소나무 숲길 · 이 길 끝에 언덕 전망대가 있어요');
+    near('pond', POND3.x, POND3.z, POND3.r + 3, '🪷 숲속 작은 연못'); }
   const ff = fwd(), rt = [Math.cos(me3.yaw), 0, -Math.sin(me3.yaw)];
   let mx = 0, mz = 0;
   if (keys.has('w') || keys.has('arrowup')) { mx += ff[0]; mz += ff[2]; }
@@ -1947,7 +2029,7 @@ function lifeSetup() {
   }
   fishing = null; dlg = null;
 }
-function land(x, z) { return height(x, z) > 0.6 && Math.hypot(x, z) < 84 && (PL !== 'beach' || (z > 2 && z < 50 && Math.abs(x) < 84)); }
+function land(x, z) { return height(x, z) > 0.6 && Math.hypot(x, z) < rimR(x, z) && (PL !== 'beach' || (z > 2 && z < 50 && Math.abs(x) < 84)); }
 function deep(x, z) { return height(x, z) < -0.6 && (PL === 'beach' ? z > -60 && Math.abs(x) < 100 : true); }
 function spawnBug() {
   const list = speciesFor('bug'); if (!list.length) return;
@@ -3063,7 +3145,7 @@ function drawHud(T) {
   const away = !m && OH().others().find(p => p.name !== OH().me().name && p.walk && OH().now() - p.walk.at < 8000 && (p.walk.pl || 'valley') !== PL);
   c.fillText(hand ? `🤝 ${m.name}님과 손잡고 걷는 중 💕` : m ? `👫 ${m.name}님 ${Math.round(m.d)}m` : away ? `👫 ${away.name}님은 ${PLACES[away.walk.pl || 'valley'].name}에 있어요 · M 여행` : '혼자 산책 중 · 둘이 들어오면 손잡고 걸을 수 있어요', W - 58 * k, 17 * k);
   // 작은 지도
-  const R = 58 * k, cx = indoor ? -9999 : W - R - 14 * k, cy = 34 * k + R + 12 * k, sc = R / 92;
+  const R = 58 * k, cx = indoor ? -9999 : W - R - 14 * k, cy = 34 * k + R + 12 * k, sc = R / (PL === 'valley' ? 122 : 92);
   c.fillStyle = 'rgba(255,255,255,.55)'; c.beginPath(); c.arc(cx, cy, R, 0, 7); c.fill();
   c.save(); c.beginPath(); c.arc(cx, cy, R, 0, 7); c.clip();
   c.fillStyle = 'rgba(80,150,200,.7)';
@@ -3071,7 +3153,10 @@ function drawHud(T) {
   c.restore();
   c.strokeStyle = 'rgba(150,110,80,.8)'; c.lineWidth = 2 * k; c.beginPath(); PATH.forEach((p, i) => i ? c.lineTo(cx + p[0] * sc, cy + p[1] * sc) : c.moveTo(cx + p[0] * sc, cy + p[1] * sc)); c.closePath(); c.stroke();
   for (const v of VIEWS) { c.fillStyle = '#ffc94d'; c.beginPath(); c.arc(cx + v.x * sc, cy + v.z * sc, 2.6 * k, 0, 7); c.fill(); }
-  if (PL === 'valley') { c.fillStyle = '#e8a0a0'; c.fillRect(cx - 3 * k, cy + 60 * sc - 3 * k, 6 * k, 6 * k); }
+  if (PL === 'valley') { c.fillStyle = '#e8a0a0'; c.fillRect(cx - 3 * k, cy + 60 * sc - 3 * k, 6 * k, 6 * k);
+    const ln = (P, st, w) => { c.strokeStyle = st; c.lineWidth = w * k; c.beginPath(); P.forEach((p, i) => i ? c.lineTo(cx + p[0] * sc, cy + p[1] * sc) : c.moveTo(cx + p[0] * sc, cy + p[1] * sc)); c.stroke(); };
+    ln(STREAM3, 'rgba(80,150,200,.8)', 2.4); ln(TRAIL3, 'rgba(150,110,80,.8)', 1.6); c.fillStyle = 'rgba(80,150,200,.8)'; c.beginPath(); c.arc(cx + POND3.x * sc, cy + POND3.z * sc, 4 * k, 0, 7); c.fill();
+    c.fillStyle = '#7a9a5a'; c.beginPath(); c.arc(cx + LOOK3.x * sc, cy + LOOK3.z * sc, 3.4 * k, 0, 7); c.fill(); }
   if (life) { for (const n of life.npcs) { c.fillStyle = n.v.shop ? '#f0a030' : '#a0704a'; c.beginPath(); c.arc(cx + n.x * sc, cy + n.z * sc, 2.8 * k, 0, 7); c.fill(); } const dg = todayList('dig'); c.strokeStyle = '#7a4a2a'; c.lineWidth = 1.5 * k; for (const s of life.digs) if (!dg.includes(PL + ':' + s.i)) { const x = cx + s.x * sc, y = cy + s.z * sc, e = 2.5 * k; c.beginPath(); c.moveTo(x - e, y - e); c.lineTo(x + e, y + e); c.moveTo(x + e, y - e); c.lineTo(x - e, y + e); c.stroke(); } }
   extraMap(c, cx, cy, sc, k);
   for (const s of mates3()) { c.fillStyle = s.color || '#ff8fab'; c.beginPath(); c.arc(cx + s.x * sc, cy + s.z * sc, 4 * k, 0, 7); c.fill(); }
