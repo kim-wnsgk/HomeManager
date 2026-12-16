@@ -133,10 +133,11 @@ const VS_LIT = `
 attribute vec3 aP; attribute vec3 aN; attribute vec3 aC; attribute vec2 aE;
 uniform mat4 uPV; uniform mat4 uM; uniform float uT; uniform vec3 uTint;
 varying vec3 vC; varying vec3 vN; varying vec3 vW; varying float vEm; varying float vSw;
+uniform mat4 uLV; varying vec4 vL;
 void main(){
   vec4 w = uM * vec4(aP,1.0);
   float s = aE.x; w.x += s * sin(uT*1.3 + w.x*0.35 + w.z*0.2) * 0.12; w.z += s * cos(uT*1.1 + w.z*0.3) * 0.08;
-  vW = w.xyz; vN = mat3(uM) * aN; vC = aC * uTint; vEm = aE.y; vSw = aE.x;
+  vW = w.xyz; vN = mat3(uM) * aN; vC = aC * uTint; vEm = aE.y; vSw = aE.x; vL = uLV * w;
   gl_Position = uPV * w;
 }`;
 const FS_LIT = `
@@ -144,6 +145,19 @@ precision highp float;
 varying vec3 vC; varying vec3 vN; varying vec3 vW; varying float vEm; varying float vSw;
 uniform vec3 uSun; uniform vec3 uSunC; uniform vec3 uSky; uniform vec3 uGnd; uniform vec3 uFog; uniform vec3 uCam; uniform float uFogD; uniform float uEmit;
 uniform vec4 uLamp[8]; uniform float uLampK; uniform float uAlpha;
+uniform sampler2D uShadow; uniform float uShOn; uniform float uShTx; varying vec4 vL;
+float shadowAt(float nd){
+  vec3 p = vL.xyz / vL.w * 0.5 + 0.5;
+  if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0 || p.z > 1.0) return 1.0;
+  float b = 0.0012 + 0.004 * (1.0 - clamp(abs(nd), 0.0, 1.0)), s = 0.0;
+  for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
+    vec4 e = texture2D(uShadow, p.xy + vec2(float(i), float(j)) * uShTx * 1.2);
+    float dz = dot(e, vec4(1.0, 1.0/255.0, 1.0/65025.0, 1.0/16581375.0));
+    s += p.z - b > dz ? 0.0 : 1.0;
+  }
+  float edge = smoothstep(0.0, 0.1, min(min(p.x, 1.0 - p.x), min(p.y, 1.0 - p.y)));
+  return mix(1.0, s / 9.0, edge);
+}
 float hs(vec3 p){ return fract(sin(dot(p, vec3(127.1,311.7,74.7))) * 43758.5453); }
 float vn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
   return mix(mix(mix(hs(i), hs(i+vec3(1,0,0)), f.x), mix(hs(i+vec3(0,1,0)), hs(i+vec3(1,1,0)), f.x), f.y),
@@ -158,13 +172,14 @@ void main(){
   float tex = 0.93 + 0.12 * vn(vW * 0.9) + det * (0.07 * vn(vW * 4.3) - 0.035 + 0.04 * (vn(vW * 13.0) - 0.5));
   vec3 base = vC * tex;
   float nd = dot(n, uSun);
-  float wrap = max(nd * 0.6 + 0.4, 0.0);               // 부드러운 감싸는 빛
+  float sh = uShOn > 0.01 ? mix(1.0, shadowAt(nd), uShOn) : 1.0;
+  float wrap = max(nd * 0.6 + 0.4, 0.0) * mix(0.42, 1.0, sh);               // 부드러운 감싸는 빛
   float ao = mix(0.72, 1.0, smoothstep(-0.6, 0.6, n.y));   // 아래쪽 면은 살짝 어둡게
   vec3 amb = mix(uGnd, uSky, n.y * 0.5 + 0.5) * ao;
   vec3 col = base * (amb * 0.95 + uSunC * wrap * wrap * 0.98);
   col += base * uSunC * 0.22 * max(-n.y, 0.0) * step(0.5, vSw);
   vec3 H = normalize(uSun + V);
-  col += uSunC * pow(max(dot(n, H), 0.0), 40.0) * 0.16 * step(0.0, nd) * (0.5 + tex * 0.5);   // 은은한 반짝임
+  col += uSunC * pow(max(dot(n, H), 0.0), 40.0) * 0.16 * step(0.0, nd) * (0.5 + tex * 0.5) * sh;   // 은은한 반짝임
   col += uSky * pow(1.0 - max(dot(n, V), 0.0), 3.0) * 0.22;                                  // 가장자리 빛
   // 등불 · 조명 (밤에 둘레가 따뜻하게)
   if (uLampK > 0.01) for (int i = 0; i < 8; i++) {
@@ -176,7 +191,8 @@ void main(){
   float lum = dot(col, vec3(0.299, 0.587, 0.114));
   col = mix(vec3(lum), col, 1.05);
   float f = 1.0 - exp(-pow(d * uFogD, 2.0));
-  gl_FragColor = vec4(mix(col, uFog, clamp(f,0.0,1.0)), uAlpha);
+  vec3 fogC = uFog + uSunC * pow(max(dot(-V, uSun), 0.0), 7.0) * 0.28;
+  gl_FragColor = vec4(mix(col, fogC, clamp(f,0.0,1.0)), uAlpha);
 }`;
 const VS_SKY = `attribute vec2 aP; varying vec2 vP; void main(){ vP = aP; gl_Position = vec4(aP, 0.9999, 1.0); }`;
 const FS_SKY = `
@@ -880,6 +896,7 @@ function ensure() {
     if (e.repeat) return;
     if (k === 'e') { e.preventDefault(); interact(); }
     if (k === ' ') { e.preventDefault(); if (!me3.jy && !me3.jv && !boat && surv.e > 2) { me3.sit = null; me3.jv = 5.6; surv.e = Math.max(0, surv.e - 1.5); } }
+    if (k === '0') { gfxHi = !gfxHi; slowT = 0; localStorage.setItem('ourhome.gfx', gfxHi ? 'hi' : 'lo'); say(gfxHi ? '✨ 그래픽 좋게 (진짜 그림자)' : '⚡ 그래픽 가볍게'); }
     if (k === 'v') { cam3 = !cam3; localStorage.setItem('ourhome.cam3', cam3 ? '1' : '0'); say(cam3 ? '🎥 내 캐릭터가 보이는 시점' : '👀 내 눈으로 보는 시점'); }
     if (k === 'q') { const ks = Object.keys(C.SEEDS), cur = OH().seed ? OH().seed() : ks[0], nx = ks[(ks.indexOf(cur) + 1) % ks.length]; OH().setSeed && OH().setSeed(nx); say(`🌱 심을 씨앗: ${C.SEEDS[nx].icon} ${C.SEEDS[nx].name} (${C.SEEDS[nx].cost}코인)`); }
     if (k === 'r' && panel && panel.tab === 'yard') { yardRot = (yardRot + 1) % 4; renderPanel(); return; }
@@ -957,8 +974,8 @@ function drawShadow(drawMesh, x, z, r, y) {
   const L = P_LIT.u; if (!L.uAlpha) return;
   const gy = y != null ? y : groundY(x, z);
   gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
-  gl.uniform1f(L.uAlpha, 0.16); drawMesh(figs.shadow, M.mul(M.tr(x, gy + 0.05, z), M.sc(r, 1, r)), [0, 0, 0]);
-  gl.uniform1f(L.uAlpha, 0.2); drawMesh(figs.shadow, M.mul(M.tr(x, gy + 0.06, z), M.sc(r * 0.6, 1, r * 0.6)), [0, 0, 0]);
+  const sk = 1 - shK * 0.55; gl.uniform1f(L.uAlpha, 0.16 * sk); drawMesh(figs.shadow, M.mul(M.tr(x, gy + 0.05, z), M.sc(r, 1, r)), [0, 0, 0]);
+  gl.uniform1f(L.uAlpha, 0.2 * sk); drawMesh(figs.shadow, M.mul(M.tr(x, gy + 0.06, z), M.sc(r * 0.6, 1, r * 0.6)), [0, 0, 0]);
   gl.uniform1f(L.uAlpha, 1); gl.depthMask(true); gl.disable(gl.BLEND);
 }
 // 그림 판(이모지) 여러 개 그리기: { e, x, y, z, s, g(회색) }
@@ -1558,6 +1575,66 @@ function furnMesh(kind) {
 function drawFurn(drawMesh, kind, x, y, z, ry, lt) {
   const it = C.ITEMS[kind] || {}, s = it.scale || 1;
   drawMesh(furnMesh(kind), M.mul(M.mul(M.tr(x, y, z), M.rotY(ry || 0)), M.sc(s, s, s)), lt);
+}
+
+// ☀️ 진짜 그림자: 해 쪽에서 본 깊이 지도 (지난 프레임에 그린 것들로) · 0 키로 그래픽 좋게/가볍게
+let gfxHi = localStorage.getItem('ourhome.gfx') !== 'lo';
+let SHD = null, shList = [], shNext = [], shRec = false, shLV = null, shK = 0, slowT = 0;
+const SH_N = 2048, SH_R = 36;
+window.__shadowInfo = () => ({ hi: gfxHi, k: shK, n: shList.length / 2, ok: SHD && SHD.ok, on: !!shLV });
+const VS_SH = `attribute vec3 aP; attribute vec2 aE; uniform mat4 uLV; uniform mat4 uM; uniform float uT;
+void main(){ vec4 w = uM * vec4(aP,1.0); float s = aE.x; w.x += s * sin(uT*1.3 + w.x*0.35 + w.z*0.2) * 0.12; w.z += s * cos(uT*1.1 + w.z*0.3) * 0.08; gl_Position = uLV * w; }`;
+const FS_SH = `precision highp float;
+void main(){ vec4 e = fract(gl_FragCoord.z * vec4(1.0, 255.0, 65025.0, 16581375.0)); e -= e.yzww * vec4(1.0/255.0, 1.0/255.0, 1.0/255.0, 0.0); gl_FragColor = e; }`;
+function shadowInit() {
+  if (SHD) return SHD;
+  try {
+    const p = compile(VS_SH, FS_SH), tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, SH_N, SH_N, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    const rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, SH_N, SH_N);
+    const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    SHD = { p, tex, fb, ok };
+  } catch (e) { console.warn('shadow off', e); SHD = { ok: false }; }
+  return SHD;
+}
+function lightMat(sun, cx, cz) {
+  const st = 2 * SH_R / SH_N; cx = Math.round(cx / st) * st; cz = Math.round(cz / st) * st;
+  const cy = groundY(cx, cz), f = sun, e = [cx + f[0] * 90, cy + f[1] * 90, cz + f[2] * 90];
+  const up = Math.abs(f[1]) > 0.98 ? [0, 0, 1] : [0, 1, 0];
+  const nz = f, nx = (() => { const v = [up[1] * nz[2] - up[2] * nz[1], up[2] * nz[0] - up[0] * nz[2], up[0] * nz[1] - up[1] * nz[0]], l = Math.hypot(...v); return v.map(a => a / l); })();
+  const ny = [nz[1] * nx[2] - nz[2] * nx[1], nz[2] * nx[0] - nz[0] * nx[2], nz[0] * nx[1] - nz[1] * nx[0]];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const view = new Float32Array([nx[0], ny[0], nz[0], 0, nx[1], ny[1], nz[1], 0, nx[2], ny[2], nz[2], 0, -dot(nx, e), -dot(ny, e), -dot(nz, e), 1]);
+  const n = 1, fa = 200, R = SH_R;
+  const ortho = new Float32Array([1 / R, 0, 0, 0, 0, 1 / R, 0, 0, 0, 0, -2 / (fa - n), 0, 0, 0, -(fa + n) / (fa - n), 1]);
+  return M.mul(ortho, view);
+}
+function shadowPass(sun, T, dtReal) {
+  // 느린 PC면 알아서 가볍게
+  if (gfxHi && dtReal > 0.05) { slowT += dtReal; if (slowT > 6) { gfxHi = false; localStorage.setItem('ourhome.gfx', 'lo'); say('⚡ 화면이 느려서 그래픽을 가볍게 바꿨어요 · 0 키로 다시 좋게'); } } else slowT = Math.max(0, slowT - dtReal * 0.5);
+  const want = gfxHi && !indoor && sun[1] > 0.06 ? Math.min(1, (sun[1] - 0.06) * 6) * (1 - cur.stars) : 0;
+  shK += (want - shK) * 0.1;
+  shList = shNext; shNext = []; shRec = shK > 0.01;
+  if (shK < 0.01 || !shList.length) { shLV = null; return; }
+  const S = shadowInit(); if (!S.ok) { shK = 0; shRec = false; shLV = null; return; }
+  shLV = lightMat(sun, me3.x - Math.sin(me3.yaw) * 10, me3.z - Math.cos(me3.yaw) * 10);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, S.fb); gl.viewport(0, 0, SH_N, SH_N);
+  gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.useProgram(S.p.p); gl.uniformMatrix4fv(S.p.u.uLV, false, shLV); gl.uniform1f(S.p.u.uT, T);
+  const aP = S.p.a.aP, aE = S.p.a.aE;
+  gl.enableVertexAttribArray(aP); if (aE >= 0) gl.enableVertexAttribArray(aE);
+  for (let i = 0; i < shList.length; i += 2) {
+    const m = shList[i]; gl.uniformMatrix4fv(S.p.u.uM, false, shList[i + 1]);
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.p); gl.vertexAttribPointer(aP, 3, gl.FLOAT, false, 0, 0);
+    if (aE >= 0) { gl.bindBuffer(gl.ARRAY_BUFFER, m.e); gl.vertexAttribPointer(aE, 2, gl.FLOAT, false, 0, 0); }
+    gl.drawArrays(gl.TRIANGLES, 0, m.count);
+  }
+  gl.disableVertexAttribArray(aP); if (aE >= 0) gl.disableVertexAttribArray(aE);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height);
 }
 
 window.__rebuild3d = () => { for (const k of Object.keys(worlds)) delete worlds[k]; setPlace(PL); };
@@ -2855,9 +2932,11 @@ function frame(tMs) {
   // 땅 · 나무
   gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(gl.CCW);
   gl.disable(gl.CULL_FACE);   // 손으로 만든 모양들이 방향이 섞여 있어서 양면으로
+  shadowPass(sun, T, dt);
   gl.useProgram(P_LIT.p);
   const L = P_LIT.u;
   gl.uniformMatrix4fv(L.uPV, false, PV); gl.uniform1f(L.uT, T);
+  if (L.uShOn) { gl.uniform1f(L.uShOn, shLV ? shK : 0); if (shLV) { gl.uniformMatrix4fv(L.uLV, false, shLV); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, SHD.tex); gl.uniform1i(L.uShadow, 1); gl.activeTexture(gl.TEXTURE0); gl.uniform1f(L.uShTx, 1 / SH_N); } }
   gl.uniform3fv(L.uSun, sun); gl.uniform3fv(L.uSunC, cur.sunC); gl.uniform3fv(L.uSky, cur.sky); gl.uniform3fv(L.uGnd, cur.gnd);
   gl.uniform3fv(L.uFog, cur.fog); gl.uniform3fv(L.uCam, camP); gl.uniform1f(L.uFogD, cur.fogD); gl.uniform1f(L.uEmit, cur.emit);
   setLights(L); if (L.uAlpha) gl.uniform1f(L.uAlpha, 1);
@@ -2865,6 +2944,7 @@ function frame(tMs) {
     gl.uniformMatrix4fv(L.uM, false, model); gl.uniform3fv(L.uTint, tint);
     for (const [k, n] of [['p', 'aP'], ['n', 'aN'], ['c', 'aC'], ['e', 'aE']]) { gl.bindBuffer(gl.ARRAY_BUFFER, m[k]); gl.enableVertexAttribArray(P_LIT.a[n]); gl.vertexAttribPointer(P_LIT.a[n], k === 'e' ? 2 : 3, gl.FLOAT, false, 0, 0); }
     gl.drawArrays(gl.TRIANGLES, 0, m.count);
+    if (shRec && m !== figs.shadow) shNext.push(m, model);
   };
   if (indoor) {
     if (cam3) drawPerson(drawMesh, me3.x, (me3.sit ? 0.3 : 0) + me3.jy, me3.z, me3.face, OH().me().color, me3.ph, myMv(), me3.sit, 0, me3.jy > 0, myEx());
