@@ -2632,73 +2632,179 @@ function lookBody() {
     + `<h4>옷</h4>` + row(2, L.os, 6, v => LOOK_OPT.os[v]) + `<h4>바지·멜빵 색</h4>` + sw(3, L.pci, PANTS_C)
     + `<h4>모자</h4>` + row(4, L.hat, 7, v => LOOK_OPT.hat[v]);
 }
-// 🧑 사람 그리기: 걷기·뛰기(mv 1·2) · 점프 · 앉기 · 숨쉬기 · 눈 깜빡임 · 손 흔들기(wave) · 도구 휘두르기(swing 0~1)
+// 🧑 사람 그리기 (실사풍 관절 몸): 골반 → 허벅지 → 무릎 → 발 / 허리 → 가슴 → 어깨 → 팔꿈치 → 손 / 목 → 머리
+// 걷기·뛰기 주기, 숨쉬기·무게중심 옮기기, 점프 웅크림·착지, 앉기, 무릎 꿇기, 행동 자세 — 자세는 부드럽게 이어져요
 let nowT = 0;
+const SKIN = [1, 0.83, 0.71];
+function bodyParts() {
+  if (figs.b2) return figs.b2;
+  const W = [1, 1, 1], SK = SKIN;
+  const limb = (r0, r1, L, col, seg = 10) => mk3(q => { q.cone(0, -L, 0, r1, L, seg, col, 0, r0); q.sphere(0, 0, 0, r0 * 1.03, col, 1, seg); q.sphere(0, -L, 0, r1, col, 1, seg); });
+  const P = {
+    thigh: limb(0.088, 0.062, 0.43, W), thighM: limb(0.095, 0.068, 0.43, W),
+    shin: limb(0.06, 0.044, 0.42, W), shinSk: limb(0.056, 0.04, 0.42, SK),
+    foot: mk3(q => { const c = [0.36, 0.26, 0.2]; q.box(0, -0.045, -0.05, 0.1, 0.08, 0.2, c); q.sphere(0, -0.05, -0.15, 0.055, c, 0.75, 10, 0.95); q.box(0, -0.088, -0.06, 0.11, 0.02, 0.27, [0.2, 0.15, 0.12]); q.sphere(0, -0.02, 0.02, 0.05, c, 1, 8); }),
+    upper: limb(0.054, 0.044, 0.29, W), upperM: limb(0.062, 0.05, 0.29, W),
+    fore: limb(0.044, 0.035, 0.25, W), foreSk: limb(0.042, 0.033, 0.25, SK),
+    hand: mk3(q => { q.sphere(0, -0.045, 0, 0.04, SK, 1.3, 8, 0.7); q.sphere(0.018, -0.02, -0.025, 0.016, SK, 1.5, 6); for (let i = 0; i < 4; i++) q.sphere(-0.02 + i * 0.013, -0.09, 0, 0.011, SK, 1.6, 5); }),
+    pelvis: mk3(q => { q.sphere(0, 0, 0, 0.155, W, 0.72, 14, 1.12); }),
+    pelvisM: mk3(q => { q.sphere(0, 0, 0, 0.16, W, 0.7, 14, 1.06); }),
+    // 몸통: 허리(0) → 어깨(0.44)
+    torsoF: mk3(q => { q.sphere(0, 0.1, 0, 0.13, W, 1.25, 14, 1.02); q.sphere(0, 0.29, 0, 0.155, W, 1.0, 14, 1.12); for (const s of [-1, 1]) { q.sphere(s * 0.065, 0.29, -0.075, 0.075, W, 0.95, 10); q.sphere(s * 0.15, 0.4, 0, 0.068, W, 0.9, 10); } }),
+    torsoM: mk3(q => { q.sphere(0, 0.1, 0, 0.15, W, 1.2, 14, 1.04); q.sphere(0, 0.3, -0.01, 0.18, W, 0.95, 14, 1.18); for (const s of [-1, 1]) q.sphere(s * 0.18, 0.4, 0, 0.08, W, 0.9, 10); }),
+    neck: mk3(q => { q.cone(0, -0.02, 0, 0.05, 0.13, 10, SK, 0, 0.045); }),
+    skirt: mk3(q => { q.cone(0, -0.48, 0, 0.29, 0.5, 16, W, 0, 0.165); for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283; q.box(Math.cos(a) * 0.23, -0.27, Math.sin(a) * 0.23, 0.02, 0.4, 0.02, [0.9, 0.9, 0.9], -a); } }),
+    collar: mk3(q => { for (const s of [-1, 1]) q.box(s * 0.05, 0.43, -0.09, 0.09, 0.04, 0.07, [0.97, 0.97, 0.97], s * 0.5); for (const y of [0.32, 0.22, 0.12]) q.sphere(0, y, -0.15, 0.012, [0.85, 0.85, 0.85], 1, 5); }),
+    hood: mk3(q => { q.sphere(0, 0.42, 0.12, 0.12, W, 0.7, 10, 1.4); q.box(0, 0.12, -0.14, 0.2, 0.1, 0.03, [0.9, 0.9, 0.9]); for (const s of [-1, 1]) q.box(s * 0.03, 0.33, -0.15, 0.012, 0.12, 0.012, [0.97, 0.97, 0.97]); }),
+    knit: mk3(q => { for (let i = 0; i < 6; i++) q.box(0, 0.06 + i * 0.065, -0.135 - (i > 2 ? 0.02 : 0), 0.26, 0.012, 0.02, [0.88, 0.88, 0.88]); q.cone(0, 0.42, 0, 0.09, 0.05, 12, [0.9, 0.9, 0.9], 0, 0.07); }),
+    jacket: mk3(q => { q.box(0, 0.25, -0.15, 0.08, 0.36, 0.02, [1, 1, 1]); for (const s of [-1, 1]) q.box(s * 0.07, 0.36, -0.15, 0.06, 0.14, 0.03, [0.78, 0.78, 0.78], s * 0.35); q.box(0, 0.3, -0.16, 0.025, 0.2, 0.01, [0.75, 0.25, 0.3]); for (const s of [-1, 1]) q.box(s * 0.1, 0.12, -0.15, 0.08, 0.01, 0.02, [0.7, 0.7, 0.7]); }),
+    bib: mk3(q => { q.box(0, 0.16, -0.14, 0.2, 0.2, 0.03, [1, 1, 1]); for (const s of [-1, 1]) { q.box(s * 0.08, 0.33, -0.12, 0.035, 0.2, 0.03, [1, 1, 1]); q.box(s * 0.08, 0.38, 0.1, 0.035, 0.12, 0.03, [1, 1, 1]); q.sphere(s * 0.08, 0.25, -0.155, 0.015, [1, 0.85, 0.3], 1, 5); } }),
+    // 머리 (반지름 0.4 공간 · 머리카락·모자와 같은 크기) · 앞 = -z
+    head: mk3(q => {
+      q.sphere(0, 0.03, 0.03, 0.4, SK, 1.06, 18, 0.88);
+      q.sphere(0, -0.15, -0.07, 0.3, SK, 0.9, 14, 0.84);
+      q.sphere(0, -0.29, -0.17, 0.12, SK, 0.75, 10, 1.1);
+      for (const s of [-1, 1]) { q.sphere(s * 0.16, -0.12, -0.25, 0.13, SK, 0.8, 10); q.sphere(s * 0.345, -0.03, 0.03, 0.085, SK.map(v => v * 0.97), 1.35, 8, 0.45); }
+      q.sphere(0, -0.06, -0.34, 0.05, SK.map(v => v * 0.98), 1.6, 8, 0.8); q.sphere(0, -0.12, -0.37, 0.055, SK.map(v => v * 0.97), 0.9, 8);
+      for (const s of [-1, 1]) q.sphere(s * 0.035, -0.13, -0.35, 0.022, [0.75, 0.55, 0.5], 0.7, 5);
+      q.box(0, -0.225, -0.33, 0.12, 0.028, 0.03, [0.8, 0.45, 0.45]); q.box(0, -0.205, -0.335, 0.1, 0.02, 0.025, [0.72, 0.38, 0.4]);
+    }),
+    eyes: mk3(q => { for (const s of [-1, 1]) { q.sphere(s * 0.13, 0.0, -0.315, 0.062, [0.97, 0.96, 0.95], 0.72, 10, 1.25); q.sphere(s * 0.13, 0.0, -0.355, 0.036, [0.3, 0.2, 0.13], 1, 8); q.sphere(s * 0.13, 0.0, -0.375, 0.018, [0.05, 0.04, 0.04], 1, 6); q.sphere(s * 0.13 + 0.012, 0.014, -0.385, 0.008, [1, 1, 1], 1, 4); q.box(s * 0.13, 0.045, -0.35, 0.13, 0.018, 0.03, [0.3, 0.2, 0.15]); } }),
+    lashes: mk3(q => { for (const s of [-1, 1]) q.box(s * 0.15, 0.045, -0.36, 0.12, 0.02, 0.03, [0.12, 0.08, 0.08], -s * 0.12); }),
+    brows: mk3(q => { for (const s of [-1, 1]) q.box(s * 0.13, 0.115, -0.35, 0.13, 0.025, 0.03, [0.28, 0.2, 0.15], s * 0.1); }),
+    browsM: mk3(q => { for (const s of [-1, 1]) q.box(s * 0.13, 0.11, -0.355, 0.15, 0.04, 0.035, [0.2, 0.15, 0.12], s * 0.06); }),
+    blush: mk3(q => { for (const s of [-1, 1]) q.sphere(s * 0.19, -0.12, -0.3, 0.06, [1, 0.66, 0.66], 0.55, 8); }),
+  };
+  return (figs.b2 = P);
+}
+const poseMem = {};
+const POSE_N = 22;
 function drawPerson(drawMesh, x, y, z, ry, color, ph, mv, sit, holdSide, air, ex = {}) {
-  const T = nowT, seed = ex.seed || 0, run = mv >= 2, amp = run ? 0.95 : 0.6, LK = lookOf(ex.lk), man = LK.bt === 1;
+  const T = nowT, seed = ex.seed || 0, run = mv >= 2, LK = lookOf(ex.lk), man = LK.bt === 1, B = bodyParts();
   const ac = mv && !/^(fish|bite)$/.test(ex.ac || '') ? '' : (ex.ac || ''), at = ex.at || 0;
-  const crouch = /^(pet|dig|plant|roast)$/.test(ac) ? 1 : 0;
-  // 가만히 오래 서 있으면: 기지개 · 두리번
+  const crouch = /^(pet|dig|plant|roast)$/.test(ac);
   const iu = !ac && !mv && !sit && !air && ex.idle > 7 ? (ex.idle - 7) % 10 : -1, stretch = iu >= 0 && iu < 2.2 ? Math.sin(iu / 2.2 * Math.PI) : 0, looka = iu > 5 && iu < 8 ? Math.sin((iu - 5) / 3 * Math.PI * 2) * 0.7 : 0;
-  const hop = ac === 'hold' ? Math.abs(Math.sin(Math.min(at, 0.9) * 7)) * 0.18 * Math.max(0, 1 - at) : ac === 'dance' ? Math.abs(Math.sin(at * 7)) * 0.14 : ac === 'clap' || ac === 'heart' ? Math.abs(Math.sin(at * 9)) * 0.05 : 0;
-  const bob = mv && !air && !sit ? Math.abs(Math.sin(ph)) * (run ? 0.09 : 0.055) : Math.sin(T * 2.1 + seed) * 0.012;
-  const lean = ex.bike ? 0.28 : mv && !sit ? (run ? 0.22 : 0.08) : ac === 'laugh' ? -0.14 + Math.sin(at * 20) * 0.05 : ac === 'pet' ? 0.35 : ac === 'dig' ? 0.35 + Math.sin(at * 9) * 0.12 : ac === 'plant' ? 0.45 : ac === 'water' ? 0.12 : ac === 'roast' ? 0.2 : ac === 'bite' ? -0.18 + Math.sin(at * 30) * 0.05 : ac === 'eat' ? -0.04 : -stretch * 0.1;
-  const breathe = 1 + Math.sin(T * 2.1 + seed) * 0.018;
+  // 기억해 둔 자세 (부드럽게 바뀌게)
+  const mem = poseMem[seed] || (poseMem[seed] = { t: T, p: new Float32Array(POSE_N), air: false, land: 0, init: false });
+  const dt = Math.max(0, Math.min(0.1, T - mem.t)); mem.t = T;
+  if (mem.air && !air && !ex.bike) mem.land = 0.32; mem.air = air; mem.land = Math.max(0, mem.land - dt);
+  const lk = mem.land / 0.32;
+  // 목표 자세: [0 골반높이, 1 앞숙임, 2 옆기울기, 3 비틀기, 4~6 왼다리(엉덩·무릎·발목), 7~9 오른다리, 10~12 왼팔(앞·옆·팔꿈치), 13~15 오른팔, 16 끄덕, 17 갸웃, 18 두리번, 19 다리벌림, 20 왼다리 옆, 21 오른다리 옆]
+  const g = new Float32Array(POSE_N);
+  const legs = (i, h, k, a) => { g[i] = h; g[i + 1] = k; g[i + 2] = a; };
+  const arm = (i, ax, az, el) => { g[i] = ax; g[i + 1] = az; g[i + 2] = el; };
+  const A = run ? 0.82 : 0.48;
+  const breath = Math.sin(T * 1.9 + seed);
+  if (ex.bike) {
+    g[0] = -0.48; g[1] = 0.38;
+    for (const sd of [-1, 1]) { const p = T * (mv ? 10 : 0) + (sd > 0 ? 0 : Math.PI); legs(sd > 0 ? 7 : 4, 1.05 + Math.sin(p) * 0.38, -1.35 + Math.cos(p) * 0.4, 0.3); }
+  } else if (sit) { g[0] = -0.62; g[1] = -0.05; legs(4, 1.5, -1.45, 0); legs(7, 1.5, -1.45, 0); g[20] = -0.06; g[21] = 0.06; }
+  else if (air) { g[0] = 0.02; legs(4, 0.55, -0.95, 0.3); legs(7, 0.2, -0.45, 0.2); g[1] = 0.05; }
+  else if (crouch) { g[0] = -0.42; g[1] = ac === 'plant' ? 0.45 : 0.32; legs(7, 1.45, -1.7, 0.25); legs(4, 0.15, -1.65, 0.4); }
+  else if (mv) {
+    for (const sd of [-1, 1]) { const p = ph + (sd > 0 ? 0 : Math.PI); legs(sd > 0 ? 7 : 4, Math.sin(p) * A + (run ? 0.12 : 0.03), -(0.1 + Math.max(0, Math.cos(p)) * (run ? 1.5 : 0.9) + (run ? 0.25 : 0)), -0.15 + Math.max(0, -Math.sin(p)) * 0.35 * A); }
+    g[0] = -0.025 + Math.abs(Math.cos(ph)) * (run ? 0.06 : 0.035) - (run ? 0.05 : 0); g[1] = run ? 0.2 : 0.06; g[2] = Math.sin(ph) * 0.035; g[3] = Math.sin(ph) * (run ? 0.16 : 0.11);
+  } else {
+    // 서 있기: 무게중심을 천천히 옮기고 한쪽 무릎을 살짝
+    const ws = Math.sin(T * 0.45 + seed * 3);
+    g[2] = ws * 0.03; legs(4, 0.02, -0.05 - Math.max(0, ws) * 0.12, 0.05); legs(7, 0.02, -0.05 - Math.max(0, -ws) * 0.12, 0.05); g[0] = -0.01 - Math.abs(ws) * 0.01; g[1] = -stretch * 0.12;
+    if (ac === 'dance') { const d = Math.sin(at * 7); g[0] = -0.06 - Math.abs(d) * 0.06; legs(4, Math.max(0, d) * 0.7, -Math.max(0, d) * 1.1, 0.2); legs(7, Math.max(0, -d) * 0.7, -Math.max(0, -d) * 1.1, 0.2); g[2] = d * 0.12; g[3] = Math.sin(at * 3.5) * 0.3; }
+    if (ac === 'laugh') { g[1] = -0.14 + Math.sin(at * 20) * 0.05; g[2] = Math.sin(at * 20) * 0.04; }
+    if (ac === 'bite') g[1] = -0.18 + Math.sin(at * 30) * 0.05;
+    if (ac === 'water') g[1] = 0.12;
+    if (ac === 'shake') g[2] = Math.sin(at * 26) * 0.06;
+    if (ac === 'hold' || ac === 'clap' || ac === 'heart') g[0] += Math.abs(Math.sin(at * (ac === 'hold' ? 7 : 9))) * (ac === 'hold' ? 0.1 * Math.max(0, 1 - at) : 0.03);
+  }
+  if (lk > 0) { g[0] -= 0.12 * Math.sin(lk * Math.PI); g[4] += 0.45 * lk; g[5] -= 0.8 * lk; g[7] += 0.45 * lk; g[8] -= 0.8 * lk; }
+  // 팔
+  for (const sd of [-1, 1]) {
+    const R = sd === 1, i = R ? 13 : 10, waving = ex.wave && R, swinging = ex.swing != null && R, holding = holdSide && sd === holdSide;
+    if (swinging) arm(i, 2.8 - 1.9 * Math.sin(Math.min(1, ex.swing * 1.4) * Math.PI / 2), 0, 0.15);
+    else if (ex.bike) arm(i, 1.0, -sd * 0.12, 0.45);
+    else if (ac === 'pet') R ? arm(i, 1.05, 0.15 + Math.sin(at * 7) * 0.3, 0.35) : arm(i, 0.45, -0.2, 0.7);
+    else if (ac === 'shake') arm(i, 1.5 + Math.sin(at * 26) * 0.12, -sd * 0.25, 0.35);
+    else if (ac === 'dig') arm(i, 0.75 + Math.sin(at * 9) * 0.45, -sd * 0.3, 0.55);
+    else if (ac === 'plant') arm(i, 0.95 + Math.sin(at * 11 + sd) * 0.18, -sd * 0.22, 0.5);
+    else if (ac === 'water') R ? arm(i, 1.1, 0.1, 0.25) : arm(i, 0.2, -0.15, 0.4);
+    else if (ac === 'eat') R ? arm(i, 0.9, -0.35, 2.0 + Math.sin(at * 11) * 0.25) : arm(i, 0.75, 0.4, 1.3);
+    else if (ac === 'hold') arm(i, 0.2, sd * (2.7 + Math.sin(at * 5) * 0.08), 0.3);
+    else if (ac === 'roast') arm(i, 1.1 + Math.sin(at * 3) * 0.05, -sd * 0.2, 0.35);
+    else if (ac === 'fish' || ac === 'bite') { const j = ac === 'bite' ? Math.sin(at * 32) * 0.25 + 0.3 : Math.sin(T * 1.5) * 0.04; R ? arm(i, 0.85 + j, -0.25, 0.55) : arm(i, 0.8 + j, 0.45, 0.8); }
+    else if (ac === 'dance') arm(i, Math.sin(at * 3.5) * 0.3, sd * (1.7 + Math.sin(at * 7 + (R ? 0 : Math.PI)) * 0.7), 0.6 + Math.sin(at * 7) * 0.4);
+    else if (ac === 'heart') arm(i, -0.25, sd * 2.6, 1.25);
+    else if (ac === 'laugh') arm(i, 0.45 + Math.sin(at * 20) * 0.08, -sd * 0.35, 1.35);
+    else if (ac === 'clap') arm(i, 1.2, -sd * (0.15 + Math.abs(Math.sin(at * 9)) * 0.35), 0.6);
+    else if (waving) arm(i, 0.1, 2.35, 0.55 + Math.sin(T * 12) * 0.45);
+    else if (holding) arm(i, 0.15, 0.55 * sd, 0.15);
+    else if (air) arm(i, -0.35, sd * 0.85, 0.5);
+    else if (sit) arm(i, 0.55, -sd * 0.12, 0.95);
+    else if (stretch) arm(i, 0, sd * (0.12 + stretch * 2.75), 0.1);
+    else if (mv) { const p = ph + (sd > 0 ? 0 : Math.PI); arm(i, -Math.sin(p) * (run ? 0.85 : 0.42), sd * 0.09, run ? 1.35 + Math.sin(p) * 0.15 : 0.22 + Math.max(0, -Math.sin(p)) * 0.35); }
+    else arm(i, 0.03 + breath * 0.02, sd * 0.09, 0.14 + breath * 0.02);
+  }
+  g[16] = ac === 'laugh' ? -0.25 + Math.sin(at * 20) * 0.1 : ac === 'dance' ? Math.sin(at * 7) * 0.12 : ac === 'eat' ? Math.sin(at * 11) * 0.08 : ac === 'hold' ? -0.35 : crouch ? 0.3 : -stretch * 0.4 - (ex.look || 0);
+  g[17] = mv ? 0 : ac === 'pet' ? 0.18 : ac === 'dance' ? Math.sin(at * 3.5) * 0.2 : Math.sin(T * 0.7 + seed * 2) * 0.05;
+  g[18] = looka;
+  // 부드럽게: 처음엔 바로, 그다음엔 빠르게 따라가기 (도구 휘두르기는 즉시)
+  const P = mem.p, k = mem.init ? 1 - Math.exp(-dt * (mv ? 16 : 11)) : 1; mem.init = true;
+  for (let i = 0; i < POSE_N; i++) P[i] += (g[i] - P[i]) * k;
+  if (ex.swing != null) { P[13] = g[13]; P[14] = g[14]; P[15] = g[15]; }
+  if (mv && !ex.bike && !air) for (const i of [4, 5, 6, 7, 8, 9]) P[i] = g[i];
+  // ---- 그리기 ----
+  const col = hex(color), pc = LK.pc, os = LK.os, gS = man ? 1.0 : 0.95;
   if (ex.bike) { drawMesh(bikeMesh(), M.mul(M.tr(x, y, z), M.rotY(ry))); y += 0.42; }
-  const base = M.mul(M.mul(M.tr(x, y + (ex.bike ? 0 : bob + hop - crouch * 0.26), z), M.rotY(ry + (ac === 'dance' ? Math.sin(at * 2.2) * 1.4 : 0))), M.sc(0.8, 0.8, 0.8));
-  const col = hex(color), sw = air ? 0 : Math.sin(ph) * amp;
-  const hip = M.mul(base, M.tr(0, 0.58, 0));
-  // 다리 (쪼그려 앉기 · 앉기 · 점프 · 걷기)
+  const root = M.mul(M.mul(M.tr(x, y, z), M.rotY(ry + (ac === 'dance' ? Math.sin(at * 2.2) * 1.2 : 0))), M.sc(gS, gS, gS));
+  const pelvis = M.mul(M.mul(M.mul(root, M.tr(0, 0.97 + P[0], 0)), M.rotY(P[3])), M.rotZ(P[2] * 0.6));
+  const legC = os === 0 ? col : pc;
+  drawMesh(man ? B.pelvisM : B.pelvis, pelvis, os === 0 ? col : pc);
   for (const sd of [-1, 1]) {
-    const lr = ex.bike ? 1.1 + Math.sin(T * (mv ? 11 : 0) + (sd > 0 ? 0 : Math.PI)) * 0.45 : sit ? 1.45 : crouch ? (sd > 0 ? 1.25 : -0.25) : air ? (sd > 0 ? 0.7 : -0.35) : mv ? sw * sd : ac === 'dance' ? Math.max(0, Math.sin(at * 7 + (sd > 0 ? 0 : Math.PI))) * 0.6 : 0;
-    const lg = M.mul(M.mul(hip, M.tr(sd * (man ? 0.15 : 0.13), 0, 0)), M.rotX(lr)); drawMesh(figs.pants, lg, LK.pc); drawMesh(figs.shoe, lg);
+    const i = sd > 0 ? 7 : 4;
+    const th = M.mul(M.mul(M.mul(pelvis, M.tr(sd * (man ? 0.1 : 0.092), -0.03, 0)), M.rotZ(P[sd > 0 ? 21 : 20] + sd * 0.02)), M.rotX(P[i]));
+    drawMesh(man ? B.thighM : B.thigh, th, os === 0 ? SKIN : legC);
+    const kn = M.mul(M.mul(th, M.tr(0, -0.43, 0)), M.rotX(P[i + 1]));
+    drawMesh(os === 0 ? B.shinSk : B.shin, kn, os === 0 ? undefined : legC);
+    const ft = M.mul(M.mul(kn, M.tr(0, -0.42, 0)), M.rotX(-(P[i] + P[i + 1]) * 0.85 + P[i + 2]));
+    drawMesh(B.foot, ft, os === 0 ? [1.4, 0.75, 0.7] : undefined);
   }
-  // 몸
-  const rock = ac === 'shake' ? Math.sin(at * 26) * 0.07 : ac === 'dance' ? Math.sin(at * 7) * 0.16 : ac === 'laugh' ? Math.sin(at * 20) * 0.05 : 0;
-  const body = M.mul(M.mul(hip, M.rotX(-lean)), M.rotZ((mv && !air ? Math.sin(ph) * 0.04 : 0) + rock));
-  const tb = M.mul(body, M.sc(man ? 1.12 : 1, breathe, man ? 1.05 : 1));
-  drawMesh(LK.os ? figs.tops[LK.os] || figs.tops[1] : figs.torso, tb, col);
-  if (LK.os === 2) drawMesh(figs.bib, tb, LK.pc);
-  // 팔: 행동마다 다르게
-  const sh0 = man ? 0.45 : 0.4;
+  if (os === 0) drawMesh(B.skirt, M.mul(pelvis, M.tr(0, 0.08, 0)), col);
+  const breathe = 1 + breath * 0.015;
+  const chest = M.mul(M.mul(M.mul(M.mul(pelvis, M.tr(0, 0.05, 0)), M.rotY(-P[3] * 1.5)), M.rotX(-P[1])), M.rotZ(P[2]));
+  drawMesh(man ? B.torsoM : B.torsoF, M.mul(chest, M.sc(1, breathe, 1)), col);
+  if (os === 1 || os === 5) drawMesh(B.collar, chest);
+  if (os === 2) drawMesh(B.bib, chest, pc);
+  if (os === 3) drawMesh(B.hood, chest, col);
+  if (os === 4) drawMesh(B.knit, chest, col);
+  if (os === 5) drawMesh(B.jacket, chest, col);
+  // 팔
+  const shortSleeve = os === 0 || os === 2;
   for (const sd of [-1, 1]) {
-    const R = sd === 1, holding = holdSide && sd === holdSide, waving = ex.wave && R, swinging = ex.swing != null && R;
-    let A, tool = null, trel = null;
-    if (ex.bike && !swinging) A = M.mul(M.rotX(1.05), M.rotZ(-sd * 0.12));
-    else if (swinging) { A = M.rotX(2.8 - 1.9 * Math.sin(Math.min(1, ex.swing * 1.4) * Math.PI / 2)); tool = ex.tool || 'axe'; }
-    else if (ac === 'pet') A = R ? M.mul(M.rotX(1.25), M.rotZ(0.15 + Math.sin(at * 7) * 0.35)) : M.mul(M.rotX(0.5), M.rotZ(-0.2));
-    else if (ac === 'shake') A = M.mul(M.rotX(1.5 + Math.sin(at * 26) * 0.12), M.rotZ(-sd * 0.25));
-    else if (ac === 'dig') { A = M.mul(M.rotX(0.75 + Math.sin(at * 9) * 0.45), M.rotZ(-sd * 0.3)); if (R) { tool = 'shovel'; trel = M.rotX(-0.5); } }
-    else if (ac === 'plant') A = M.mul(M.rotX(1.0 + Math.sin(at * 11 + sd) * 0.18), M.rotZ(-sd * 0.25));
-    else if (ac === 'water') { A = R ? M.mul(M.rotX(1.2), M.rotZ(0.1)) : M.mul(M.rotX(0.2), M.rotZ(-0.15)); if (R) { tool = 'can'; trel = M.rotX(-1.2 + 0.5 + Math.sin(at * 4) * 0.15); } }
-    else if (ac === 'eat') A = R ? M.mul(M.rotX(2.35 + Math.sin(at * 11) * 0.22), M.rotZ(-0.5)) : M.mul(M.rotX(1.7), M.rotZ(0.45));
-    else if (ac === 'hold') A = M.rotZ(sd * (2.75 + Math.sin(at * 5) * 0.08));
-    else if (ac === 'roast') { A = M.mul(M.rotX(1.15 + Math.sin(at * 3) * 0.05), M.rotZ(-sd * 0.2)); if (R) { tool = 'stick'; trel = M.rotX(0.3); } }
-    else if (ac === 'fish' || ac === 'bite') { const j = ac === 'bite' ? Math.sin(at * 32) * 0.25 + 0.3 : Math.sin(T * 1.5) * 0.04; A = R ? M.mul(M.rotX(0.95 + j), M.rotZ(-0.25)) : M.mul(M.rotX(0.9 + j), M.rotZ(0.45)); if (R) { tool = 'rod'; trel = M.rotX(1.55); } }
-    else if (ac === 'dance') A = M.mul(M.rotZ(sd * (1.9 + Math.sin(at * 7 + (R ? 0 : Math.PI)) * 0.8)), M.rotX(Math.sin(at * 3.5) * 0.3));
-    else if (ac === 'heart') A = M.mul(M.rotZ(sd * (2.75 + Math.sin(at * 4) * 0.05)), M.rotX(-0.35));
-    else if (ac === 'laugh') A = M.mul(M.rotX(0.55 + Math.sin(at * 20) * 0.08), M.rotZ(-sd * 0.6));
-    else if (ac === 'clap') A = M.mul(M.rotX(1.4), M.rotZ(-sd * (0.12 + Math.abs(Math.sin(at * 9)) * 0.35)));
-    else if (waving) A = M.rotZ(2.6 + Math.sin(T * 12) * 0.35);
-    else if (holding) A = M.rotZ(0.75 * sd);
-    else if (air) A = M.rotZ(2.3 * sd + Math.sin(T * 9) * 0.1);
-    else if (sit) A = M.rotX(0.9);
-    else if (stretch) A = M.rotZ(sd * (0.12 + stretch * 2.7));
-    else A = M.mul(M.rotX(mv ? -sw * sd * 0.9 : Math.sin(T * 2.1 + seed) * 0.04), M.rotZ(sd * (0.12 + (mv ? 0.05 : 0))));
-    const sh = M.mul(M.mul(body, M.tr(sd * sh0, 0.88, 0)), A);
-    drawMesh(figs.arm, man ? M.mul(sh, M.sc(1.12, 1, 1.12)) : sh, col); drawMesh(figs.hand, sh);
-    if (tool && figs.tools[tool]) drawMesh(figs.tools[tool], M.mul(M.mul(sh, M.tr(0, -0.42, 0)), trel || M.tr(0, 0, 0)));
+    const R = sd === 1, i = R ? 13 : 10, swinging = ex.swing != null && R;
+    const sh = M.mul(M.mul(M.mul(chest, M.tr(sd * (man ? 0.2 : 0.175), 0.4 * breathe, 0)), M.rotX(P[i])), M.rotZ(P[i + 1]));
+    drawMesh(man ? B.upperM : B.upper, sh, col);
+    const el = M.mul(M.mul(sh, M.tr(0, -0.29, 0)), M.rotX(P[i + 2]));
+    drawMesh(shortSleeve ? B.foreSk : B.fore, el, shortSleeve ? undefined : col);
+    const hd = M.mul(el, M.tr(0, -0.25, 0));
+    drawMesh(B.hand, hd);
+    let tool = null, trel = null;
+    if (swinging) tool = ex.tool || 'axe';
+    else if (R && ac === 'dig') { tool = 'shovel'; trel = M.rotX(-0.5); }
+    else if (R && ac === 'water') { tool = 'can'; trel = M.rotX(-0.7 + Math.sin(at * 4) * 0.15); }
+    else if (R && ac === 'roast') { tool = 'stick'; trel = M.rotX(0.3); }
+    else if (R && (ac === 'fish' || ac === 'bite')) { tool = 'rod'; trel = M.rotX(1.4); }
+    if (tool && figs.tools[tool]) drawMesh(figs.tools[tool], M.mul(M.mul(M.mul(hd, M.tr(0, 0.04, 0)), M.sc(0.8, 0.8, 0.8)), trel || M.tr(0, 0, 0)));
   }
-  // 머리 (갸웃 · 두리번 · 먹을 때 오물오물 · 깜빡)
-  const tilt = mv ? 0 : ac === 'pet' ? 0.18 : ac === 'dance' ? Math.sin(at * 3.5) * 0.25 : Math.sin(T * 0.7 + seed * 2) * 0.06;
-  const nod = ac === 'laugh' ? -0.25 + Math.sin(at * 20) * 0.1 : ac === 'dance' ? Math.sin(at * 7) * 0.12 : ac === 'eat' ? Math.sin(at * 11) * 0.08 : ac === 'hold' ? -0.35 : ac === 'pet' || ac === 'plant' || ac === 'dig' ? 0.35 : stretch * -0.4;
-  const head = M.mul(M.mul(M.mul(M.mul(body, M.tr(0, 1.42 + (mv ? Math.abs(Math.sin(ph)) * 0.03 : 0), 0)), M.rotY(looka)), M.rotZ(tilt)), M.rotX(lean * 0.5 - (ex.look || 0) + nod));
-  drawMesh(figs.head2, head); drawMesh(figs.hair[LK.hs] || figs.hair[0], head, LK.hc);
-  if (!man) drawMesh(figs.blush, head);
-  drawMesh(figs.brows, man ? M.mul(head, M.sc(1.15, 1.6, 1)) : head);
+  // 목 · 머리
+  const nk = M.mul(M.mul(chest, M.tr(0, 0.45, 0)), M.rotX(P[1] * 0.4 + P[16] * 0.4));
+  drawMesh(B.neck, nk);
+  const hs = man ? 0.32 : 0.31;
+  const head = M.mul(M.mul(M.mul(M.mul(M.mul(nk, M.tr(0, 0.21, -0.01)), M.rotY(P[18])), M.rotZ(P[17])), M.rotX(P[16] * 0.6)), M.sc(hs, hs, hs));
+  drawMesh(B.head, head);
+  drawMesh(figs.hair[LK.hs] || figs.hair[0], head, LK.hc);
+  if (!man) { drawMesh(B.blush, head); drawMesh(B.lashes, head); }
+  drawMesh(man ? B.browsM : B.brows, head, LK.hc.map(v => Math.min(1, v * 0.8 + 0.1)));
   if (LK.hat && figs.hats[LK.hat]) drawMesh(figs.hats[LK.hat], head);
-  const bl = (T + seed * 1.7) % 3.6, blink = ac === 'eat' || ac === 'pet' || ac === 'laugh' || ac === 'heart' || ac === 'clap' || stretch > 0.5 ? 0.15 : bl < 0.12 ? 0.12 : 1;
-  drawMesh(figs.eyes, M.mul(head, M.sc(1, blink, 1)));
+  const bl = (T + seed * 1.7) % 3.6, blink = ac === 'eat' || ac === 'pet' || ac === 'laugh' || ac === 'heart' || ac === 'clap' || stretch > 0.5 ? 0.2 : bl < 0.12 ? 0.15 : 1;
+  drawMesh(B.eyes, M.mul(M.mul(head, M.tr(0, 0, 0)), M.sc(1, blink, 1)));
 }
 let lastPV = null;
 // 💡 가까운 등불 8개 (집 안이면 빛나는 가구)
@@ -2727,7 +2833,7 @@ function frame(tMs) {
   const shk = shake > 0 ? Math.sin(T * 55) * shake * 0.03 : 0, dip = digAnim > 0 ? Math.sin(digAnim / 0.7 * Math.PI) * 0.25 : 0;
   camP = [me3.x, me3.y, me3.z];
   if (cam3) {
-    const cp = Math.cos(me3.pitch), d = [-Math.sin(me3.yaw) * cp, Math.sin(me3.pitch), -Math.cos(me3.yaw) * cp], dist = boat ? 5 : 4.4;
+    const cp = Math.cos(me3.pitch), d = [-Math.sin(me3.yaw) * cp, Math.sin(me3.pitch), -Math.cos(me3.yaw) * cp], dist = boat ? 5 : bike ? 4 : indoor ? 3.4 : 3.5;
     let cx = me3.x - d[0] * dist, cy = me3.y + 0.25 - d[1] * dist, cz = me3.z - d[2] * dist;
     const gy = indoor ? 0.45 : Math.max(height(cx, cz), onDeck(cx, cz) ? 0.42 : -9, 0) + 0.45; if (cy < gy) cy = gy;
     if (indoor) { const B = roomB(); cx = Math.max(B.X0 + 0.4, Math.min(B.X1 - 0.4, cx)); cz = Math.max(B.Z0 + 0.4, Math.min(5.35, cz)); cy = Math.min(3.1, cy); }
