@@ -13,6 +13,8 @@ public class MainActivity : MauiAppCompatActivity
 	{
 		base.OnCreate(savedInstanceState);
 		FromWidget(Intent);
+		// 일정·근무 알림 다시 걸기 (앱 업데이트·데이터 동기화 뒤에도 맞게)
+		Task.Run(() => ScheduleAlarm.Reschedule(this));
 	}
 
 	protected override void OnNewIntent(Intent? intent)
@@ -26,6 +28,9 @@ public class MainActivity : MauiAppCompatActivity
 		base.OnPause();
 		// 앱에서 나갈 때 위젯 숫자 맞추기
 		HomeWidget.Refresh();
+		CalWidget.Refresh();
+		AgendaWidget.Refresh();
+		Task.Run(() => ScheduleAlarm.Reschedule(this));   // 동기화로 받은 일정도 알림에
 	}
 
 	/// <summary>홈 화면 위젯 버튼으로 열렸으면 내역 추가 / 영수증</summary>

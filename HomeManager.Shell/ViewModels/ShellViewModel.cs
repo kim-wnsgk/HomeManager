@@ -220,6 +220,24 @@ namespace HomeManager.Shell.ViewModels
             // 다가오는 일정 알림
             try { foreach (var a in ScheduleViewModel.Alerts().Take(5)) AlarmMgr.Set(AlarmLevel.Info, $"일정: {a}"); }
             catch (Exception ex) { Logger.Error($"일정 알림 실패: {ex.Message}"); }
+            // PC 켜 둔 동안: 일정 '10분 전' 같은 시간 알림 · 출근 알림 (30초마다 확인)
+            var noticeFrom = DateTime.Now;
+            var noticeClock = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+            noticeClock.Tick += (_, _) =>
+            {
+                var now = DateTime.Now;
+                try
+                {
+                    foreach (var n in ScheduleViewModel.Notices(noticeFrom, now))
+                    {
+                        AlarmMgr.Set(AlarmLevel.Info, $"{n.Title} — {n.Body}");
+                        System.Media.SystemSounds.Asterisk.Play();
+                    }
+                }
+                catch (Exception ex) { Logger.Error($"일정 시간 알림 실패: {ex.Message}"); }
+                noticeFrom = now;
+            };
+            noticeClock.Start();
             // 받은 부탁·상의 요청·확인할 큰 지출
             if (TogetherViewModel.PendingText() is { Length: > 0 } tp) AlarmMgr.Set(AlarmLevel.Info, $"우리 둘: {tp}");
         }

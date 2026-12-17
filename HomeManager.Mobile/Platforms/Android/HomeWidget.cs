@@ -234,8 +234,15 @@ public class HomeWidget : AppWidgetProvider
 				await HomeManager.Mobile.Pages.EntryPage.OpenAsync(new HomeManager.Mobile.ViewModels.EntryEditorVM(null, DateTime.Today, owner));
 			else if (act == ActionReceipt)
 				await HomeManager.Mobile.Services.ReceiptFlow.StartAsync(owner);
-			else if (act == ActionSchedule)
-				await HomeManager.Mobile.Services.Nav.Push(HomeManager.Mobile.Pages.SchedulePage.Create());
+			else if (act.StartsWith(ActionSchedule) || act.StartsWith("schedadd"))
+			{
+				// "schedule:2026-12-17" → 그날 일정, "schedadd:..." → 그날 새 일정
+				DateTime? day = act.Split(':') is { Length: 2 } p && DateTime.TryParse(p[1], out var d) ? d : null;
+				var page = HomeManager.Mobile.Pages.SchedulePage.Create(day);
+				await HomeManager.Mobile.Services.Nav.Push(page);
+				if (act.StartsWith("schedadd") && page.BindingContext is HomeManager.Mobile.Pages.ScheduleVM vm)
+					await HomeManager.Mobile.Services.Nav.Push(HomeManager.Mobile.Pages.ScheduleEditPage.Create(vm, null, day ?? DateTime.Today));
+			}
 		});
 	}
 }

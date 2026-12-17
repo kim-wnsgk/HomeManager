@@ -24,7 +24,15 @@ namespace HomeManager.Schedule.Views
         {
             if (sender is not FrameworkElement fe || fe.DataContext is not ScheduleDayCell cell || DataContext is not ScheduleViewModel vm) return;
             vm.PickDayCommand.Execute(cell);
-            if (e.ClickCount >= 2) vm.NewCommand.Execute(null);
+            if (e.ClickCount >= 2 && !vm.ShiftMode) vm.NewCommand.Execute(null);
+        }
+
+        // 근무 입력 중: 누른 채로 끌면 지나가는 날짜에 같은 근무를 칠함
+        private void OnDayEnter(object sender, MouseEventArgs e)
+        {
+            if (e.LeftButton != MouseButtonState.Pressed) return;
+            if (sender is not FrameworkElement fe || fe.DataContext is not ScheduleDayCell cell || DataContext is not ScheduleViewModel vm || !vm.ShiftMode) return;
+            vm.Paint(cell.Date, dragging: true);
         }
     }
 }

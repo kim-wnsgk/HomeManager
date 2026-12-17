@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="hm_widget_desc">이번 달 지출과 달력 일정을 보고 바로 내역을 추가해요</string>
+    <string name="hm_cal_widget_desc">달력에 일정과 근무(데이·이브닝·나이트)를 한눈에, 날짜를 누르면 그날 일정으로</string>
+    <string name="hm_agenda_widget_desc">오늘·다가오는 일정과 지금 근무, D-day를 작게</string>
 </resources>

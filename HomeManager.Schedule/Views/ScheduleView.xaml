@@ -6,14 +6,22 @@
     <UserControl.Resources>
         <!-- 일정 한 줄 -->
         <DataTemplate x:Key="EventRow">
-            <Button Style="{StaticResource RowButton}" ToolTip="눌러서 수정"
+            <Button Style="{StaticResource RowButton}" ToolTip="눌러서 수정 · 오른쪽 클릭: 이 날만 빼기 / D-day 고정" Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=UserControl}}"
                     Command="{Binding DataContext.EditCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
+                <Button.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="수정" Command="{Binding PlacementTarget.Tag.EditCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}"/>
+                        <MenuItem Header="이 날만 빼기 (반복 일정)" Command="{Binding PlacementTarget.Tag.SkipDayCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}"/>
+                        <MenuItem Header="완료 / 완료 취소" Command="{Binding PlacementTarget.Tag.ToggleDoneCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}"/>
+                        <MenuItem Header="📌 D-day 고정 / 풀기" Command="{Binding PlacementTarget.Tag.TogglePinCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}"/>
+                    </ContextMenu>
+                </Button.ContextMenu>
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <CheckBox IsChecked="{Binding IsChecked}" VerticalAlignment="Top" Margin="0,1,8,0" ToolTip="선택"/>
                     <Border Grid.Column="1" Width="4" CornerRadius="2" Background="{Binding Color}" Margin="0,2,10,2"/>
                     <StackPanel Grid.Column="2">
-                        <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" TextTrimming="CharacterEllipsis">
+                        <TextBlock Text="{Binding PinTitle}" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" TextTrimming="CharacterEllipsis">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
                                     <Style.Triggers>
@@ -67,6 +75,43 @@
                 </StackPanel>
             </DockPanel>
 
+            <!-- 한 줄로 추가 · 지금 근무 · D-day -->
+            <Grid DockPanel.Dock="Top" Margin="0,0,0,12">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="18"/><ColumnDefinition Width="380"/></Grid.ColumnDefinitions>
+                <StackPanel>
+                    <Grid>
+                        <TextBox Style="{StaticResource InputBox}" Text="{Binding QuickText, UpdateSourceTrigger=PropertyChanged}" Padding="34,0,10,0" FontSize="14">
+                            <TextBox.InputBindings><KeyBinding Key="Enter" Command="{Binding QuickAddCommand}"/></TextBox.InputBindings>
+                        </TextBox>
+                        <TextBlock Text="&#xE710;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Foreground="#3D63DD" Margin="12,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                        <TextBlock Text="한 줄로 추가 — 예: 내일 저녁 7시 엄마랑 저녁 · 다음주 금 치과 3시 · 매월 25일 월급" FontSize="13" Foreground="#9CA3AF" Margin="35,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                                   Visibility="{Binding QuickText, Converter={StaticResource Vis}, ConverterParameter=!}"/>
+                    </Grid>
+                    <TextBlock Text="{Binding QuickPreview}" FontSize="12" Foreground="#3D63DD" FontWeight="SemiBold" Margin="4,4,0,0" Visibility="{Binding QuickPreview, Converter={StaticResource Vis}}"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <Border CornerRadius="10" Background="#EEF0FB" Padding="12,8" Visibility="{Binding ShiftNow, Converter={StaticResource Vis}}" Margin="0,0,0,6">
+                        <TextBlock Text="{Binding ShiftNow}" FontSize="13" FontWeight="SemiBold" Foreground="#2B2F6B" TextTrimming="CharacterEllipsis"/>
+                    </Border>
+                    <ItemsControl ItemsSource="{Binding DDays}">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Command="{Binding DataContext.GoDDayCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" Cursor="Hand" Margin="0,0,6,4">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border CornerRadius="12" Background="White" BorderBrush="#E5E7EB" BorderThickness="1" Padding="9,3">
+                                                <TextBlock FontSize="12"><Run Text="📌 "/><Run Text="{Binding Title, Mode=OneWay}" Foreground="#1F2937"/><Run Text="  "/><Run Text="{Binding Text, Mode=OneWay}" FontWeight="Bold" Foreground="{Binding Color, Mode=OneWay}"/></TextBlock>
+                                            </Border>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Grid>
+
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -81,8 +126,51 @@
                             <Button Style="{StaticResource IconButton}" Content="&#xE76B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Command="{Binding PrevMonthCommand}"/>
                             <TextBlock h:DateJump.Date="{Binding SelectedDate}" FontSize="18" FontWeight="Bold" VerticalAlignment="Center" Margin="6,0" Foreground="{StaticResource TextBrush}"><Run Text="{Binding MonthLabel, Mode=OneWay}"/><Run Text=" ▾" FontSize="12" Foreground="{StaticResource SubTextBrush}"/></TextBlock>
                             <Button Style="{StaticResource IconButton}" Content="&#xE76C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Command="{Binding NextMonthCommand}"/>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource SmallButton}" Content="⚙ 근무 시간" Command="{Binding OpenShiftSettingsCommand}" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                            <Button DockPanel.Dock="Right" Command="{Binding ToggleShiftCommand}" Content="{Binding ShiftButtonText}" VerticalAlignment="Center">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource SmallButton}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ShiftMode}" Value="True">
+                                                <Setter Property="Background" Value="#3B3F8F"/><Setter Property="Foreground" Value="White"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
                             <Button Style="{StaticResource SmallButton}" Content="오늘" Command="{Binding TodayCommand}" Margin="6,0,0,0" VerticalAlignment="Center" HorizontalAlignment="Left"/>
                         </DockPanel>
+                        <!-- 근무 입력: 붓 고르기 -->
+                        <Border DockPanel.Dock="Top" CornerRadius="10" Background="#F4F5FB" Padding="10,8" Margin="0,0,0,8" Visibility="{Binding ShiftMode, Converter={StaticResource BoolVis}}">
+                            <StackPanel>
+                                <ItemsControl ItemsSource="{Binding Brushes}">
+                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Command="{Binding DataContext.SetBrushCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Id}" Cursor="Hand" Margin="0,0,6,4">
+                                                <Button.Template>
+                                                    <ControlTemplate TargetType="Button">
+                                                        <Border x:Name="b" CornerRadius="9" BorderThickness="2" BorderBrush="Transparent" Background="White" Padding="10,4">
+                                                            <StackPanel>
+                                                                <TextBlock Text="{Binding Text}" FontSize="13" FontWeight="Bold" Foreground="{Binding Color}"/>
+                                                                <TextBlock Text="{Binding Sub}" FontSize="10.5" Foreground="#6B7280"/>
+                                                            </StackPanel>
+                                                        </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <DataTrigger Binding="{Binding IsOn}" Value="True">
+                                                                <Setter TargetName="b" Property="BorderBrush" Value="{Binding Color}"/>
+                                                                <Setter TargetName="b" Property="Background" Value="#FFFDF3"/>
+                                                            </DataTrigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Button.Template>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="{Binding ShiftStat}" FontSize="11.5" Foreground="{StaticResource SubTextBrush}" Margin="2,2,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
                         <UniformGrid DockPanel.Dock="Top" Columns="7" Margin="0,0,0,4">
                             <TextBlock Text="일" TextAlignment="Center" FontSize="12" FontWeight="SemiBold" Foreground="#E5484D"/>
                             <TextBlock Text="월" TextAlignment="Center" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource SubTextBrush}"/>
@@ -93,12 +181,12 @@
                             <TextBlock Text="토" TextAlignment="Center" FontSize="12" FontWeight="SemiBold" Foreground="#3D63DD"/>
                         </UniformGrid>
                         <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource SubText}" FontSize="11" Margin="2,8,0,0"
-                                   Text="날짜를 누르면 오른쪽에 그날 일정 · 두 번 누르면 바로 추가 · 색: 남편 파랑 / 아내 분홍 / 공동 보라 / 기념일 빨강 / 병원 초록 / 여행 주황"/>
+                                   Text="날짜를 누르면 오른쪽에 그날 일정 · 두 번 누르면 바로 추가 · 오른쪽 위 색 글자 = 근무(☀️데이 🌆이브닝 🌙나이트 💤오프) · 🌙~07:30 = 전날 나이트 아침 퇴근"/>
                         <ItemsControl ItemsSource="{Binding Days}">
                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="7" Rows="6"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Margin="2" CornerRadius="8" BorderThickness="1.5" Cursor="Hand" MouseLeftButtonDown="OnDay" Background="#FAFBFC">
+                                    <Border Margin="2" CornerRadius="8" BorderThickness="1.5" Cursor="Hand" MouseLeftButtonDown="OnDay" MouseEnter="OnDayEnter" Background="#FAFBFC" ToolTip="{Binding ShiftTip}" ToolTipService.IsEnabled="{Binding HasShift}">
                                         <Border.Style>
                                             <Style TargetType="Border">
                                                 <Setter Property="BorderBrush" Value="Transparent"/>
@@ -114,6 +202,10 @@
                                         </Border.Style>
                                         <DockPanel Margin="5,3">
                                             <DockPanel DockPanel.Dock="Top">
+                                                <Border DockPanel.Dock="Right" CornerRadius="6" Background="{Binding ShiftColor}" Padding="5,0" Height="16" VerticalAlignment="Top"
+                                                        Visibility="{Binding HasShift, Converter={StaticResource BoolVis}}">
+                                                    <TextBlock FontSize="10.5" FontWeight="Bold" Foreground="White" VerticalAlignment="Center"><Run Text="{Binding ShiftIcon, Mode=OneWay}" FontSize="9"/><Run Text="{Binding ShiftCode, Mode=OneWay}"/></TextBlock>
+                                                </Border>
                                                 <TextBlock Text="{Binding Day}" FontSize="12.5">
                                                     <TextBlock.Style>
                                                         <Style TargetType="TextBlock">
@@ -127,8 +219,10 @@
                                                     </TextBlock.Style>
                                                 </TextBlock>
                                                 <TextBlock Text="{Binding Holiday}" FontSize="10" Foreground="#E5484D" Margin="4,1,0,0" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding Lunar}" FontSize="9.5" Foreground="#9CA3AF" Margin="4,2,0,0"/>
                                             </DockPanel>
                                             <StackPanel>
+                                                <TextBlock Text="{Binding Carry}" FontSize="10" FontWeight="SemiBold" Foreground="{Binding CarryColor}" Visibility="{Binding Carry, Converter={StaticResource Vis}}"/>
                                                 <ItemsControl ItemsSource="{Binding Chips}">
                                                     <ItemsControl.ItemTemplate>
                                                         <DataTemplate>
@@ -216,6 +310,7 @@
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsEditing}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
                                     <DataTrigger Binding="{Binding IsSearching}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                    <DataTrigger Binding="{Binding ShiftSettingsOpen}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
                                 </Style.Triggers>
                             </Style>
                         </DockPanel.Style>
@@ -223,8 +318,39 @@
                             <StackPanel>
                                 <DockPanel Margin="0,0,0,8">
                                     <Button DockPanel.Dock="Right" Style="{StaticResource SmallButton}" Content="＋ 이 날 추가" Command="{Binding NewCommand}"/>
-                                    <TextBlock Text="{Binding SelectedLabel}" FontSize="15" FontWeight="Bold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock FontSize="15" FontWeight="Bold" Foreground="{StaticResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"><Run Text="{Binding SelectedLabel, Mode=OneWay}"/><Run Text="  "/><Run Text="{Binding LunarLabel, Mode=OneWay}" FontSize="11" FontWeight="Normal" Foreground="#9CA3AF"/></TextBlock>
                                 </DockPanel>
+                                <!-- 그날 근무: 24시간 막대 -->
+                                <Border CornerRadius="10" Background="#F6F7FB" Padding="12,8" Margin="0,0,0,8" Visibility="{Binding DayShiftTitle, Converter={StaticResource Vis}}">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding DayShiftTitle}" FontSize="14" FontWeight="Bold" Foreground="{Binding DayShiftColor}" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding DayShiftSub}" FontSize="11.5" Foreground="{StaticResource SubTextBrush}" Visibility="{Binding DayShiftSub, Converter={StaticResource Vis}}"/>
+                                        <Grid Height="12" Margin="0,6,0,2">
+                                            <Border CornerRadius="6" Background="#E6E9F0"/>
+                                            <ItemsControl ItemsSource="{Binding DayBar}">
+                                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><Grid/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="{Binding Before}"/><ColumnDefinition Width="{Binding Width}"/><ColumnDefinition Width="{Binding After}"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <Border Grid.Column="1" CornerRadius="6" Background="{Binding Color}"/>
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </Grid>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <TextBlock Text="0시" FontSize="9.5" Foreground="#9CA3AF"/>
+                                            <TextBlock Grid.Column="1" Text="6시 🌅" FontSize="9.5" Foreground="#9CA3AF"/>
+                                            <TextBlock Grid.Column="2" Text="12시 ☀️" FontSize="9.5" Foreground="#9CA3AF"/>
+                                            <TextBlock Grid.Column="3" Text="18시 🌆" FontSize="9.5" Foreground="#9CA3AF"/>
+                                            <TextBlock Grid.Column="4" Text="24시" FontSize="9.5" Foreground="#9CA3AF"/>
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
                                 <TextBlock Style="{StaticResource EmptyText}" Text="이 날은 일정이 없어요." Visibility="{Binding DayEvents, Converter={StaticResource Vis}, ConverterParameter=!}"/>
                                 <!-- 체크 선택 → 한꺼번에 삭제 -->
                                 <DockPanel Margin="0,0,0,6" Visibility="{Binding DayEvents, Converter={StaticResource Vis}}">
@@ -266,6 +392,58 @@
                             </DockPanel>
                         </Border>
                     </DockPanel>
+
+                    <!-- 근무 시간 설정 -->
+                    <Border Style="{StaticResource Card}" Visibility="{Binding ShiftSettingsOpen, Converter={StaticResource BoolVis}}" VerticalAlignment="Top">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel Margin="0,0,4,0">
+                                <TextBlock Text="근무 시간 설정" FontSize="17" FontWeight="Bold" Foreground="{StaticResource TextBrush}"/>
+                                <TextBlock Style="{StaticResource SubText}" FontSize="11.5" TextWrapping="Wrap" Margin="0,2,0,8"
+                                           Text="병원 근무 시간에 맞게 고치세요. 퇴근이 출근보다 이르면(나이트) 다음 날 아침 퇴근으로 봐요. 동그라미를 누르면 색이 바뀌어요."/>
+                                <TextBlock Text="누구 근무표?" Style="{StaticResource FieldLabel}"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                    <RadioButton Style="{StaticResource OwnerRadio}" Content="아내" IsChecked="{Binding SOwner, Converter={StaticResource Eq}, ConverterParameter=아내}"/>
+                                    <RadioButton Style="{StaticResource OwnerRadio}" Content="남편" IsChecked="{Binding SOwner, Converter={StaticResource Eq}, ConverterParameter=남편}"/>
+                                </StackPanel>
+                                <ItemsControl ItemsSource="{Binding ShiftTypes}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border CornerRadius="10" BorderBrush="#E5E7EB" BorderThickness="1" Padding="10,8" Margin="0,0,0,8">
+                                                <StackPanel>
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="64"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                        <Button Command="{Binding NextColorCommand}" Cursor="Hand" ToolTip="색 바꾸기" VerticalAlignment="Center">
+                                                            <Button.Template><ControlTemplate TargetType="Button"><Ellipse Width="24" Height="24" Fill="{Binding Color}"/></ControlTemplate></Button.Template>
+                                                        </Button>
+                                                        <TextBox Grid.Column="1" Style="{StaticResource InputBox}" Text="{Binding Code, UpdateSourceTrigger=PropertyChanged}" MaxLength="3" Margin="8,0,0,0" Padding="4,0" HorizontalContentAlignment="Center" ToolTip="달력에 보일 짧은 글자"/>
+                                                        <TextBox Grid.Column="2" Style="{StaticResource InputBox}" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Margin="6,0,0,0"/>
+                                                        <Button Grid.Column="3" Style="{StaticResource LinkButton}" Content="지우기" Margin="6,0,0,0"
+                                                                Command="{Binding DataContext.RemoveShiftTypeCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"/>
+                                                    </Grid>
+                                                    <CheckBox Content="일하는 근무 (끄면 오프·휴가)" IsChecked="{Binding IsWork}" Margin="0,6,0,0"/>
+                                                    <Grid Visibility="{Binding IsWork, Converter={StaticResource BoolVis}}" Margin="0,4,0,0">
+                                                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="8"/><ColumnDefinition/><ColumnDefinition Width="8"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                                        <StackPanel><TextBlock Text="출근" Style="{StaticResource FieldLabel}"/><TextBox Style="{StaticResource InputBox}" h:SmartInputBehavior.Time="True" Text="{Binding Start, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
+                                                        <StackPanel Grid.Column="2"><TextBlock Text="퇴근" Style="{StaticResource FieldLabel}"/><TextBox Style="{StaticResource InputBox}" h:SmartInputBehavior.Time="True" Text="{Binding End, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
+                                                        <StackPanel Grid.Column="4"><TextBlock Text="출근 알림" Style="{StaticResource FieldLabel}"/><ComboBox ItemsSource="{Binding RemindList}" SelectedItem="{Binding Remind}"/></StackPanel>
+                                                    </Grid>
+                                                    <TextBlock Text="{Binding Preview}" FontSize="12.5" FontWeight="Bold" Foreground="{Binding Color}" Margin="0,6,0,0"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Style="{StaticResource SmallButton}" Content="＋ 근무 종류 추가 (상근·휴가 등)" Command="{Binding AddShiftTypeCommand}"/>
+                                    <Button Style="{StaticResource LinkButton}" Content="기본값으로" Command="{Binding ResetShiftTypesCommand}" Margin="10,0,0,0"/>
+                                </StackPanel>
+                                <DockPanel Margin="0,16,0,0" LastChildFill="False">
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="저장" Command="{Binding SaveShiftSettingsCommand}" Margin="8,0,0,0" Padding="20,8"/>
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Content="취소" Command="{Binding CloseShiftSettingsCommand}"/>
+                                </DockPanel>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
 
                     <!-- 편집 -->
                     <Border Style="{StaticResource Card}" Visibility="{Binding IsEditing, Converter={StaticResource BoolVis}}" VerticalAlignment="Top">
@@ -316,6 +494,21 @@
                                         <TextBox Style="{StaticResource InputBox}" h:SmartInputBehavior.Time="True" Text="{Binding EEndTime, UpdateSourceTrigger=PropertyChanged}"/>
                                     </StackPanel>
                                 </Grid>
+                                <TextBlock Text="시간 알림 (폰 알림 · PC 켜 두면 PC 알림)" Style="{StaticResource FieldLabel}" Visibility="{Binding EAllDay, Converter={StaticResource Vis}, ConverterParameter=!}"/>
+                                <ComboBox ItemsSource="{Binding RemindTimeList}" SelectedItem="{Binding ERemindTime}" Visibility="{Binding EAllDay, Converter={StaticResource Vis}, ConverterParameter=!}"/>
+                                <!-- 반복 자세히 -->
+                                <Border CornerRadius="8" Background="#F6F7FB" Padding="10,6" Margin="0,10,0,0" Visibility="{Binding EIsRepeat, Converter={StaticResource BoolVis}}">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding ERepeatHint}" FontSize="12" FontWeight="SemiBold" Foreground="#3D63DD"/>
+                                        <CheckBox Content="음력으로 해마다 (부모님 생신·제사)" IsChecked="{Binding ELunar}" Margin="0,6,0,0" Visibility="{Binding EIsYearly, Converter={StaticResource BoolVis}}"/>
+                                        <TextBlock Text="{Binding ELunarHint}" FontSize="11" Foreground="{StaticResource SubTextBrush}" Margin="20,0,0,0" Visibility="{Binding EIsYearly, Converter={StaticResource BoolVis}}"/>
+                                        <DockPanel Margin="0,6,0,0">
+                                            <CheckBox Content="반복 끝나는 날" IsChecked="{Binding EHasUntil}" VerticalAlignment="Center"/>
+                                            <DatePicker SelectedDate="{Binding EUntil}" Margin="10,0,0,0" Visibility="{Binding EHasUntil, Converter={StaticResource BoolVis}}"/>
+                                        </DockPanel>
+                                    </StackPanel>
+                                </Border>
+                                <CheckBox Content="📌 D-day로 고정 (위쪽·위젯에 남은 날 표시)" IsChecked="{Binding EPinned}" Margin="0,10,0,0"/>
                                 <Grid>
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="10"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                     <StackPanel>
@@ -323,7 +516,7 @@
                                         <TextBox Style="{StaticResource InputBox}" Text="{Binding EPlace, UpdateSourceTrigger=PropertyChanged}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">
-                                        <TextBlock Text="알림" Style="{StaticResource FieldLabel}"/>
+                                        <TextBlock Text="날짜 알림" Style="{StaticResource FieldLabel}"/>
                                         <ComboBox ItemsSource="{Binding RemindList}" SelectedItem="{Binding ERemind}"/>
                                     </StackPanel>
                                 </Grid>
@@ -331,6 +524,8 @@
                                 <TextBox Style="{StaticResource InputBox}" Text="{Binding EMemo, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap"
                                          MinHeight="60" VerticalContentAlignment="Top" Padding="10,8"/>
                                 <TextBlock Text="{Binding EError}" Foreground="{StaticResource ErrorBrush}" Margin="0,10,0,0" Visibility="{Binding EError, Converter={StaticResource Vis}}"/>
+                                <Button Style="{StaticResource LinkButton}" Content="↷ 반복 중 이 날만 빼기" Command="{Binding SkipEditCommand}" HorizontalAlignment="Left" Margin="0,10,0,0" Padding="0"
+                                        ToolTip="반복 일정에서 이 날 한 번만 빼기 (다른 날은 그대로)" Visibility="{Binding CanSkip, Converter={StaticResource BoolVis}}"/>
                                 <DockPanel Margin="0,16,0,0" LastChildFill="False">
                                     <Button DockPanel.Dock="Left" Style="{StaticResource DangerButton}" Content="삭제" Command="{Binding DeleteEditCommand}"
                                             Visibility="{Binding IsNew, Converter={StaticResource Vis}, ConverterParameter=!}"/>

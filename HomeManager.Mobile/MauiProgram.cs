@@ -47,7 +47,14 @@ public static class MauiProgram
 		HomeManager.Mobile.Platforms.Android.MlKitOcr.Register();
 		// 홈 화면 위젯: 가계부가 바뀔 때마다 숫자 다시 계산
 		AppState.Changed += HomeManager.Mobile.Platforms.Android.HomeWidget.Refresh;
-		HomeManager.Core.Services.LifeStoreEvents.Saved += f => { if (f == "schedule.json") HomeManager.Mobile.Platforms.Android.HomeWidget.Refresh(); };
+		HomeManager.Core.Services.LifeStoreEvents.Saved += f =>
+		{
+			if (f is not ("schedule.json" or "shifts.json")) return;
+			HomeManager.Mobile.Platforms.Android.HomeWidget.Refresh();
+			HomeManager.Mobile.Platforms.Android.CalWidget.Refresh();
+			HomeManager.Mobile.Platforms.Android.AgendaWidget.Refresh();
+			HomeManager.Mobile.Platforms.Android.ScheduleAlarm.Reschedule();
+		};
 #elif MACCATALYST
 		HomeManager.Mobile.Platforms.MacCatalyst.VisionOcr.Register();
 #endif

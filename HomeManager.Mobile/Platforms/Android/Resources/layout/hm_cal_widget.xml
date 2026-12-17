@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="10dp" android:background="@drawable/hm_widget_bg">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:id="@+id/cw_prev" android:layout_width="34dp" android:layout_height="30dp" android:gravity="center"
+            android:text="‹" android:textSize="20sp" android:textColor="#FF6B7280"/>
+        <TextView android:id="@+id/cw_title" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:gravity="center" android:text="일정" android:textColor="#FF1F2937" android:textSize="14sp" android:textStyle="bold" android:maxLines="1"/>
+        <TextView android:id="@+id/cw_next" android:layout_width="34dp" android:layout_height="30dp" android:gravity="center"
+            android:text="›" android:textSize="20sp" android:textColor="#FF6B7280"/>
+        <TextView android:id="@+id/cw_add" android:layout_width="30dp" android:layout_height="30dp" android:layout_marginStart="4dp" android:gravity="center"
+            android:text="＋" android:textSize="16sp" android:textStyle="bold" android:textColor="#FFFFFFFF" android:background="@drawable/hm_widget_btn_primary"/>
+    </LinearLayout>
+    <TextView android:id="@+id/cw_shift" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center"
+        android:textSize="11sp" android:textColor="#FF3B3F8F" android:maxLines="1" android:ellipsize="end" android:layout_marginBottom="2dp"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center"
+            android:text="일" android:textSize="10sp" android:textColor="#FFE5484D"/>
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center"
+            android:text="월" android:textSize="10sp" android:textColor="#FF6B7280"/>
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center"
+            android:text="화" android:textSize="10sp" android:textColor="#FF6B7280"/>
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center"
+            android:text="수" android:textSize="10sp" android:textColor="#FF6B7280"/>
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center"
+            android:text="목" android:textSize="10sp" android:textColor="#FF6B7280"/>
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center"
+            android:text="금" android:textSize="10sp" android:textColor="#FF6B7280"/>
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center"
+            android:text="토" android:textSize="10sp" android:textColor="#FF3D63DD"/>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/cw_grid" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical"/>
+</LinearLayout>
