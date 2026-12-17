@@ -2502,7 +2502,7 @@ function farmDraw(drawMesh, T) {
     }
   }
 }
-function nearNpc() { return life && life.npcs.find(n => Math.hypot(n.x - me3.x, n.z - me3.z) < 2.6); }
+function nearNpc() { return life && life.npcs.find(n => Math.hypot(n.x - me3.x, n.z - me3.z) < (n.v.shop ? 3.3 : 2.6)); }
 function nearDig() { if (!life) return null; const got = todayList('dig'); return life.digs.find(s => !got.includes(PL + ':' + s.i) && Math.hypot(s.x - me3.x, s.z - me3.z) < 1.8); }
 function nearBug() { if (!life) return null; const f = fwd(); return life.bugs.filter(b => !b.flee).map(b => ({ b, d: Math.hypot(b.x - me3.x, b.z - me3.z) })).filter(o => o.d < 2.6 && (o.d < 1.4 || ((o.b.x - me3.x) * f[0] + (o.b.z - me3.z) * f[2]) / o.d > 0.35)).sort((a, b) => a.d - b.d).map(o => o.b)[0] || null; }
 function nearTree() { if (!life) return null; let best = null, bd = 1e9; for (const t of treeList) { const d = Math.hypot(t.x - me3.x, t.z - me3.z); if (d < (t.kind === 'palm' ? 1.4 : 0.55 * t.s + 1.4) && d < bd) { bd = d; best = t; } } return best; }
@@ -3526,6 +3526,9 @@ function frame(tMs) {
   gl.clearColor(...cur.fog, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   const fov = camFx.fov, asp = W / H;
   let proj = M.persp(fov, asp, 0.1, 400);
+  { // 패널이 열려 있으면 화면 중심을 왼쪽 빈 곳으로 옮겨 내 모습이 가려지지 않게
+    const pe = document.getElementById('walkPanel'), want = pe && !pe.classList.contains('hide') && cv.clientWidth ? Math.min(0.6, (pe.offsetWidth + 12) / cv.clientWidth) : 0;
+    frame.shift = (frame.shift || 0) + (want - (frame.shift || 0)) * Math.min(1, dt * 6); if (Math.abs(frame.shift) > 0.002) { proj = proj.slice ? proj.slice() : proj; proj[8] += frame.shift; } }
   const shk = shake > 0 ? Math.sin(T * 55) * shake * 0.03 : 0, dip = digAnim > 0 ? Math.sin(digAnim / 0.7 * Math.PI) * 0.25 : 0;
   camP = [me3.x, me3.y, me3.z];
   if (cam3) {
@@ -3669,7 +3672,7 @@ function drawHud(T) {
   c.clearRect(0, 0, W, H);
   if (!drawHud.vg || drawHud.vgW !== W || drawHud.vgH !== H) { drawHud.vgW = W; drawHud.vgH = H; const g = c.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.42, W / 2, H / 2, Math.hypot(W, H) * 0.56); g.addColorStop(0, 'rgba(20,15,30,0)'); g.addColorStop(1, 'rgba(20,15,30,.28)'); drawHud.vg = g; }
   c.fillStyle = drawHud.vg; c.fillRect(0, 0, W, H);
-  const font = (s, b) => `${b ? 'bold ' : ''}${Math.round(s * k)}px 'Pretendard','Malgun Gothic',sans-serif`;
+  const dpx = W / Math.max(1, hud.clientWidth || W), font = (s, b) => `${b ? 'bold ' : ''}${Math.round(Math.max(s * k, s * 0.8 * dpx))}px 'Pretendard','Malgun Gothic',sans-serif`; // 작은 창에서도 글씨가 너무 작지 않게
   c.textAlign = 'center'; c.textBaseline = 'middle';
   // 가운데 점
   if (!cam3 && document.pointerLockElement === cv) { c.fillStyle = 'rgba(255,255,255,.75)'; c.beginPath(); c.arc(W / 2, H / 2, 2.5 * k, 0, 7); c.fill(); }
@@ -3697,11 +3700,22 @@ function drawHud(T) {
   c.fillStyle = 'rgba(0,0,0,.28)'; c.fillRect(0, 0, W, 34 * k);
   c.fillStyle = '#fff';
   const bagN = Object.values(wst().bag || {}).reduce((a, b) => a + b, 0), dexN = Object.keys(wst().dex || {}).length;
-  c.fillText(`${PLACES[PL].name} ${({ spring: '🌸', summer: '🌿', autumn: '🍁', winter: '⛄' })[SEA] || ''} (M) · ${moodManual ? MOODS[mood].name : '🕰️ ' + new Date().toTimeString().slice(0, 5)} (T)   ${CLOVER_IC[PL]} ${got}/${n}   🎒 ${bagN} · 📖 ${dexN}/${Object.keys(LIFE()).length} (I)${matLine() ? '   ' + matLine() + ' (C)' : ''}`, 14 * k, 17 * k);
+  const topL = `${PLACES[PL].name} ${({ spring: '🌸', summer: '🌿', autumn: '🍁', winter: '⛄' })[SEA] || ''} (M) · ${moodManual ? MOODS[mood].name : '🕰️ ' + new Date().toTimeString().slice(0, 5)} (T)   ${CLOVER_IC[PL]} ${got}/${n}   🎒 ${bagN} · 📖 ${dexN}/${Object.keys(LIFE()).length} (I)${matLine() ? '   ' + matLine() + ' (C)' : ''}`;
   const m = mateNear();
   c.textAlign = 'right';
   const away = !m && OH().others().find(p => p.name !== OH().me().name && p.walk && OH().now() - p.walk.at < 8000 && (p.walk.pl || 'valley') !== PL);
-  c.fillText(hand ? `🤝 ${m.name}님과 손잡고 걷는 중 💕` : m ? `👫 ${m.name}님 ${Math.round(m.d)}m` : away ? `👫 ${away.name}님은 ${PLACES[away.walk.pl || 'valley'].name}에 있어요 · M 여행` : '혼자 산책 중 · 둘이 들어오면 손잡고 걸을 수 있어요', W - 58 * k, 17 * k);
+  let topR = hand ? `🤝 ${m.name}님과 손잡고 걷는 중 💕` : m ? `👫 ${m.name}님 ${Math.round(m.d)}m` : away ? `👫 ${away.name}님은 ${PLACES[away.walk.pl || 'valley'].name}에 있어요 · M 여행` : '혼자 산책 중 · 둘이 들어오면 손잡고 걸을 수 있어요';
+  { // 위 줄: 오른쪽 단추(2D·옷장·VR)를 피하고, 좁으면 글씨를 줄이고 오른쪽 말을 짧게
+    const px = W / Math.max(1, hud.clientWidth || W), btn = [...document.querySelectorAll('#walkExit,#walkLook,#walkVR')].filter(b => b.offsetParent && b.style.display !== 'none').map(b => b.getBoundingClientRect().left).filter(x => x > 0), hr = hud.getBoundingClientRect();
+    const rEdge = btn.length ? (Math.min(...btn) - hr.left - 8) * px : W - 58 * k; let fs = 14;
+    const fit = () => { c.font = font(fs, true); return c.measureText(topL).width + (topR ? c.measureText(topR).width + 24 * k : 0) <= rEdge - 14 * k; };
+    if (!fit() && !hand && !m && !away) topR = '혼자 산책 중';
+    while (!fit() && fs > 10.5) fs -= 0.5;
+    if (!fit()) topR = '';
+    let tl = topL; c.font = font(fs, true); while (tl.length > 4 && c.measureText(tl).width > rEdge - 14 * k) tl = tl.slice(0, -2);
+    c.textAlign = 'left'; c.fillText(tl === topL ? tl : tl + '…', 14 * k, 17 * k);
+    if (topR) { c.textAlign = 'right'; c.fillText(topR, rEdge, 17 * k); }
+  }
   // 작은 지도
   const R = 58 * k, cx = indoor ? -9999 : W - R - 14 * k, cy = 34 * k + R + 12 * k, sc = R / (PL === 'valley' ? 122 : 92);
   c.fillStyle = 'rgba(255,255,255,.55)'; c.beginPath(); c.arc(cx, cy, R, 0, 7); c.fill();
@@ -3719,8 +3733,9 @@ function drawHud(T) {
   extraMap(c, cx, cy, sc, k);
   for (const s of mates3()) { c.fillStyle = s.color || '#ff8fab'; c.beginPath(); c.arc(cx + s.x * sc, cy + s.z * sc, 4 * k, 0, 7); c.fill(); }
   c.save(); c.translate(cx + me3.x * sc, cy + me3.z * sc); c.rotate(-me3.yaw); c.fillStyle = '#ff5c8a'; c.beginPath(); c.moveTo(0, -6 * k); c.lineTo(4 * k, 4 * k); c.lineTo(-4 * k, 4 * k); c.closePath(); c.fill(); c.restore();
-  // 아래: 할 수 있는 것
+  // 아래: 할 수 있는 것 (패널이 열려 있으면 왼쪽 빈 곳 가운데에)
   c.textAlign = 'center';
+  const pe = document.getElementById('walkPanel'), CX = pe && !pe.classList.contains('hide') ? (W - (pe.offsetWidth + 12) * W / Math.max(1, hud.clientWidth || W)) / 2 : W / 2, FW = CX * 2;
   let hint = '';
   const v = VIEWS.find(v => Math.hypot(v.x - me3.x, v.z - me3.z) < 3.2);
   const b = benches.find(b => Math.hypot(b.x - me3.x, b.z - me3.z) < 2.6);
@@ -3731,17 +3746,24 @@ function drawHud(T) {
   else if (b) hint = '🪑 [E] 벤치에 앉아 쉬기';
   else if (waterNear(me3.x, me3.z) || onDeck(me3.x, me3.z)) hint = '🎣 [E] 낚시하기 (물 쪽을 바라보고)';
   else if (auto) hint = '🚶 자동 산책 중 · 마우스로 둘러보세요 · R 멈춤';
-  else if (document.pointerLockElement !== cv) hint = '클릭하면 마우스로 둘러봐요 · WASD 걷기 · E 하기 · Space 점프 · V 시점 · F 먹기 · G 나무·돌 캐기 · C 만들기 · U 옷장 · B 꾸미기 · 1~5 표정 · I 가방·도감 · M 여행 · R 자동 산책 · T 시간대 · Esc 나가기';
-  if (hint) { c.font = font(14, true); const tw = c.measureText(hint).width + 30 * k; c.fillStyle = 'rgba(0,0,0,.4)'; c.fillRect(W / 2 - tw / 2, H - 50 * k, tw, 30 * k); c.fillStyle = '#fff'; c.fillText(hint, W / 2, H - 35 * k); }
+  else if (document.pointerLockElement !== cv && !panel) hint = '클릭하면 마우스로 둘러봐요 · WASD 걷기 · E 하기 · Space 점프 · V 시점 · F 먹기 · G 나무·돌 캐기 · C 만들기 · U 옷장 · B 꾸미기 · 1~5 표정 · I 가방·도감 · M 여행 · R 자동 산책 · T 시간대 · Esc 나가기';
+  if (hint) { // 넓이에 맞게 ' · ' 마디로 줄을 나눠요
+    c.font = font(14, true); const maxW = FW - 40 * k, lines = []; let ln = '';
+    for (const part of hint.split(' · ')) { const t = ln ? ln + ' · ' + part : part; if (ln && c.measureText(t).width > maxW) { lines.push(ln); ln = part; } else ln = t; }
+    if (ln) lines.push(ln);
+    const lh = 24 * k, tw = Math.min(FW - 16 * k, Math.max(...lines.map(l => c.measureText(l).width)) + 30 * k), top = H - 20 * k - lines.length * lh - 6 * k;
+    c.fillStyle = 'rgba(0,0,0,.4)'; c.fillRect(CX - tw / 2, top, tw, lines.length * lh + 6 * k); c.fillStyle = '#fff';
+    lines.forEach((l, i) => c.fillText(l, CX, top + 3 * k + lh * (i + 0.5)));
+    drawHud.hintTop = top; } else drawHud.hintTop = H - 50 * k;
   if (msg) {
     const a = 1 - Math.max(0, (performance.now() - msg.at - 2600) / 900);
     if (a <= 0) msg = null;
-    else { c.globalAlpha = a; c.font = font(16, true); c.fillStyle = 'rgba(255,255,255,.9)'; const tw = c.measureText(msg.t).width + 30 * k; c.fillRect(W / 2 - tw / 2, 54 * k, tw, 34 * k); c.fillStyle = '#4a3b36'; c.fillText(msg.t, W / 2, 71 * k); c.globalAlpha = 1; }
+    else { c.globalAlpha = a; let mf = 16; c.font = font(mf, true); const MW = indoor || CX !== W / 2 ? FW - 16 * k : W - 2 * (146 * k); while (mf > 10 && c.measureText(msg.t).width + 30 * k > MW) { mf -= 0.5; c.font = font(mf, true); } c.fillStyle = 'rgba(255,255,255,.9)'; const tw = c.measureText(msg.t).width + 30 * k; c.fillRect(CX - tw / 2, 54 * k, tw, 34 * k); c.fillStyle = '#4a3b36'; c.fillText(msg.t, CX, 71 * k); c.globalAlpha = 1; }
   }
   lifeHud(c, W, H, k, font, T);
   // 배부름 · 기운 막대
-  const bx = 14 * k, by = H - 96 * k, bw = 120 * k, bh = 10 * k;
-  [['🍎', surv.h, surv.h < 15 ? '#ff6b6b' : '#ffb347'], ['⚡', surv.e, surv.e < 10 ? '#ff6b6b' : '#7bd389']].forEach(([ic, v, col], i) => {
+  const bx = 14 * k, by = Math.min(H - 96 * k, (drawHud.hintTop || H) - 44 * k), bw = 120 * k, bh = 10 * k;
+  if (!dlg) [['🍎', surv.h, surv.h < 15 ? '#ff6b6b' : '#ffb347'], ['⚡', surv.e, surv.e < 10 ? '#ff6b6b' : '#7bd389']].forEach(([ic, v, col], i) => {
     const y = by + i * 18 * k;
     c.globalAlpha = 1; c.textAlign = 'left'; c.font = `${Math.round(12 * k)}px 'Segoe UI Emoji',sans-serif`; c.fillStyle = '#fff'; c.fillText(ic, bx, y + bh / 2);
     c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(bx + 18 * k, y, bw, bh); c.fillStyle = col; c.fillRect(bx + 18 * k, y, bw * v / 100, bh);

@@ -30,6 +30,7 @@ main { flex: 1; display: flex; min-height: 0; }
 #stage { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 12px; min-width: 0; position: relative; }
 #game {
   max-width: 100%; max-height: calc(100vh - 140px);
+  width: 100%; height: auto;
   border-radius: 16px; box-shadow: 0 8px 30px rgba(120, 80, 60, .18);
   image-rendering: auto; background: #9fd88f;
 }
@@ -38,10 +39,12 @@ main { flex: 1; display: flex; min-height: 0; }
   background: #fff; padding: 3px 14px; border-radius: 999px; visibility: hidden;
 }
 #hint.show { visibility: visible; }
-#chatbar { display: flex; gap: 8px; margin-top: 6px; width: min(880px, 100%); }
-#chatIn { flex: 1; border: 1px solid var(--line); border-radius: 999px; padding: 8px 14px; font: inherit; outline: none; }
+#chatbar { display: flex; gap: 6px; margin-top: 6px; width: min(100%, 1320px, calc((100vh - 150px) * 1.5714)); justify-content: center; }
+#chatIn { flex: 1 1 160px; min-width: 120px; border: 1px solid var(--line); border-radius: 999px; padding: 8px 14px; font: inherit; outline: none; }
 #chatIn:focus { border-color: var(--pink); }
-#emotes { display: flex; gap: 2px; }
+#emotes { display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+#emotes button { flex: 0 0 auto; }
+#chatbar .icon-btn.big { flex: 0 0 auto; }
 #emotes button { border: none; background: #fff; border-radius: 8px; font-family: var(--emoji); font-size: 18px; width: 34px; }
 #emotes button:hover { background: #fde4ea; }
 
@@ -97,7 +100,7 @@ aside { width: 330px; background: #fff; border-left: 1px solid var(--line); disp
 .shopcat { margin-top: 12px; }
 .shopcat h3 { margin-top: 6px; }
 
-#toasts { position: fixed; top: 60px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; z-index: 50; pointer-events: none; }
+#toasts { position: fixed; top: calc(var(--hdrH, 52px) + 8px); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; z-index: 50; pointer-events: none; }
 .toast { background: rgba(74, 59, 54, .92); color: #fff; padding: 8px 16px; border-radius: 999px; font-size: 14px; animation: toastIn .4s cubic-bezier(.2, 1.5, .4, 1); }
 @keyframes toastIn { from { transform: translateY(-16px) scale(.85); opacity: 0; } }
 .toast.err { background: rgba(200, 70, 80, .95); }
@@ -127,7 +130,7 @@ aside { width: 330px; background: #fff; border-left: 1px solid var(--line); disp
 .lovebar { display: inline-block; width: 54px; height: 6px; background: #fff; border-radius: 99px; overflow: hidden; }
 .lovebar i { display: block; height: 100%; background: linear-gradient(90deg, #ffb3c6, #ff6f91); width: 0; }
 #ddayPill:empty, #weatherPill:empty { display: none; }
-#canvasWrap { position: relative; max-width: 100%; }
+#canvasWrap { position: relative; max-width: 100%; width: min(100%, 1320px, calc((100vh - 150px) * 1.5714)); }
 #flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; border-radius: 16px; transition: opacity .4s; }
 #flash.on { opacity: .85; transition: none; }
 .icon-btn.big { width: 40px; height: 34px; font-size: 18px; background: #fff; }
@@ -321,14 +324,14 @@ button.link { border: none; background: none; padding: 0 4px; cursor: pointer; c
 /* 3D 산책: 가방 · 도감 · 주민 창 */
 #walkPanel { position: absolute; top: 44px; right: 12px; bottom: 12px; width: min(420px, 62%); min-width: 300px; background: rgba(255,250,244,.97); border-radius: 16px; box-shadow: 0 8px 30px rgba(0,0,0,.25); display: flex; flex-direction: column; overflow: hidden; z-index: 2; animation: tabIn .25s ease; }
 #walkPanel.hide { display: none; }
-#walkPanel .wp-head { display: flex; gap: 4px; padding: 8px; background: #fde8ee; }
+#walkPanel .wp-head { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 40px 8px 8px; background: #fde8ee; position: relative; }
 #walkPanel .wp-head button { white-space: nowrap; border: none; border-radius: 10px; padding: 5px 8px; background: #fff; cursor: pointer; font: inherit; font-size: 13px; }
 #walkPanel .wp-head button.on { background: #ff8fab; color: #fff; font-weight: 700; }
-#walkPanel .wp-head .x { margin-left: auto; }
+#walkPanel .wp-head .x { position: absolute; top: 8px; right: 8px; width: 26px; padding: 5px 0; }
 #walkPanel .wp-body { flex: 1; overflow-y: auto; padding: 10px; }
 #walkPanel .wp-foot { padding: 6px 10px; font-size: 12px; color: #9a8178; background: #fbf3ee; }
 #walkPanel h4 { margin: 10px 0 6px; font-size: 14px; color: #6a4a40; } #walkPanel h4 span { color: #c08a9a; font-weight: 400; }
-#walkPanel .wp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+#walkPanel .wp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 6px; }
 #walkPanel .wp-it { background: #fff; border-radius: 10px; padding: 6px 4px; text-align: center; font-size: 12px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 #walkPanel .wp-it .ic { font-family: var(--emoji); font-size: 26px; }
 #walkPanel .wp-it span { color: #9a8178; font-size: 11px; }
@@ -354,3 +357,6 @@ button.link { border: none; background: none; padding: 0 4px; cursor: pointer; c
 /* 3D 주민 편지 */
 .wp-fr.vm { background: #fff8ec; border-radius: 10px; padding: 6px 8px; margin-bottom: 6px; }
 .wp-fr.vm .vm-btn { margin-top: 5px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+
+.loginKeys { line-height: 1.7; text-align: center; margin-top: 10px; }
+.loginKeys b { color: #7a5a68; font-weight: 600; }
