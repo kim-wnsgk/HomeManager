@@ -1056,12 +1056,12 @@ function openWalk() {
   if (!localStorage.getItem('ourhome.look')) setTimeout(() => { if (open && !panel) { openPanel('look'); say('👗 처음이네요! 남자·여자, 머리·옷·모자를 골라요 (나중에 U 키나 👗)'); } }, 1200);
   ambience(true);
   lastT = performance.now();
-  cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
+  cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); xrSetup();
 }
 function closeWalk() {
   if (!open) return;
   localStorage.setItem('ourhome.main3d', '0'); setTimeout(() => { if (!open) OH().toast('🌳 3D 세상 버튼으로 언제든 돌아가요'); }, 100);
-  open = false; keys.clear(); me3.sit = null; closePanel(); if (boat) { boats[PL] = { x: boat.x, z: boat.z, yaw: boat.yaw }; boat = null; const s = shoreNear(); if (s) { me3.x = s[0]; me3.z = s[1]; } else { const p = pathPt(Math.PI / 2); me3.x = p[0]; me3.z = p[1]; } } fishing = null; dlg = null;
+  open = false; if (SND.on) SND.out.gain.setTargetAtTime(0, SND.a.currentTime, 0.2); keys.clear(); me3.sit = null; closePanel(); if (boat) { boats[PL] = { x: boat.x, z: boat.z, yaw: boat.yaw }; boat = null; const s = shoreNear(); if (s) { me3.x = s[0]; me3.z = s[1]; } else { const p = pathPt(Math.PI / 2); me3.x = p[0]; me3.z = p[1]; } } fishing = null; dlg = null;
   if (document.pointerLockElement === cv) document.exitPointerLock();
   document.getElementById('walk').classList.add('hide');
   ambience(false);
@@ -1730,8 +1730,13 @@ function lightMat(sun, cx, cz, D = 90, n = 1) {
   return M.mul(ortho, view);
 }
 function shadowPass(sun, T, dtReal) {
+  if (xrView && !xrView.first) { shRec = false; return; }
+  const sci = gl.isEnabled(gl.SCISSOR_TEST); if (sci) gl.disable(gl.SCISSOR_TEST);
+  try { shadowPass0(sun, T, dtReal); } finally { if (sci) gl.enable(gl.SCISSOR_TEST); if (xrView) { gl.bindFramebuffer(gl.FRAMEBUFFER, xrView.fb); gl.viewport(...xrView.vp); } }
+}
+function shadowPass0(sun, T, dtReal) {
   // 느린 PC면 알아서 가볍게
-  if (gfxHi && dtReal > 0.05) { slowT += dtReal; if (slowT > 6) { gfxHi = false; localStorage.setItem('ourhome.gfx', 'lo'); say('⚡ 화면이 느려서 그래픽을 가볍게 바꿨어요 · 0 키로 다시 좋게'); } } else slowT = Math.max(0, slowT - dtReal * 0.5);
+  if (gfxHi && !xrS && dtReal > 0.05) { slowT += dtReal; if (slowT > 6) { gfxHi = false; localStorage.setItem('ourhome.gfx', 'lo'); say('⚡ 화면이 느려서 그래픽을 가볍게 바꿨어요 · 0 키로 다시 좋게'); } } else slowT = Math.max(0, slowT - dtReal * 0.5);
   const want = !gfxHi ? 0 : indoor ? 0.75 : sun[1] > 0.06 ? Math.min(1, (sun[1] - 0.06) * 6) * (1 - cur.stars) : 0;
   shK += (want - shK) * 0.1;
   shList = shNext; shNext = []; shRec = shK > 0.01;
@@ -1756,11 +1761,12 @@ function shadowPass(sun, T, dtReal) {
 // 🎬 화면 후처리: 빛 번짐 · 해 빛줄기 · 색감 · 가장자리 매끄럽게 · 비네트 (좋은 그래픽일 때)
 let PP = null, ppOn = false, ppSun = [0, 0, 0];
 const VS_Q = `attribute vec2 aP; varying vec2 vU; void main(){ vU = aP * 0.5 + 0.5; gl_Position = vec4(aP, 0.0, 1.0); }`;
-const FS_BRIGHT = `precision mediump float; varying vec2 vU; uniform sampler2D uTex; uniform vec2 uPx;
+const FS_BRIGHT = `precision mediump float; varying vec2 vU; uniform sampler2D uTex; uniform vec2 uPx; uniform float uNight;
 void main(){ vec3 c = vec3(0.0);
   for (int i = -1; i <= 1; i += 2) for (int j = -1; j <= 1; j += 2) c += texture2D(uTex, vU + vec2(float(i), float(j)) * uPx).rgb;
   c *= 0.25; float l = dot(c, vec3(0.299, 0.587, 0.114));
-  gl_FragColor = vec4(c * smoothstep(0.66, 0.98, l), 1.0); }`;
+  float mx = max(c.r, max(c.g, c.b)), sat = (mx - min(c.r, min(c.g, c.b))) / max(mx, 0.001);
+  gl_FragColor = vec4(c * smoothstep(0.8, 1.0, l) * clamp(sat * 2.5 + uNight * 1.2, 0.08, 1.0), 1.0); }`;
 const FS_BLUR = `precision mediump float; varying vec2 vU; uniform sampler2D uTex; uniform vec2 uDir;
 void main(){ vec3 c = texture2D(uTex, vU).rgb * 0.227;
   c += (texture2D(uTex, vU + uDir * 1.385).rgb + texture2D(uTex, vU - uDir * 1.385).rgb) * 0.316;
@@ -1784,7 +1790,7 @@ void main(){
   }
   // 빛 번짐
   vec3 bl = texture2D(uBloom, vU).rgb;
-  col += bl * (0.55 + uNight * 0.5);
+  col += bl * (0.55 + uNight * 0.6);
   // 해 빛줄기 (해가 화면 안이나 가까이 있을 때)
   if (uSunP.z > 0.0) {
     vec2 d = (uSunP.xy - vU) / 24.0; vec2 p = vU; float w = 1.0; vec3 r = vec3(0.0);
@@ -1832,7 +1838,7 @@ function ppEnd(T) {
   const P = PP, bindT = (u, unit, t) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(u, unit); };
   gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
   gl.bindFramebuffer(gl.FRAMEBUFFER, P.br.fb); gl.viewport(0, 0, P.w4, P.h4);
-  ppQuad(P.pb, u => { bindT(u.uTex, 0, P.sc.t); gl.uniform2f(u.uPx, 1 / P.W, 1 / P.H); });
+  ppQuad(P.pb, u => { bindT(u.uTex, 0, P.sc.t); gl.uniform2f(u.uPx, 1 / P.W, 1 / P.H); gl.uniform1f(u.uNight, Math.max(cur.stars || 0, indoor ? 0.6 : 0)); });
   gl.bindFramebuffer(gl.FRAMEBUFFER, P.b1.fb); ppQuad(P.pl, u => { bindT(u.uTex, 0, P.br.t); gl.uniform2f(u.uDir, 1.6 / P.w4, 0); });
   gl.bindFramebuffer(gl.FRAMEBUFFER, P.b2.fb); ppQuad(P.pl, u => { bindT(u.uTex, 0, P.b1.t); gl.uniform2f(u.uDir, 0, 1.6 / P.h4); });
   gl.bindFramebuffer(gl.FRAMEBUFFER, P.b1.fb); ppQuad(P.pl, u => { bindT(u.uTex, 0, P.b2.t); gl.uniform2f(u.uDir, 3.2 / P.w4, 0); });
@@ -1885,7 +1891,8 @@ function ambience(on) {
   } catch (e) { }
 }
 function chime(i) { const o = OH(); if (!o.sound()) return; try { const a = o.audio(); o.tone([523.3, 587.3, 659.3, 784, 880, 1046.5, 1174.7][i % 7], a.currentTime + 0.02, 1.2, 0.05, 'triangle'); } catch (e) { } }
-function footstep() { const o = OH(); if (!o.sound()) return; try { const a = o.audio(); o.tone(90 + Math.random() * 40, a.currentTime, 0.08, 0.025, 'triangle'); } catch (e) { } }
+let stepSide = 1;
+function footstep() { try { const sf = surfaceAt(me3.x, me3.z); footstepSnd(sf, keys.has('shift') ? 1.3 : 1); stepSide = -stepSide; if ((sf === 'snow' || sf === 'sand') && me3.jy === 0) { const fx = -Math.sin(me3.face), fz = -Math.cos(me3.face); addPrint(me3.x + fx * 0.42, me3.z + fz * 0.42, me3.face, stepSide); addPrint(me3.x - fx * 0.42, me3.z - fz * 0.42, me3.face, -stepSide); } if (sf === 'water') addSplash(me3.x, Math.max(0.05, groundY(me3.x, me3.z)) + 0.05, me3.z, 9, 0.55); } catch (e) { } }
 
 // ---------- 움직임 ----------
 const fwd = () => [-Math.sin(me3.yaw), 0, -Math.cos(me3.yaw)];
@@ -1940,7 +1947,7 @@ function update(dt) {
   const spd = Math.hypot(me3.vx, me3.vz);
   survTick(dt, spd, running && spd > 4);
   me3.bob += spd * dt * 2.2;
-  stepAcc += spd * dt; if (stepAcc > (boat ? 2.6 : 1.7)) { stepAcc = 0; if (boat) plop(0.2); else footstep(); }
+  stepAcc += spd * dt; if (stepAcc > (boat ? 2.6 : 1.7)) { stepAcc = 0; if (boat) { plop(0.2); addSplash(me3.x + Math.cos(me3.face) * 0.9, 0.1, me3.z - Math.sin(me3.face) * 0.9, 6, 0.5); } else footstep(); }
   if (boat) { boat.x = me3.x; boat.z = me3.z; if (spd > 0.3) { const want = Math.atan2(-me3.vx, -me3.vz); let dd = want - boat.yaw; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); boat.yaw += dd * Math.min(1, dt * 2); } }
   if (me3.sit) { me3.x = lerp(me3.x, me3.sit.x, dt * 4); me3.z = lerp(me3.z, me3.sit.z, dt * 4); }
   const eye = me3.sit ? 1.15 : 1.65;
@@ -3288,31 +3295,258 @@ function drawFPHands(drawMesh, T) {
     drawMesh(B.hand, M.mul(M.mul(fm, M.tr(0, -0.25, 0)), M.rotY(sd * 0.4)));
   }
 }
+// 🔊 입체 소리: 물소리·바람·새·풀벌레·모닥불이 방향과 거리에 따라 들려요 · 발소리는 바닥에 따라
+const SND = { on: false, t: 0, birdT: 2, crT: 0, fireT: 0 };
+window.__snd = () => ({ prints: prints.length, on: SND.on, st: SND.a && SND.a.state, surf: surfaceAt(me3.x, me3.z), water: SND.on ? +SND.water.g.gain.value.toFixed(3) : 0, wind: SND.on ? +SND.wind.g.gain.value.toFixed(3) : 0 });
+function sndNoise(a) {
+  if (SND.noise) return SND.noise;
+  const n = a.sampleRate * 2, b = a.createBuffer(1, n, a.sampleRate), d = b.getChannelData(0); let p = 0;
+  for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; p = 0.97 * p + 0.03 * w; d[i] = w * 0.5 + p * 2.2; }
+  return (SND.noise = b);
+}
+function sndPanner(a, ref = 3, max = 60) { const p = a.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = ref; p.maxDistance = max; p.rolloffFactor = 1.2; return p; }
+function sndSetPos(p, x, y, z, a) { if (p.positionX) { p.positionX.setTargetAtTime(x, a.currentTime, 0.1); p.positionY.setTargetAtTime(y, a.currentTime, 0.1); p.positionZ.setTargetAtTime(z, a.currentTime, 0.1); } else p.setPosition(x, y, z); }
+function sndLoop(a, type, f, q, panned) {
+  const s = a.createBufferSource(); s.buffer = sndNoise(a); s.loop = true; s.loopStart = Math.random();
+  const fl = a.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q;
+  const g = a.createGain(); g.gain.value = 0; s.connect(fl); fl.connect(g);
+  let pn = null; if (panned) { pn = sndPanner(a, 4, 80); g.connect(pn); pn.connect(SND.out); } else g.connect(SND.out);
+  s.start(); return { s, fl, g, pn };
+}
+function sndStart() {
+  const o = OH(); let a; try { a = o.audio(); } catch (e) { return false; }
+  if (a.state === 'suspended') return false;
+  SND.a = a; SND.out = a.createGain(); SND.out.gain.value = 0; SND.out.connect(a.destination);
+  SND.water = sndLoop(a, 'bandpass', 900, 0.7, true);
+  SND.water2 = sndLoop(a, 'highpass', 2200, 0.5, true);
+  SND.wind = sndLoop(a, 'lowpass', 380, 0.9, false);
+  SND.on = true; return true;
+}
+// 가장 가까운 물 위치
+function sndWaterPt() {
+  if (indoor || SPECIAL3()) return null;
+  let best = null; const me = [me3.x, me3.z];
+  const take = (x, z, k) => { const d = Math.hypot(x - me[0], z - me[1]) / k; if (!best || d < best.d) best = { x, z, d, k }; };
+  if (PL === 'beach') take(me3.x, Math.min(me3.z, 2), 2.2);
+  else { const dx = me3.x - LAKE.x, dz = me3.z - LAKE.z, l = Math.hypot(dx / 1.2, dz) || 1, r = 15 * LAKE.r; take(LAKE.x + dx / l * r * 1.2 / 1.2, LAKE.z + dz / l * r, 0.8); }
+  if (PL === 'valley' && me3.x < -50) {
+    let m = null; for (let i = 0; i + 1 < STREAM3.length; i++) { const [ax, az] = STREAM3[i], [bx, bz] = STREAM3[i + 1], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((me[0] - ax) * dx + (me[1] - az) * dz) / (dx * dx + dz * dz))), x = ax + dx * t, z = az + dz * t, d = Math.hypot(x - me[0], z - me[1]); if (!m || d < m.d) m = { x, z, d }; }
+    if (m) take(m.x, m.z, 1.6);
+  }
+  return best;
+}
+function sndTick(dt, T) {
+  const o = OH();
+  if (!SND.on) { if (o.sound() && open) sndStart(); if (!SND.on) return; }
+  const a = SND.a, now = a.currentTime, want = o.sound() && open ? 1 : 0;
+  SND.out.gain.setTargetAtTime(want * 0.9, now, 0.4);
+  if (!want) return;
+  // 듣는 사람 (카메라 방향)
+  const L = a.listener, yaw = camFx.yaw == null ? me3.yaw : camFx.yaw, fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+  if (L.positionX) { L.positionX.value = camP[0]; L.positionY.value = camP[1]; L.positionZ.value = camP[2]; L.forwardX.value = fx; L.forwardY.value = 0; L.forwardZ.value = fz; L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0; }
+  else { L.setPosition(camP[0], camP[1], camP[2]); L.setOrientation(fx, 0, fz, 0, 1, 0); }
+  // 물
+  const wp = sndWaterPt(), night = cur.stars || 0;
+  if (wp) {
+    const sea = PL === 'beach', st = wp.k === 1.6, wave = sea ? 0.55 + 0.45 * Math.sin(T * 0.55) : st ? 0.8 + 0.2 * Math.sin(T * 7.3) * Math.sin(T * 3.1) : 0.6;
+    sndSetPos(SND.water.pn, wp.x, groundY(wp.x, wp.z) + 0.2, wp.z, a); sndSetPos(SND.water2.pn, wp.x, groundY(wp.x, wp.z) + 0.2, wp.z, a);
+    SND.water.fl.frequency.setTargetAtTime(sea ? 520 + wave * 380 : st ? 1100 + Math.sin(T * 5.7) * 300 : 700, now, 0.1);
+    SND.water.g.gain.setTargetAtTime((sea ? 0.5 : st ? 0.32 : 0.12) * wave, now, 0.2);
+    SND.water2.g.gain.setTargetAtTime((sea ? 0.06 * wave * wave : st ? 0.07 : 0.015), now, 0.2);
+  } else { SND.water.g.gain.setTargetAtTime(0, now, 0.3); SND.water2.g.gain.setTargetAtTime(0, now, 0.3); }
+  // 바람: 높은 곳·눈마을·산은 더 세게
+  const hi = indoor ? 0 : Math.max(0, groundY(me3.x, me3.z) - 2) * 0.06, gust = 0.5 + 0.5 * Math.sin(T * 0.23) * Math.sin(T * 0.61 + 1);
+  const wv = indoor ? 0.015 : (0.05 + hi + (PL === 'snow' || PL === 'mount' ? 0.06 : 0) + (cur.rain ? 0.05 : 0)) * (0.4 + gust);
+  SND.wind.g.gain.setTargetAtTime(Math.min(0.35, wv), now, 0.5); SND.wind.fl.frequency.setTargetAtTime(260 + gust * 420 + hi * 900, now, 0.5);
+  if (indoor || SPECIAL3()) return;
+  // 새 (낮) · 풀벌레 (밤)
+  SND.birdT -= dt;
+  if (SND.birdT < 0 && night < 0.5 && PL !== 'snow') {
+    SND.birdT = 1.5 + Math.random() * 4.5;
+    const an = Math.random() * 6.283, r = 6 + Math.random() * 18; sndBird(a, me3.x + Math.cos(an) * r, groundY(me3.x, me3.z) + 4 + Math.random() * 4, me3.z + Math.sin(an) * r, PL === 'beach');
+  }
+  SND.crT -= dt;
+  if (SND.crT < 0 && night > 0.5 && SEA !== 'winter' && PL !== 'snow') { SND.crT = 0.6 + Math.random() * 1.6; const an = Math.random() * 6.283, r = 3 + Math.random() * 10; sndCricket(a, me3.x + Math.cos(an) * r, groundY(me3.x, me3.z) + 0.2, me3.z + Math.sin(an) * r); }
+  // 모닥불 타닥
+  if (camp && Math.hypot(camp[0] - me3.x, camp[2] - me3.z) < 18) { SND.fireT -= dt; if (SND.fireT < 0) { SND.fireT = 0.05 + Math.random() * 0.3; sndClick(a, camp[0], camp[1] + 0.4, camp[2], 0.05 + Math.random() * 0.12, 2400 + Math.random() * 2500); } }
+}
+function sndAt(a, x, y, z, ref = 3) { const p = sndPanner(a, ref, 70); sndSetPos(p, x, y, z, a); p.connect(SND.out); return p; }
+function sndBird(a, x, y, z, gull) {
+  const p = sndAt(a, x, y, z, 5), t0 = a.currentTime, n = gull ? 2 : 2 + Math.floor(Math.random() * 5), base = gull ? 900 : 2600 + Math.random() * 1800;
+  for (let i = 0; i < n; i++) {
+    const o = a.createOscillator(), g = a.createGain(), t = t0 + i * (gull ? 0.32 : 0.11 + Math.random() * 0.06), len = gull ? 0.28 : 0.07 + Math.random() * 0.06;
+    o.type = gull ? 'sawtooth' : 'sine'; o.frequency.setValueAtTime(base * (gull ? 1 : 1 + Math.random() * 0.3), t); o.frequency.exponentialRampToValueAtTime(base * (gull ? 0.7 : 1.35 + Math.random() * 0.4), t + len);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gull ? 0.035 : 0.06, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0005, t + len);
+    if (gull) { const f = a.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1800; o.connect(f); f.connect(g); } else o.connect(g);
+    g.connect(p); o.start(t); o.stop(t + len + 0.02);
+  }
+}
+function sndCricket(a, x, y, z) {
+  const p = sndAt(a, x, y, z, 2), t0 = a.currentTime, f = 4200 + Math.random() * 600;
+  for (let i = 0; i < 3; i++) { const o = a.createOscillator(), g = a.createGain(), t = t0 + i * 0.07; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.025, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0003, t + 0.045); o.connect(g); g.connect(p); o.start(t); o.stop(t + 0.06); }
+}
+function sndClick(a, x, y, z, vol, f) {
+  const p = sndAt(a, x, y, z, 2), s = a.createBufferSource(); s.buffer = sndNoise(a); const fl = a.createBiquadFilter(); fl.type = 'bandpass'; fl.frequency.value = f; fl.Q.value = 1.2;
+  const g = a.createGain(), t = a.currentTime; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.04);
+  s.connect(fl); fl.connect(g); g.connect(p); s.start(t, Math.random()); s.stop(t + 0.05);
+}
+// 바닥 종류
+function surfaceAt(x, z) {
+  if (indoor) return 'wood';
+  if (onBridge(x, z) != null || onDeck(x, z)) return 'wood';
+  if (PL === 'muse') return 'stone'; if (PL === 'cave' || PL === 'dgn') return 'stone';
+  const h = height(x, z);
+  if (h < 0.25) return 'water';
+  if (PL === 'beach' && z < 30) return 'sand';
+  if (PL === 'snow' || (SEA === 'winter' && PL !== 'beach' && pathDist(x, z) > 1.6)) return 'snow';
+  if (pathDist(x, z) < 1.8 || trailD(x, z) < 1.4) return 'dirt';
+  return 'grass';
+}
+function footstepSnd(kind, vol = 1) {
+  const o = OH(); if (!o.sound()) return; let a; try { a = o.audio(); } catch (e) { return; }
+  const P = { grass: [1400, 0.6, 0.09, 0.07, 'bandpass'], dirt: [600, 0.8, 0.07, 0.09, 'lowpass'], snow: [2600, 0.5, 0.16, 0.06, 'bandpass'], sand: [3200, 0.4, 0.13, 0.05, 'highpass'], wood: [350, 1.5, 0.07, 0.14, 'bandpass'], stone: [900, 1.2, 0.05, 0.12, 'bandpass'], water: [1500, 0.7, 0.22, 0.09, 'bandpass'] }[kind] || [800, 1, 0.08, 0.08, 'lowpass'];
+  const t = a.currentTime, s = a.createBufferSource(); s.buffer = sndNoise(a); s.playbackRate.value = 0.8 + Math.random() * 0.4;
+  const fl = a.createBiquadFilter(); fl.type = P[4]; fl.frequency.value = P[0] * (0.85 + Math.random() * 0.3); fl.Q.value = P[1];
+  const g = a.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(P[3] * vol, t + (kind === 'snow' ? 0.03 : 0.008)); g.gain.exponentialRampToValueAtTime(0.0005, t + P[2]);
+  s.connect(fl); fl.connect(g); g.connect(a.destination); s.start(t, Math.random() * 1.5); s.stop(t + P[2] + 0.05);
+  if (kind === 'wood') { const oc = a.createOscillator(), g2 = a.createGain(); oc.frequency.value = 140 + Math.random() * 30; g2.gain.setValueAtTime(0.05 * vol, t); g2.gain.exponentialRampToValueAtTime(0.0005, t + 0.09); oc.connect(g2); g2.connect(a.destination); oc.start(t); oc.stop(t + 0.1); }
+  if (kind === 'water') { for (let i = 0; i < 2; i++) { const oc = a.createOscillator(), g2 = a.createGain(), tt = t + 0.02 + i * 0.05; oc.frequency.setValueAtTime(500 + Math.random() * 400, tt); oc.frequency.exponentialRampToValueAtTime(1200, tt + 0.06); g2.gain.setValueAtTime(0.02 * vol, tt); g2.gain.exponentialRampToValueAtTime(0.0003, tt + 0.07); oc.connect(g2); g2.connect(a.destination); oc.start(tt); oc.stop(tt + 0.08); } }
+}
+// 🕊️ 살아있는 세상: 하늘을 도는 새 떼 · 눈/모래 위 발자국 · 물보라
+let prints = [], splash = [], flocks = null, flockPl = '';
+function addPrint(x, z, face, side) { prints.push({ x: x + Math.cos(face) * side * 0.13, z: z - Math.sin(face) * side * 0.13, f: face, t: nowT, pl: PL }); if (prints.length > 160) prints.shift(); }
+function addSplash(x, y, z, n = 14, pow = 1) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, s = (0.6 + Math.random() * 1.6) * pow; splash.push({ x, y, z, vx: Math.cos(a) * s, vz: Math.sin(a) * s, vy: (2 + Math.random() * 2.5) * pow, t: 0 }); } if (splash.length > 300) splash.splice(0, splash.length - 300); }
+function birdMeshes() {
+  if (figs.bird3) return figs.bird3;
+  const body = mk3(q => { q.sphere(0, 0, 0, 0.09, [1, 1, 1], 0.8, 8, 0.8); q.sphere(0, 0.03, -0.1, 0.055, [1, 1, 1], 1, 8); q.box(0, 0.02, -0.17, 0.025, 0.02, 0.05, [1, 0.75, 0.3]); q.box(0, 0, 0.13, 0.08, 0.01, 0.1, [0.85, 0.85, 0.85]); });
+  const wing = mk3(q => { q.tri([0, 0, -0.05], [0.32, 0.02, 0.02], [0, 0, 0.07], [1, 1, 1]); q.tri([0, 0, -0.05], [0, 0, 0.07], [0.32, 0.02, 0.02], [0.9, 0.9, 0.9]); });
+  return (figs.bird3 = { body, wing });
+}
+function flocksInit() {
+  flockPl = PL; flocks = [];
+  if (SPECIAL3() || indoor) return;
+  const n = PL === 'snow' ? 1 : 3;
+  for (let f = 0; f < n; f++) {
+    const cx = (Math.random() - 0.5) * 80, cz = (Math.random() - 0.5) * 80, r = 18 + Math.random() * 25, h = 14 + Math.random() * 10, sp = (0.08 + Math.random() * 0.06) * (Math.random() < 0.5 ? 1 : -1), birds = [];
+    const k = 5 + Math.floor(Math.random() * 6);
+    for (let i = 0; i < k; i++) birds.push({ o: i * 0.035 + Math.random() * 0.02, dy: (Math.random() - 0.5) * 2, dr: (Math.random() - 0.5) * 3, ph: Math.random() * 9 });
+    flocks.push({ cx, cz, r, h, sp, a: Math.random() * 6.283, birds, col: PL === 'beach' ? [0.97, 0.97, 0.97] : PL === 'mount' ? [0.35, 0.3, 0.28] : [0.4, 0.36, 0.33] });
+  }
+}
+function aliveDraw(drawMesh, T, dt) {
+  if (indoor) return;
+  // 새 떼 (낮에만 · 밤엔 둥지로)
+  if (flockPl !== PL || !flocks) flocksInit();
+  const day = 1 - (cur.stars || 0);
+  if (day > 0.3 && gfxHi !== null) {
+    const BM = birdMeshes();
+    for (const F of flocks) {
+      F.a += F.sp * dt; const wob = Math.sin(T * 0.13 + F.cx) * 0.4;
+      for (const b of F.birds) {
+        const a = F.a - b.o * Math.sign(F.sp), r = F.r + b.dr + Math.sin(T * 0.3 + b.ph) * 2, x = F.cx + Math.cos(a) * r, z = F.cz + Math.sin(a) * r, y = F.h + b.dy + Math.sin(T * 0.5 + b.ph) * 1.2 + wob * 3;
+        const ry = Math.atan2(-(-Math.sin(a) * Math.sign(F.sp)), -(Math.cos(a) * Math.sign(F.sp))), flap = Math.sin(T * 11 + b.ph * 3) * (Math.sin(T * 0.7 + b.ph) > -0.3 ? 0.7 : 0.08);
+        const base = M.mul(M.mul(M.tr(x, y, z), M.rotY(ry)), M.rotZ(-Math.sign(F.sp) * 0.25));
+        drawMesh(BM.body, M.mul(base, M.sc(1.4, 1.4, 1.4)), F.col);
+        for (const sd of [-1, 1]) drawMesh(BM.wing, M.mul(M.mul(M.mul(base, M.sc(sd * 1.4, 1.4, 1.4)), M.rotZ(flap)), M.tr(0.02, 0, 0)), F.col.map(v => v * 0.92));
+      }
+    }
+  }
+  // 발자국 (눈·모래 · 1분 동안 남아요)
+  const L = P_LIT.u; if (!L.uAlpha) return;
+  const rec0 = shRec; shRec = false;
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+  for (const p of prints) {
+    if (p.pl !== PL) continue; const age = nowT - p.t; if (age > 60 || age < 0) continue;
+    const y = height(p.x, p.z) + 0.1;
+    gl.uniform1f(L.uAlpha, 0.6 * (1 - age / 60));
+    drawMesh(figs.shadow, M.mul(M.mul(M.tr(p.x, y, p.z), M.rotY(p.f)), M.sc(0.09, 1, 0.16)), PL === 'beach' ? [0.42, 0.33, 0.22] : [0.38, 0.45, 0.62]);
+  }
+  gl.enable(gl.DEPTH_TEST);
+  gl.uniform1f(L.uAlpha, 1); gl.depthMask(true); gl.disable(gl.BLEND); shRec = rec0;
+}
+function alivePts(pts, dt) {
+  for (const s of splash) { s.t += dt; s.vy -= 9.8 * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; if (s.t < 1.2 && s.y > -0.5) pts.push(s.x, s.y, s.z, 0.85, 0.93, 1, 0.75 * (1 - s.t / 1.2), 0.12); }
+  splash = splash.filter(s => s.t < 1.2 && s.y > -0.5);
+}
+// 🥽 VR 헤드셋으로 들어가기 (브라우저가 WebXR을 지원할 때만 버튼이 보여요)
+let xrS = null, xrRef = null, xrView = null, xrCam3 = true, xrTurn = 0;
+async function xrSetup() {
+  const b = document.getElementById('walkVR'); if (!b) return;
+  b.style.display = 'none';
+  try { if (navigator.xr && await navigator.xr.isSessionSupported('immersive-vr')) { b.style.display = ''; b.onclick = xrEnter; } } catch (e) { }
+}
+async function xrEnter() {
+  if (xrS) { xrS.end(); return; }
+  try {
+    const s = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] });
+    await gl.makeXRCompatible();
+    s.updateRenderState({ baseLayer: new XRWebGLLayer(s, gl), depthNear: 0.1, depthFar: 400 });
+    try { xrRef = await s.requestReferenceSpace('local-floor'); xrRef.floor = true; } catch (e) { xrRef = await s.requestReferenceSpace('local'); }
+    xrS = s; xrCam3 = cam3; cam3 = false; cancelAnimationFrame(raf);
+    s.addEventListener('end', () => { xrS = null; xrView = null; cam3 = xrCam3; for (const k of ['w', 'a', 's', 'd', 'shift']) keys.delete(k); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.disable(gl.SCISSOR_TEST); if (open) { cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); } say('👓 VR에서 나왔어요'); });
+    s.requestAnimationFrame(xrFrame);
+    say('🥽 VR로 들어왔어요 · 왼쪽 스틱 걷기, 오른쪽 스틱 돌기, 트리거 행동');
+  } catch (e) { say('🥽 VR을 시작하지 못했어요'); console.warn(e); }
+}
+function xrPads(s, dt) {
+  let mx = 0, my = 0, tx = 0, run = false, trig = false;
+  for (const src of s.inputSources) { const g = src.gamepad; if (!g) continue; const ax = g.axes, x = ax.length >= 4 ? ax[2] : ax[0] || 0, y = ax.length >= 4 ? ax[3] : ax[1] || 0;
+    if (src.handedness === 'right') { tx = x; trig = trig || (g.buttons[0] && g.buttons[0].pressed); run = run || (g.buttons[1] && g.buttons[1].pressed); } else { mx = x; my = y; run = run || (g.buttons[3] && g.buttons[3].pressed); } }
+  const set = (k, on) => on ? keys.add(k) : keys.delete(k);
+  set('w', my < -0.35); set('s', my > 0.35); set('a', mx < -0.35); set('d', mx > 0.35); set('shift', run);
+  if (Math.abs(tx) > 0.5) { if (xrTurn <= 0) { me3.yaw -= Math.sign(tx) * Math.PI / 6; xrTurn = 0.35; } } xrTurn -= dt;
+  if (trig && !xrPads.t) { try { interact(); } catch (e) { } } xrPads.t = trig;
+}
+function xrFrame(t, fr) {
+  const s = fr.session; if (!xrS) return;
+  s.requestAnimationFrame(xrFrame);
+  const pose = fr.getViewerPose(xrRef); if (!pose || !open) return;
+  xrPads(s, 1 / 72);
+  const layer = s.renderState.baseLayer;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, layer.framebuffer); gl.enable(gl.SCISSOR_TEST);
+  pose.views.forEach((v, i) => {
+    const vp = layer.getViewport(v);
+    xrView = { first: i === 0, proj: new Float32Array(v.projectionMatrix), inv: new Float32Array(v.transform.inverse.matrix), head: v.transform.position, vp: [vp.x, vp.y, vp.width, vp.height], fb: layer.framebuffer, floor: !!xrRef.floor };
+    gl.scissor(vp.x, vp.y, vp.width, vp.height);
+    frame(t);
+  });
+  gl.disable(gl.SCISSOR_TEST); xrView = null;
+}
 function frame(tMs) {
   if (!open) return;
+  if (xrS && !xrView) return;
   nowT = (tMs - t0) / 1000;
   const dt = Math.min(0.05, (tMs - lastT) / 1000); lastT = tMs;
   const T = (tMs - t0) / 1000;
-  update(dt); camFxTick(dt);
+  if (!xrView || xrView.first) { update(dt); camFxTick(dt); try { sndTick(dt, T); } catch (e) { } }
   for (const s of mates3()) { s.x = lerp(s.x, s.tx, Math.min(1, dt * 6)); s.z = lerp(s.z, s.tz, Math.min(1, dt * 6)); s.ry = s.try; s.ph += dt * (s.mv ? (s.mv >= 2 ? 13 : 9) : 0); }
-  const W = cv.width, H = cv.height;
-  ppTarget = null; ppVP = [0, 0, W, H]; gl.bindFramebuffer(gl.FRAMEBUFFER, ppBegin(W, H));
-  gl.viewport(0, 0, W, H);
+  const W = xrView ? xrView.vp[2] : cv.width, H = xrView ? xrView.vp[3] : cv.height;
+  ppTarget = null; ppVP = [0, 0, W, H]; gl.bindFramebuffer(gl.FRAMEBUFFER, xrView ? xrView.fb : ppBegin(W, H));
+  if (xrView) gl.viewport(...xrView.vp); else gl.viewport(0, 0, W, H);
   gl.clearColor(...cur.fog, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   const fov = camFx.fov, asp = W / H;
-  const proj = M.persp(fov, asp, 0.1, 400);
+  let proj = M.persp(fov, asp, 0.1, 400);
   const shk = shake > 0 ? Math.sin(T * 55) * shake * 0.03 : 0, dip = digAnim > 0 ? Math.sin(digAnim / 0.7 * Math.PI) * 0.25 : 0;
   camP = [me3.x, me3.y, me3.z];
   if (cam3) {
     const cp = Math.cos(camFx.pitch), d = [-Math.sin(camFx.yaw) * cp, Math.sin(camFx.pitch), -Math.cos(camFx.yaw) * cp], dist = boat ? 5 : bike ? 4 : indoor ? 3.4 : 3.5;
-    let cx = me3.x - d[0] * dist, cy = me3.y + 0.25 - d[1] * dist, cz = me3.z - d[2] * dist;
+    let dd = dist;
+    if (!indoor) { const near = treeList.filter(t => Math.abs(t.x - me3.x) < dist + 3 && Math.abs(t.z - me3.z) < dist + 3);
+      for (let i = 1; i <= 10 && near.length; i++) { const k = dist * i / 10, x = me3.x - d[0] * k, y = me3.y + 0.25 - d[1] * k, z = me3.z - d[2] * k;
+        if (near.some(t => { const h = Math.hypot(x - t.x, z - t.z); return h < 0.6 * t.s || (h < (t.kind === 'pine' || t.kind === 'snowpine' ? 1.6 : 2.3) * t.s && y > t.y + 1.3 * t.s && y < t.y + 6 * t.s); })) { dd = Math.max(0.9, dist * (i - 1) / 10); break; } } }
+    camFx.dist = camFx.dist == null ? dd : camFx.dist + (dd - camFx.dist) * (dd < camFx.dist ? 0.5 : 0.06);
+    let cx = me3.x - d[0] * camFx.dist, cy = me3.y + 0.25 - d[1] * camFx.dist, cz = me3.z - d[2] * camFx.dist;
     const gy = indoor ? 0.45 : Math.max(height(cx, cz), onDeck(cx, cz) ? 0.42 : -9, 0) + 0.45; if (cy < gy) cy = gy;
     if (indoor) { const B = roomB(); cx = Math.max(B.X0 + 0.4, Math.min(B.X1 - 0.4, cx)); cz = Math.max(B.Z0 + 0.4, Math.min(5.35, cz)); cy = Math.min(3.1, cy); }
     camP = [cx, cy, cz];
   }
   const landDip = camFx.land > 0 ? -Math.sin(camFx.land / 0.28 * Math.PI) * 0.09 : 0;
   if (landDip) camP = [camP[0], camP[1] + landDip, camP[2]];
-  const view = M.mul(M.mul(M.mul(M.rotZ(camFx.roll), M.rotX(-camFx.pitch + dip)), M.rotY(-camFx.yaw + shk)), M.tr(-camP[0], -camP[1], -camP[2]));
+  let view = M.mul(M.mul(M.mul(M.rotZ(camFx.roll), M.rotX(-camFx.pitch + dip)), M.rotY(-camFx.yaw + shk)), M.tr(-camP[0], -camP[1], -camP[2]));
+  let skyYaw = camFx.yaw, skyPitch = camFx.pitch, skyTan = Math.tan(fov / 2), skyAsp = asp;
+  if (xrView) { const base = [me3.x, groundY(me3.x, me3.z) + (xrView.floor ? 0 : 1.6), me3.z], W2 = M.mul(M.tr(base[0], base[1], base[2]), M.rotY(me3.yaw)), h = M.apply(W2, xrView.head.x, xrView.head.y, xrView.head.z); camP = [h[0], h[1], h[2]];
+    view = M.mul(xrView.inv, M.mul(M.rotY(-me3.yaw), M.tr(-base[0], -base[1], -base[2]))); proj = xrView.proj;
+    const fx = -view[2], fy = -view[6], fz = -view[10]; skyYaw = Math.atan2(-fx, -fz); skyPitch = Math.asin(Math.max(-1, Math.min(1, fy))); skyTan = 1 / proj[5]; skyAsp = proj[5] / proj[0]; }
   const PV = M.mul(proj, view); lastPV = PV;
   const sun = (() => { const l = Math.hypot(...cur.sun); return cur.sun.map(v => v / l); })();
   { const sp = M.apply(PV, camP[0] + sun[0] * 150, camP[1] + sun[1] * 150, camP[2] + sun[2] * 150); if (sp[3] > 0 && !indoor && sun[1] > -0.02) { const sx = sp[0] / sp[3] * 0.5 + 0.5, sy = sp[1] / sp[3] * 0.5 + 0.5, on = 1 - sstep(0.1, 0.55, Math.max(Math.abs(sx - 0.5), Math.abs(sy - 0.5)) - 0.5); ppSun = [sx, sy, on * (1 - cur.stars) * (0.45 + 0.75 * (1 - sstep(0.15, 0.7, sun[1])))]; } else ppSun = [0, 0, 0]; }
@@ -3322,7 +3556,7 @@ function frame(tMs) {
   gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf); gl.enableVertexAttribArray(P_SKY.a.aP); gl.vertexAttribPointer(P_SKY.a.aP, 2, gl.FLOAT, false, 0, 0);
   const U = P_SKY.u;
   bowK += ((rainGap() && !indoor && cur.stars < 0.3 ? 1 : 0) - bowK) * 0.02;
-  gl.uniform1f(U.uYaw, camFx.yaw); gl.uniform1f(U.uPitch, camFx.pitch); gl.uniform1f(U.uTan, Math.tan(fov / 2)); gl.uniform1f(U.uAsp, asp); gl.uniform1f(U.uT, T);
+  gl.uniform1f(U.uYaw, skyYaw); gl.uniform1f(U.uPitch, skyPitch); gl.uniform1f(U.uTan, skyTan); gl.uniform1f(U.uAsp, skyAsp); gl.uniform1f(U.uT, T);
   gl.uniform3fv(U.uTop, cur.top); gl.uniform3fv(U.uHor, cur.hor); gl.uniform3fv(U.uSun, sun); gl.uniform3fv(U.uDisc, cur.disc); gl.uniform1f(U.uStars, cur.stars); gl.uniform3fv(U.uFog, cur.fog); if (U.uBow) gl.uniform1f(U.uBow, bowK); gl.uniform3fv(U.uGndM, cur.sky.map((v, i) => v * [0.55, 0.75, 0.6][i]));
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   gl.disableVertexAttribArray(P_SKY.a.aP);
@@ -3347,7 +3581,7 @@ function frame(tMs) {
     if (cam3) drawPerson(drawMesh, me3.x, (me3.sit ? 0.3 : 0) + me3.jy, me3.z, me3.face, OH().me().color, me3.ph, myMv(), me3.sit, 0, me3.jy > 0, myEx());
     homeDraw(drawMesh, PV, T);
     ppEnd(T);
-    drawHud(T); raf = requestAnimationFrame(frame); return;
+    if (!xrView) { drawHud(T); raf = requestAnimationFrame(frame); } return;
   }
   drawMesh(world, M.tr(0, 0, 0));
   if (PL === 'field' && me3.mill && figs.blades) drawMesh(figs.blades, M.mul(M.tr(...me3.mill), M.rotZ(T * 0.45)));
@@ -3365,6 +3599,7 @@ function frame(tMs) {
     drawPerson(drawMesh, me3.x + Math.sin(f) * 0.22, by, me3.z + Math.cos(f) * 0.22, f, OH().me().color, me3.ph, myMv(), me3.sit, 0, me3.jy > 0, { ...myEx(), noHead: true, noArms: true });
   }
   lifeDraw(drawMesh, T);
+  aliveDraw(drawMesh, T, dt);
   extraDraw(drawMesh);
   specialDraw(drawMesh, PV, T);
   // 물
@@ -3405,6 +3640,7 @@ function frame(tMs) {
   for (const v of VIEWS) pts.push(v.x, groundY(v.x, v.z) + 2.3 + Math.sin(T * 1.5 + v.id) * 0.2, v.z, 1, 0.9, 0.55, 0.8, 1.2);
   if (hand) { const m = mateNear(); if (m) for (let i = 0; i < 6; i++) { const k = ((T * 0.5 + i / 6) % 1); pts.push(lerp(me3.x, m.x, 0.5) + Math.sin(i * 2 + T) * 0.3, groundY(m.x, m.z) + 1.4 + k * 1.6, lerp(me3.z, m.z, 0.5) + Math.cos(i * 2 + T) * 0.3, 1, 0.5, 0.65, 1 - k, 0.7); } }
   lifePts(pts, T);
+  alivePts(pts, dt);
   if (camp && !indoor) for (let i = 0; i < 16; i++) { const k = (T * 0.9 + i / 16) % 1, a = i * 2.39 + T; pts.push(camp[0] + Math.cos(a) * 0.25 * (1 - k), camp[1] + 0.3 + k * 1.6, camp[2] + Math.sin(a) * 0.25 * (1 - k), 1, 0.55 + 0.4 * (1 - k), 0.15, 0.9 * (1 - k), 2.6 * (1 - k) + 0.6); }
   if (PL === 'mount' && me3.springs) for (const sp of me3.springs) for (let i = 0; i < 14; i++) { const k = (T * 0.18 + i / 14) % 1, a = i * 2.4; pts.push(sp[0] + Math.cos(a) * (1.8 - k) + Math.sin(T + i) * 0.3 * k, sp[1] + k * 3.2, sp[2] + Math.sin(a) * (1.8 - k), 0.95, 0.95, 0.97, 0.3 * (1 - k), 2.2 + k * 3); }
   if (PL === 'snow' && me3.chims) for (const ch of me3.chims) for (let i = 0; i < 6; i++) { const k = (T * 0.25 + i / 6) % 1; pts.push(ch[0] + Math.sin(T + i) * 0.3 * k, ch[1] + k * 4, ch[2] + k * 1.2, 0.9, 0.9, 0.95, 0.35 * (1 - k), 1.2 + k * 2); }
@@ -3420,9 +3656,10 @@ function frame(tMs) {
   gl.drawArrays(gl.POINTS, 0, arr.length / 8);
   gl.depthMask(true); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.disable(gl.BLEND);
   for (const n of ['aP', 'aC', 'aS']) gl.disableVertexAttribArray(P_PT.a[n]);
-  if (!cam3 && !indoor) { gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(P_LIT.p); const r0 = shRec; shRec = false; drawFPHands(drawMesh, T); shRec = r0; }
+  if (!cam3 && !indoor && !xrView) { gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(P_LIT.p); const r0 = shRec; shRec = false; drawFPHands(drawMesh, T); shRec = r0; }
   ppEnd(T);
   if (shotPending) { const v = shotPending; shotPending = null; takePhoto(v); }
+  if (xrView) return;
   drawHud(T);
   raf = requestAnimationFrame(frame);
 }
