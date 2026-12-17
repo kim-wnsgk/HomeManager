@@ -1750,8 +1750,98 @@ function shadowPass(sun, T, dtReal) {
     gl.drawArrays(gl.TRIANGLES, 0, m.count);
   }
   gl.disableVertexAttribArray(aP); if (aE >= 0) gl.disableVertexAttribArray(aE);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, ppOn ? PP.sc.fb : null); gl.viewport(0, 0, cv.width, cv.height);
 }
+
+// 🎬 화면 후처리: 빛 번짐 · 해 빛줄기 · 색감 · 가장자리 매끄럽게 · 비네트 (좋은 그래픽일 때)
+let PP = null, ppOn = false, ppSun = [0, 0, 0];
+const VS_Q = `attribute vec2 aP; varying vec2 vU; void main(){ vU = aP * 0.5 + 0.5; gl_Position = vec4(aP, 0.0, 1.0); }`;
+const FS_BRIGHT = `precision mediump float; varying vec2 vU; uniform sampler2D uTex; uniform vec2 uPx;
+void main(){ vec3 c = vec3(0.0);
+  for (int i = -1; i <= 1; i += 2) for (int j = -1; j <= 1; j += 2) c += texture2D(uTex, vU + vec2(float(i), float(j)) * uPx).rgb;
+  c *= 0.25; float l = dot(c, vec3(0.299, 0.587, 0.114));
+  gl_FragColor = vec4(c * smoothstep(0.66, 0.98, l), 1.0); }`;
+const FS_BLUR = `precision mediump float; varying vec2 vU; uniform sampler2D uTex; uniform vec2 uDir;
+void main(){ vec3 c = texture2D(uTex, vU).rgb * 0.227;
+  c += (texture2D(uTex, vU + uDir * 1.385).rgb + texture2D(uTex, vU - uDir * 1.385).rgb) * 0.316;
+  c += (texture2D(uTex, vU + uDir * 3.231).rgb + texture2D(uTex, vU - uDir * 3.231).rgb) * 0.07;
+  gl_FragColor = vec4(c, 1.0); }`;
+const FS_COMP = `precision highp float; varying vec2 vU; uniform sampler2D uTex; uniform sampler2D uBloom; uniform sampler2D uBright;
+uniform vec2 uPx; uniform vec3 uSunP; uniform vec3 uSunC; uniform float uNight; uniform float uT; uniform float uWarm;
+float L(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
+void main(){
+  // 가장자리 매끄럽게 (간단 FXAA)
+  vec3 cM = texture2D(uTex, vU).rgb;
+  vec3 cN = texture2D(uTex, vU + vec2(0.0, uPx.y)).rgb, cS = texture2D(uTex, vU - vec2(0.0, uPx.y)).rgb, cE = texture2D(uTex, vU + vec2(uPx.x, 0.0)).rgb, cW = texture2D(uTex, vU - vec2(uPx.x, 0.0)).rgb;
+  float lM = L(cM), lN = L(cN), lS = L(cS), lE = L(cE), lW = L(cW);
+  float mn = min(lM, min(min(lN, lS), min(lE, lW))), mx = max(lM, max(max(lN, lS), max(lE, lW)));
+  vec3 col = cM;
+  if (mx - mn > max(0.05, mx * 0.12)) {
+    vec2 dir = vec2(-((lN) - (lS)), (lE) - (lW)); float dl = max(abs(dir.x), abs(dir.y)); dir = clamp(dir / max(dl, 0.0001), -1.5, 1.5) * uPx;
+    vec3 a = 0.5 * (texture2D(uTex, vU + dir * -0.17).rgb + texture2D(uTex, vU + dir * 0.17).rgb);
+    vec3 b = a * 0.5 + 0.25 * (texture2D(uTex, vU + dir * -0.5).rgb + texture2D(uTex, vU + dir * 0.5).rgb);
+    float lb = L(b); col = (lb < mn || lb > mx) ? a : b;
+  }
+  // 빛 번짐
+  vec3 bl = texture2D(uBloom, vU).rgb;
+  col += bl * (0.55 + uNight * 0.5);
+  // 해 빛줄기 (해가 화면 안이나 가까이 있을 때)
+  if (uSunP.z > 0.0) {
+    vec2 d = (uSunP.xy - vU) / 24.0; vec2 p = vU; float w = 1.0; vec3 r = vec3(0.0);
+    for (int i = 0; i < 24; i++) { p += d; r += texture2D(uBright, p).rgb * w; w *= 0.93; }
+    float fall = 1.0 - smoothstep(0.0, 0.9, distance(vU, uSunP.xy));
+    col += r / 10.0 * uSunC * uSunP.z * fall * 0.9;
+  }
+  // 색감: 부드러운 S 곡선, 따뜻한 밝은 곳 · 시원한 그늘
+  float l = L(col);
+  col = mix(col, col * vec3(1.04, 1.0, 0.95), smoothstep(0.4, 1.0, l) * (0.6 + uWarm));
+  col = mix(col, col * vec3(0.95, 0.99, 1.05), (1.0 - smoothstep(0.0, 0.4, l)) * 0.6);
+  col = clamp(col, 0.0, 1.2); col = col - 0.08 * col * (1.0 - col) * (1.0 - 2.0 * col);   // 살짝 대비
+  col = mix(vec3(L(col)), col, 1.08);
+  // 비네트 · 아주 옅은 필름 결
+  vec2 q = vU - 0.5; col *= 1.0 - dot(q, q) * 0.55;
+  col += (fract(sin(dot(vU * 917.0 + uT, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.012;
+  gl_FragColor = vec4(col, 1.0);
+}`;
+function ppTex(w, h) { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; }
+function ppFb(t, depth, w, h) { const fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); if (depth) { const rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb); fb.rb = rb; } const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE; gl.bindFramebuffer(gl.FRAMEBUFFER, null); return ok ? fb : null; }
+function ppSetup(W, H) {
+  if (PP && PP.W === W && PP.H === H) return PP;
+  try {
+    if (!PP || !PP.pb) { PP = { pb: compile(VS_Q, FS_BRIGHT), pl: compile(VS_Q, FS_BLUR), pc: compile(VS_Q, FS_COMP) }; }
+    if (PP.list) for (const o of PP.list) { if (o.t) gl.deleteTexture(o.t); if (o.fb) { if (o.fb.rb) gl.deleteRenderbuffer(o.fb.rb); gl.deleteFramebuffer(o.fb); } }
+    const w4 = Math.max(32, W >> 2), h4 = Math.max(32, H >> 2);
+    const sc = { t: ppTex(W, H) }; sc.fb = ppFb(sc.t, true, W, H);
+    const br = { t: ppTex(w4, h4) }; br.fb = ppFb(br.t, false, w4, h4);
+    const b1 = { t: ppTex(w4, h4) }; b1.fb = ppFb(b1.t, false, w4, h4);
+    const b2 = { t: ppTex(w4, h4) }; b2.fb = ppFb(b2.t, false, w4, h4);
+    Object.assign(PP, { W, H, w4, h4, sc, br, b1, b2, list: [sc, br, b1, b2], ok: !!(sc.fb && br.fb && b1.fb && b2.fb) });
+  } catch (e) { console.warn('post off', e); PP = { ok: false, W, H, pb: 1 }; }
+  return PP;
+}
+// 그리기 전에: 좋은 그래픽이면 화면 대신 그림판에
+function ppBegin(W, H) {
+  ppOn = false;
+  if (!gfxHi || window.__noPost) return null;
+  const P = ppSetup(W, H); if (!P.ok) return null;
+  ppOn = true; return P.sc.fb;
+}
+function ppQuad(prog, set) { gl.useProgram(prog.p); set(prog.u); gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf); gl.enableVertexAttribArray(prog.a.aP); gl.vertexAttribPointer(prog.a.aP, 2, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disableVertexAttribArray(prog.a.aP); }
+function ppEnd(T) {
+  if (!ppOn) return; ppOn = false;
+  const P = PP, bindT = (u, unit, t) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(u, unit); };
+  gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, P.br.fb); gl.viewport(0, 0, P.w4, P.h4);
+  ppQuad(P.pb, u => { bindT(u.uTex, 0, P.sc.t); gl.uniform2f(u.uPx, 1 / P.W, 1 / P.H); });
+  gl.bindFramebuffer(gl.FRAMEBUFFER, P.b1.fb); ppQuad(P.pl, u => { bindT(u.uTex, 0, P.br.t); gl.uniform2f(u.uDir, 1.6 / P.w4, 0); });
+  gl.bindFramebuffer(gl.FRAMEBUFFER, P.b2.fb); ppQuad(P.pl, u => { bindT(u.uTex, 0, P.b1.t); gl.uniform2f(u.uDir, 0, 1.6 / P.h4); });
+  gl.bindFramebuffer(gl.FRAMEBUFFER, P.b1.fb); ppQuad(P.pl, u => { bindT(u.uTex, 0, P.b2.t); gl.uniform2f(u.uDir, 3.2 / P.w4, 0); });
+  gl.bindFramebuffer(gl.FRAMEBUFFER, P.b2.fb); ppQuad(P.pl, u => { bindT(u.uTex, 0, P.b1.t); gl.uniform2f(u.uDir, 0, 3.2 / P.h4); });
+  gl.bindFramebuffer(gl.FRAMEBUFFER, ppTarget); gl.viewport(ppVP[0], ppVP[1], ppVP[2], ppVP[3]);
+  ppQuad(P.pc, u => { bindT(u.uTex, 0, P.sc.t); bindT(u.uBloom, 1, P.b2.t); bindT(u.uBright, 2, P.br.t); gl.uniform2f(u.uPx, 1 / P.W, 1 / P.H); gl.uniform3f(u.uSunP, ppSun[0], ppSun[1], ppSun[2]); gl.uniform3fv(u.uSunC, cur.sunC || [1, 1, 1]); gl.uniform1f(u.uNight, cur.stars || 0); gl.uniform1f(u.uT, T % 100); gl.uniform1f(u.uWarm, indoor ? 0.4 : 0); });
+  gl.activeTexture(gl.TEXTURE0); gl.enable(gl.DEPTH_TEST);
+}
+let ppTarget = null, ppVP = [0, 0, 1, 1];
 
 window.__rebuild3d = () => { for (const k of Object.keys(worlds)) delete worlds[k]; setPlace(PL); };
 window.__walkLife = () => ({ doAct, surv: () => surv, trInfo, trNear, delivNow, walkNews, bikeToggle, bike: () => bike, emoteAct, fw: () => fw, bow: () => bowK, puddleList, enterDgn, exitDgn, enterMuse, exitMuse, dgn: () => ({ dgnInfo, slimes, dgnFl }), yardCursor, yardItems, life, fishing, dlg, me3, treeList, rockList, interact, lifeHint, pets3, gatherHit, openPanel, setPlace: p => setPlace(p) });
@@ -1855,7 +1945,7 @@ function update(dt) {
   if (me3.sit) { me3.x = lerp(me3.x, me3.sit.x, dt * 4); me3.z = lerp(me3.z, me3.sit.z, dt * 4); }
   const eye = me3.sit ? 1.15 : 1.65;
   me3.jv -= 16 * dt; me3.jy = Math.max(0, me3.jy + me3.jv * dt);
-  if (me3.jy === 0 && me3.jv < 0) { if (me3.jv < -4) footstep(); me3.jv = 0; }
+  if (me3.jy === 0 && me3.jv < 0) { if (me3.jv < -4) { footstep(); camFx.land = 0.28; } me3.jv = 0; }
   if (spd > 0.3) { const want = Math.atan2(-me3.vx, -me3.vz); me3.face += Math.atan2(Math.sin(want - me3.face), Math.cos(want - me3.face)) * Math.min(1, dt * 10); me3.ph += dt * Math.min(spd, 7) * 2.4; }
   else if (!cam3 || me3.sit) me3.face = me3.sit ? me3.yaw : me3.face;
   const ty = boat ? 1.2 + Math.sin(performance.now() / 700) * 0.05 : groundY(me3.x, me3.z) + eye + me3.jy + (cam3 ? 0 : Math.sin(me3.bob) * 0.04 * Math.min(1, spd / 3));
@@ -3126,7 +3216,7 @@ function drawPerson(drawMesh, x, y, z, ry, color, ph, mv, sit, holdSide, air, ex
   if (os === 5) drawMesh(B.jacket, chest, col);
   // 팔
   const shortSleeve = os === 0 || os === 2;
-  for (const sd of [-1, 1]) {
+  if (!ex.noArms) for (const sd of [-1, 1]) {
     const R = sd === 1, i = R ? 13 : 10, swinging = ex.swing != null && R;
     const sh = M.mul(M.mul(M.mul(chest, M.tr(sd * (man ? 0.2 : 0.175), 0.4 * breathe, 0)), M.rotX(P[i])), M.rotZ(P[i + 1]));
     drawMesh(man ? B.upperM : B.upper, sh, col);
@@ -3143,6 +3233,7 @@ function drawPerson(drawMesh, x, y, z, ry, color, ph, mv, sit, holdSide, air, ex
     if (tool && figs.tools[tool]) drawMesh(figs.tools[tool], M.mul(M.mul(M.mul(hd, M.tr(0, 0.04, 0)), M.sc(0.8, 0.8, 0.8)), trel || M.tr(0, 0, 0)));
   }
   // 목 · 머리
+  if (ex.noHead) return;
   const nk = M.mul(M.mul(chest, M.tr(0, 0.45, 0)), M.rotX(P[1] * 0.4 + P[16] * 0.4));
   drawMesh(B.neck, nk);
   const hs = man ? 0.32 : 0.31;
@@ -3167,37 +3258,71 @@ function setLights(L) {
 }
 const myMv = () => { const s = Math.hypot(me3.vx, me3.vz); return s > 0.4 && !me3.jy ? (s > 5.2 ? 2 : 1) : 0; };
 const myEx = () => ({ lk: myLook, wave: !!(myEm && performance.now() - myEm.at < 1800 && (myEm.e === '👋' || myEm.e === '❤️')), swing: chop ? chop.t / 0.35 : net ? net.t / 0.45 : null, tool: chop ? (chop.res === 'stone' ? 'pick' : chop.res === 'sword' ? 'sword' : 'axe') : net ? 'net' : null, look: fishing ? 0.25 : 0, ac: act3 ? act3.k : fishing ? (fishing.phase === 'bite' ? 'bite' : 'fish') : '', at: act3 ? act3.t : nowT, idle: idleT, bike });
+// 🎥 카메라 느낌: 부드럽게 돌기 · 걸음 흔들림 · 옆걸음 기울기 · 착지 · 달릴 때 시야 넓게
+const camFx = { yaw: null, pitch: 0, fov: 1.15, roll: 0, land: 0 };
+function camFxTick(dt) {
+  if (camFx.yaw == null || Math.abs(Math.atan2(Math.sin(me3.yaw - camFx.yaw), Math.cos(me3.yaw - camFx.yaw))) > 1.2) { camFx.yaw = me3.yaw; camFx.pitch = me3.pitch; }
+  const k = Math.min(1, dt * 22);
+  camFx.yaw += Math.atan2(Math.sin(me3.yaw - camFx.yaw), Math.cos(me3.yaw - camFx.yaw)) * k; camFx.pitch += (me3.pitch - camFx.pitch) * k;
+  const spd = Math.hypot(me3.vx || 0, me3.vz || 0), rt = [Math.cos(me3.yaw), -Math.sin(me3.yaw)], lat = ((me3.vx || 0) * rt[0] + (me3.vz || 0) * rt[1]) / 7.5;
+  const runK = !bike && !boat && spd > 5 ? 1 : 0;
+  camFx.fov += ((1.15 + runK * 0.08 + (bike ? 0.05 : 0)) - camFx.fov) * Math.min(1, dt * 4);
+  const want = (cam3 ? 0.35 : 1) * (Math.sin(me3.bob * 0.5) * 0.012 * Math.min(1, spd / 3) - lat * 0.035) + (boat ? Math.sin(performance.now() / 900) * 0.025 : 0);
+  camFx.roll += (want - camFx.roll) * Math.min(1, dt * 8);
+  camFx.land = Math.max(0, camFx.land - dt);
+}
+// 1인칭: 내 손이 화면 아래에 보여요
+function drawFPHands(drawMesh, T) {
+  if (cam3 || boat || bike || !figs.b2 && !bodyParts()) return;
+  const B = bodyParts(), LK = lookOf(myLook), col = hex(OH().me().color), short = LK.os === 0 || LK.os === 2;
+  const spd = Math.hypot(me3.vx || 0, me3.vz || 0), mvK = Math.min(1, spd / 3.6), run = spd > 5;
+  const C = M.mul(M.mul(M.tr(camP[0], camP[1], camP[2]), M.rotY(camFx.yaw)), M.rotX(camFx.pitch));
+  const sw = act3 && act3.k ? Math.sin(Math.min(1, (act3.t || 0) * 2.2) * Math.PI) : 0, swing = me3.swingT > 0 ? Math.sin(me3.swingT / 0.35 * Math.PI) : 0;
+  for (const sd of [-1, 1]) {
+    const ph = me3.bob * 0.5 + (sd > 0 ? 0 : Math.PI), by = Math.sin(ph) * 0.025 * mvK * (run ? 1.8 : 1) + Math.sin(T * 1.6) * 0.004, bz = Math.cos(ph) * 0.04 * mvK * (run ? 1.6 : 1);
+    const act = sd > 0 ? Math.max(sw, swing) : sw * 0.5;
+    const base = M.mul(C, M.tr(sd * 0.22, -0.11 + by + act * 0.08, -0.22 + bz - act * 0.12));
+    const fm = M.mul(M.mul(M.mul(base, M.rotX(1.38 + act * 0.5 - mvK * 0.08)), M.rotZ(-sd * 0.22)), M.rotY(sd * 0.25));
+    drawMesh(short ? B.foreSk : B.fore, fm, short ? undefined : col);
+    if (!short) drawMesh(B.upper, M.mul(M.mul(fm, M.tr(0, 0.29, 0)), M.sc(0.95, 0.4, 0.95)), col);
+    drawMesh(B.hand, M.mul(M.mul(fm, M.tr(0, -0.25, 0)), M.rotY(sd * 0.4)));
+  }
+}
 function frame(tMs) {
   if (!open) return;
   nowT = (tMs - t0) / 1000;
   const dt = Math.min(0.05, (tMs - lastT) / 1000); lastT = tMs;
   const T = (tMs - t0) / 1000;
-  update(dt);
+  update(dt); camFxTick(dt);
   for (const s of mates3()) { s.x = lerp(s.x, s.tx, Math.min(1, dt * 6)); s.z = lerp(s.z, s.tz, Math.min(1, dt * 6)); s.ry = s.try; s.ph += dt * (s.mv ? (s.mv >= 2 ? 13 : 9) : 0); }
   const W = cv.width, H = cv.height;
+  ppTarget = null; ppVP = [0, 0, W, H]; gl.bindFramebuffer(gl.FRAMEBUFFER, ppBegin(W, H));
   gl.viewport(0, 0, W, H);
   gl.clearColor(...cur.fog, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-  const fov = 1.15, asp = W / H;
+  const fov = camFx.fov, asp = W / H;
   const proj = M.persp(fov, asp, 0.1, 400);
   const shk = shake > 0 ? Math.sin(T * 55) * shake * 0.03 : 0, dip = digAnim > 0 ? Math.sin(digAnim / 0.7 * Math.PI) * 0.25 : 0;
   camP = [me3.x, me3.y, me3.z];
   if (cam3) {
-    const cp = Math.cos(me3.pitch), d = [-Math.sin(me3.yaw) * cp, Math.sin(me3.pitch), -Math.cos(me3.yaw) * cp], dist = boat ? 5 : bike ? 4 : indoor ? 3.4 : 3.5;
+    const cp = Math.cos(camFx.pitch), d = [-Math.sin(camFx.yaw) * cp, Math.sin(camFx.pitch), -Math.cos(camFx.yaw) * cp], dist = boat ? 5 : bike ? 4 : indoor ? 3.4 : 3.5;
     let cx = me3.x - d[0] * dist, cy = me3.y + 0.25 - d[1] * dist, cz = me3.z - d[2] * dist;
     const gy = indoor ? 0.45 : Math.max(height(cx, cz), onDeck(cx, cz) ? 0.42 : -9, 0) + 0.45; if (cy < gy) cy = gy;
     if (indoor) { const B = roomB(); cx = Math.max(B.X0 + 0.4, Math.min(B.X1 - 0.4, cx)); cz = Math.max(B.Z0 + 0.4, Math.min(5.35, cz)); cy = Math.min(3.1, cy); }
     camP = [cx, cy, cz];
   }
-  const view = M.mul(M.mul(M.rotX(-me3.pitch + dip), M.rotY(-me3.yaw + shk)), M.tr(-camP[0], -camP[1], -camP[2]));
+  const landDip = camFx.land > 0 ? -Math.sin(camFx.land / 0.28 * Math.PI) * 0.09 : 0;
+  if (landDip) camP = [camP[0], camP[1] + landDip, camP[2]];
+  const view = M.mul(M.mul(M.mul(M.rotZ(camFx.roll), M.rotX(-camFx.pitch + dip)), M.rotY(-camFx.yaw + shk)), M.tr(-camP[0], -camP[1], -camP[2]));
   const PV = M.mul(proj, view); lastPV = PV;
   const sun = (() => { const l = Math.hypot(...cur.sun); return cur.sun.map(v => v / l); })();
+  { const sp = M.apply(PV, camP[0] + sun[0] * 150, camP[1] + sun[1] * 150, camP[2] + sun[2] * 150); if (sp[3] > 0 && !indoor && sun[1] > -0.02) { const sx = sp[0] / sp[3] * 0.5 + 0.5, sy = sp[1] / sp[3] * 0.5 + 0.5, on = 1 - sstep(0.1, 0.55, Math.max(Math.abs(sx - 0.5), Math.abs(sy - 0.5)) - 0.5); ppSun = [sx, sy, on * (1 - cur.stars) * (0.45 + 0.75 * (1 - sstep(0.15, 0.7, sun[1])))]; } else ppSun = [0, 0, 0]; }
   // 하늘
   gl.disable(gl.DEPTH_TEST);
   gl.useProgram(P_SKY.p);
   gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf); gl.enableVertexAttribArray(P_SKY.a.aP); gl.vertexAttribPointer(P_SKY.a.aP, 2, gl.FLOAT, false, 0, 0);
   const U = P_SKY.u;
   bowK += ((rainGap() && !indoor && cur.stars < 0.3 ? 1 : 0) - bowK) * 0.02;
-  gl.uniform1f(U.uYaw, me3.yaw); gl.uniform1f(U.uPitch, me3.pitch); gl.uniform1f(U.uTan, Math.tan(fov / 2)); gl.uniform1f(U.uAsp, asp); gl.uniform1f(U.uT, T);
+  gl.uniform1f(U.uYaw, camFx.yaw); gl.uniform1f(U.uPitch, camFx.pitch); gl.uniform1f(U.uTan, Math.tan(fov / 2)); gl.uniform1f(U.uAsp, asp); gl.uniform1f(U.uT, T);
   gl.uniform3fv(U.uTop, cur.top); gl.uniform3fv(U.uHor, cur.hor); gl.uniform3fv(U.uSun, sun); gl.uniform3fv(U.uDisc, cur.disc); gl.uniform1f(U.uStars, cur.stars); gl.uniform3fv(U.uFog, cur.fog); if (U.uBow) gl.uniform1f(U.uBow, bowK); gl.uniform3fv(U.uGndM, cur.sky.map((v, i) => v * [0.55, 0.75, 0.6][i]));
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   gl.disableVertexAttribArray(P_SKY.a.aP);
@@ -3221,6 +3346,7 @@ function frame(tMs) {
   if (indoor) {
     if (cam3) drawPerson(drawMesh, me3.x, (me3.sit ? 0.3 : 0) + me3.jy, me3.z, me3.face, OH().me().color, me3.ph, myMv(), me3.sit, 0, me3.jy > 0, myEx());
     homeDraw(drawMesh, PV, T);
+    ppEnd(T);
     drawHud(T); raf = requestAnimationFrame(frame); return;
   }
   drawMesh(world, M.tr(0, 0, 0));
@@ -3232,8 +3358,11 @@ function frame(tMs) {
     drawPerson(drawMesh, s.x, onW ? 0.25 : groundY(s.x, s.z) + (s.sit ? 0.3 : 0) + (s.j || 0), s.z, s.ry, s.color, s.ph, s.mv, s.sit, hand ? 1 : 0, (s.j || 0) > 0.05, { seed: 3.3, wave: s.em === '👋' || s.em === '❤️', lk: s.lk, bike: s.ac === 'bike', ac: /^chop|^net|^bike/.test(s.ac || '') ? '' : s.ac, swing: /^chop|^net/.test(s.ac || '') ? (nowT * 2.5) % 1 : null, tool: s.ac === 'chops' ? 'pick' : s.ac === 'chopw' ? 'axe' : s.ac === 'net' ? 'net' : null, at: nowT, idle: s.mv ? 0 : 3 });
   }
   if (cam3) {
-    const onW = boat, by = onW ? 0.25 : (onDeck(me3.x, me3.z) ? Math.max(0.42, height(me3.x, me3.z)) : height(me3.x, me3.z)) + (me3.sit ? 0.3 : 0) + me3.jy;
+    const onW = boat, by = onW ? 0.25 : groundY(me3.x, me3.z) + (me3.sit ? 0.3 : 0) + me3.jy;
     drawPerson(drawMesh, me3.x, by, me3.z, me3.face, OH().me().color, me3.ph, myMv(), me3.sit, hand ? -1 : 0, me3.jy > 0, myEx());
+  } else if (!boat) {
+    const f = me3.sit ? me3.yaw : camFx.yaw, by = groundY(me3.x, me3.z) + (me3.sit ? 0.3 : 0) + me3.jy;
+    drawPerson(drawMesh, me3.x + Math.sin(f) * 0.22, by, me3.z + Math.cos(f) * 0.22, f, OH().me().color, me3.ph, myMv(), me3.sit, 0, me3.jy > 0, { ...myEx(), noHead: true, noArms: true });
   }
   lifeDraw(drawMesh, T);
   extraDraw(drawMesh);
@@ -3291,6 +3420,8 @@ function frame(tMs) {
   gl.drawArrays(gl.POINTS, 0, arr.length / 8);
   gl.depthMask(true); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.disable(gl.BLEND);
   for (const n of ['aP', 'aC', 'aS']) gl.disableVertexAttribArray(P_PT.a[n]);
+  if (!cam3 && !indoor) { gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(P_LIT.p); const r0 = shRec; shRec = false; drawFPHands(drawMesh, T); shRec = r0; }
+  ppEnd(T);
   if (shotPending) { const v = shotPending; shotPending = null; takePhoto(v); }
   drawHud(T);
   raf = requestAnimationFrame(frame);
