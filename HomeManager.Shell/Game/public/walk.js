@@ -213,13 +213,13 @@ const VS_SKY = `attribute vec2 aP; varying vec2 vP; void main(){ vP = aP; gl_Pos
 const FS_SKY = `
 precision highp float;
 varying vec2 vP;
-uniform float uYaw; uniform float uPitch; uniform float uTan; uniform float uAsp; uniform float uT;
+uniform float uYaw; uniform float uPitch; uniform float uTan; uniform float uAsp; uniform float uT; uniform float uShift;
 uniform vec3 uTop; uniform vec3 uHor; uniform vec3 uSun; uniform vec3 uDisc; uniform float uStars; uniform vec3 uFog; uniform vec3 uGndM; uniform float uBow;
 float h(vec3 p){ return fract(sin(dot(p, vec3(12.9898,78.233,45.164))) * 43758.5453); }
 float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
 float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h2(i), h2(i+vec2(1.0,0.0)), f.x), mix(h2(i+vec2(0.0,1.0)), h2(i+vec2(1.0,1.0)), f.x), f.y); }
 void main(){
-  vec3 d = normalize(vec3(vP.x*uTan*uAsp, vP.y*uTan, -1.0));
+  vec3 d = normalize(vec3((vP.x + uShift)*uTan*uAsp, vP.y*uTan, -1.0));
   float c = cos(uPitch), s = sin(uPitch);
   d = vec3(d.x, d.y*c - d.z*s, d.y*s + d.z*c);
   c = cos(uYaw); s = sin(uYaw);
@@ -659,6 +659,7 @@ function buildWorld() {
   if (PL === 'valley') { const p = VIEWS[4], dx = LAKE.x - p.x, dz = LAKE.z - p.z, l = Math.hypot(dx, dz), ux = dx / l, uz = dz / l;
     for (let k = 0; k < 12; k++) { const x = p.x + ux * (3 + k * 0.9), z = p.z + uz * (3 + k * 0.9); g.box(x, 0.35, z, 0.8, 0.12, 2.2, [0.66, 0.5, 0.36], Math.atan2(ux, uz) + Math.PI / 2); }
     me3.deck = { x0: p.x + ux * 3, z0: p.z + uz * 3, ux, uz, len: 11 }; }
+  if (PL === 'valley' && xmasSeason()) buildXmas(g);
   world = upload(g);
   // 물
   const wv = [];
@@ -1020,6 +1021,7 @@ function ensure() {
     if (k === 'f') { eatSomething(); return; }
     if (k === 'g') { gatherHit(); return; }
     if (k === 'k') { bikeToggle(); return; }
+    if (k === 'p') { couplePhoto(); return; }
     if (k === 'y') { if (PL !== 'valley' || indoor) { say('🏡 마당은 🌳 골짜기 우리집 왼쪽에 있어요'); return; } if (panel && panel.tab === 'yard') closePanel(); else openPanel('yard'); return; }
     if (k === 'u') { if (panel && panel.tab === 'look') closePanel(); else openPanel('look'); return; }
     if (k === 'c') { if (panel && panel.tab === 'craft') closePanel(); else openPanel('craft'); return; }
@@ -1506,6 +1508,7 @@ function extraPts(pts, T) {
   // 표정 동작 반짝이 (하트는 분홍 · 춤·박수는 금빛)
   const sp = (x, z, k) => { for (let i = 0; i < 6; i++) { const q = (T * 0.7 + i / 6) % 1; pts.push(x + Math.sin(i * 2.3 + T) * 0.55, groundY(x, z) + 2.1 + q * 1.5, z + Math.cos(i * 1.7 + T * 0.5) * 0.45, ...(k === 'heart' ? [1, 0.45, 0.6] : [1, 0.88, 0.4]), 1 - q, 1.5); } };
   if (act3 && /^(heart|dance|clap)$/.test(act3.k)) sp(me3.x, me3.z, act3.k);
+  if (nowT - duoT.fx < 3.5) { const m = mateNear(); for (const [x, z] of [[me3.x, me3.z]].concat(m ? [[m.x, m.z], [(m.x + me3.x) / 2, (m.z + me3.z) / 2]] : [])) for (let i = 0; i < 8; i++) { const q = ((T - duoT.fx) * 0.6 + i / 8) % 1; pts.push(x + Math.sin(i * 2.3 + T * 2) * 0.8 * q, groundY(x, z) + 1.6 + q * 2.4, z + Math.cos(i * 1.7 + T * 2) * 0.8 * q, 1, 0.42, 0.62, 1 - q, 0.55); } }
   for (const s of mates3()) if (/^(heart|dance|clap)$/.test(s.ac || '')) sp(s.x, s.z, s.ac);
   // 물웅덩이: 비 올 땐 빗방울 동그라미 · 밟으면 첨벙
   if (rainDay()) for (const p of puddleList()) {
@@ -1562,6 +1565,7 @@ function walkNews() {
   return out;
 }
 function extraMap(c, cx, cy, sc, k) {
+  if (PL === 'valley' && xmasSeason()) { c.fillStyle = '#2f8a4a'; c.beginPath(); c.moveTo(cx + XMAS3.x * sc, cy + XMAS3.z * sc - 5 * k); c.lineTo(cx + XMAS3.x * sc + 4 * k, cy + XMAS3.z * sc + 3 * k); c.lineTo(cx + XMAS3.x * sc - 4 * k, cy + XMAS3.z * sc + 3 * k); c.fill(); c.fillStyle = '#ffd24d'; c.fillRect(cx + XMAS3.x * sc - 1.2 * k, cy + XMAS3.z * sc - 6.5 * k, 2.4 * k, 2.4 * k); }
   const t = trInfo();
   if (t && !trFound()) { c.save(); c.setLineDash([4 * k, 3 * k]); c.strokeStyle = '#e0503a'; c.lineWidth = 2 * k; c.beginPath(); c.arc(cx + t.cx * sc, cy + t.cz * sc, t.R * sc, 0, 7); c.stroke(); c.restore(); c.fillStyle = '#e0503a'; c.font = `bold ${11 * k}px sans-serif`; c.textAlign = 'center'; c.fillText('✕', cx + t.cx * sc, cy + t.cz * sc + 4 * k); }
   const dv = delivNow();
@@ -1908,7 +1912,67 @@ function walkable(x, z) {
   return true;
 }
 let xSaid = {};
+// 💞 둘이 함께: 같이 춤추기 · 커플 사진 · 나란히 앉아 쉬기
+const duoT = { dance: -99, sit: 0, sitDone: -999, fx: -99 };
+function couplePhoto() {
+  if (boat || fishing || chop) return;
+  const m = mateNear(), duo = !!(m && m.d < 6);
+  if (!me3.sit) doAct('heart', 2.2, null);
+  say(duo ? '📸 하나, 둘… 💞 (같이 하트!)' : '🤳 셀카 찰칵! · 둘이 가까이 있으면 커플 사진이 돼요');
+  setTimeout(() => { shotPending = { name: duo ? '💞 커플 사진' : '🤳 셀카', duo }; }, 1100);
+}
+function duoTick(dt) {
+  const m = mateNear(); if (!m) { duoT.sit = 0; return; }
+  if (act3 && act3.k === 'dance' && m.d < 5 && m.ac === 'dance' && nowT - duoT.dance > 8) {
+    duoT.dance = duoT.fx = nowT; chime(2); say('💞 둘이 함께 춤춰요!');
+    OH().act('walk', { kind: 'duo', op: 'dance' });
+  }
+  if (me3.sit && m.sit && m.d < 3.2) { duoT.sit += dt; if (duoT.sit > 4 && nowT - duoT.sitDone > 300) { duoT.sitDone = duoT.fx = nowT; chime(2); say('🧺 나란히 앉아 쉬어요 · 소풍 기분!'); OH().act('walk', { kind: 'duo', op: 'picnic' }); } }
+  else duoT.sit = 0;
+}
+// 🎄 크리스마스: 12월 한 달~1월 6일엔 마을에 큰 트리, 12월 20~26일엔 트리 아래 선물 (하루 한 번)
+const XMAS3 = { x: -7, z: 44 };
+function xmasSeason() { const d = new Date(), m = d.getMonth() + 1; return m === 12 || (m === 1 && d.getDate() <= 6) || !!window.__xmas; }
+function xmasGiftDays() { const d = new Date(); return (d.getMonth() === 11 && d.getDate() >= 20 && d.getDate() <= 26) || !!window.__xmas; }
+let xmasGot = '', xmasOrn = [];
+function buildXmas(g) {
+  const { x, z } = XMAS3, y = height(x, z), rnd = mulberry(1225);
+  g.cone(x, y, z, 0.62, 0.55, 12, [0.72, 0.2, 0.22], 0, 0.5); g.box(x, y + 0.7, z, 0.34, 0.6, 0.34, [0.42, 0.28, 0.18]);
+  xmasOrn = [];
+  for (let i = 0; i < 5; i++) {
+    const by = y + 0.85 + i * 0.95, r = 2.3 - i * 0.42, h = 1.55 - i * 0.08;
+    g.cone(x, by, z, r, h, 16, [0.1, 0.34 + i * 0.025, 0.18], 1);
+    g.cone(x, by + 0.02, z, r * 1.01, 0.14, 16, [0.92, 0.95, 1], 0, r * 0.88); // 끝에 쌓인 눈
+    for (let k = 0; k < 9 - i; k++) { const a = k / (9 - i) * 6.283 + i * 0.7, t = 0.15 + rnd() * 0.3, rr = r * (1 - t) + 0.06, oy = by + h * t;
+      const col = [[0.92, 0.18, 0.22], [1, 0.8, 0.3], [0.3, 0.5, 0.95], [0.9, 0.9, 0.95]][(k + i) % 4];
+      g.blob(x + Math.cos(a) * rr, oy, z + Math.sin(a) * rr, 0.12, col, rnd, 1, 0, 0.35); xmasOrn.push([x + Math.cos(a + 0.35) * (rr + 0.05), oy + 0.2, z + Math.sin(a + 0.35) * (rr + 0.05), (k + i) % 3]); }
+  }
+  // ⭐ 꼭대기 별 (빛나요)
+  const sy = y + 0.85 + 5 * 0.95 + 0.35;
+  g.blob(x, sy, z, 0.34, [1, 0.86, 0.35], rnd, 1, 0, 1); for (const a of [0, 1.05, 2.1]) g.box(x, sy, z, 0.12, 0.85, 0.12, [1, 0.88, 0.4], a, 0, 1);
+  // 🎁 선물 상자
+  [[1.6, 0.3, [0.9, 0.25, 0.3], [1, 0.85, 0.4]], [-1.4, 1.1, [0.3, 0.6, 0.9], [1, 1, 1]], [0.4, -1.7, [0.35, 0.7, 0.4], [0.95, 0.3, 0.3]], [-0.9, -1.3, [1, 0.8, 0.3], [0.85, 0.2, 0.25]], [1.2, 1.5, [0.75, 0.45, 0.85], [1, 0.9, 0.5]]].forEach(([dx, dz, c1, c2], i) => {
+    const s = 0.42 + (i % 3) * 0.1, gx = x + dx, gz = z + dz, gy = height(gx, gz) + s / 2;
+    g.box(gx, gy, gz, s, s, s, c1, i * 0.5); g.box(gx, gy, gz, s * 1.02, s * 1.02, 0.08, c2, i * 0.5); g.box(gx, gy, gz, 0.08, s * 1.02, s * 1.02, c2, i * 0.5);
+    g.blob(gx, gy + s / 2 + 0.06, gz, 0.1, c2, rnd, 0.6); });
+  colliders.push([x, z, 1.7]); lamps.push([x, y + 3.2, z, 1.4]);
+}
+function xmasPts(pts, T) {
+  if (PL !== 'valley' || indoor || !xmasSeason() || Math.hypot(XMAS3.x - me3.x, XMAS3.z - me3.z) > 60) return;
+  const C3 = [[1, 0.35, 0.35], [1, 0.85, 0.35], [0.45, 0.7, 1]];
+  for (let i = 0; i < xmasOrn.length; i++) { const o = xmasOrn[i], on = 0.55 + 0.45 * Math.sin(T * 2.2 + i * 1.7); const c = C3[o[3]]; pts.push(o[0], o[1], o[2], c[0], c[1], c[2], on, 0.32); }
+  const sy = height(XMAS3.x, XMAS3.z) + 0.85 + 5 * 0.95 + 0.35; pts.push(XMAS3.x, sy, XMAS3.z, 1, 0.92, 0.6, 0.7 + 0.3 * Math.sin(T * 3), 1.4);
+}
+function nearXmas() { return PL === 'valley' && !indoor && xmasSeason() && Math.hypot(XMAS3.x - me3.x, XMAS3.z - me3.z) < 3.2; }
+function xmasHint() { return xmasGiftDays() ? (xmasGot === OH().today() ? '🎄 메리 크리스마스! 오늘 선물은 받았어요 · P로 트리 앞 사진' : '🎁 [E] 트리 아래 선물 열기') : '🎄 크리스마스 트리 · 20~26일엔 선물이 놓여요'; }
+async function xmasOpen() {
+  if (!xmasGiftDays()) { say('🎄 12월 20일부터 26일까지 트리 아래에 선물이 놓여요'); return; }
+  if (xmasGot === OH().today()) { say('🎁 오늘 선물은 이미 열었어요 · 내일 또 와요'); return; }
+  const r = await OH().act('walk', { kind: 'xmas' }); xmasGot = OH().today();
+  if (r) { doAct('hold', 2, '🎁'); fanfare(); duoT.fx = nowT; }
+}
 function update(dt) {
+  try { duoTick(dt); } catch (e) { }
   if (PL === 'valley' && !indoor) { const near = (k, x, z, r, msg) => { const d = Math.hypot(me3.x - x, me3.z - z); if (d < r && !xSaid[k]) { xSaid[k] = 1; say(msg); } else if (d > r + 12) xSaid[k] = 0; };
     near('look', LOOK3.x, LOOK3.z, 4.5, '🔭 언덕 전망대 · 골짜기와 호수가 한눈에 보여요 (벤치에 앉아 쉬어 가요)');
     if (BRIDGE3) near('bridge', BRIDGE3.x, BRIDGE3.z, 3, '🌉 개울 나무다리 · 졸졸 물소리');
@@ -2002,7 +2066,7 @@ function mates3() {
   for (const p of o.others()) {
     if (p.name === meName || !p.walk || t - p.walk.at > 6000 || (p.walk.pl || 'valley') !== PL) continue;
     const s = mates[p.name] || (mates[p.name] = { x: p.walk.x, z: p.walk.z, ry: p.walk.ry, ph: 0 });
-    s.tx = p.walk.x; s.tz = p.walk.z; s.try = p.walk.ry; s.mv = p.walk.mv; s.sit = p.walk.sit; s.name = p.name; s.color = p.color; s.em = p.walk.em; s.j = p.walk.j || 0; s.acc = p.acc; s.lk = p.walk.lk || ''; s.ac = p.walk.ac || '';
+    s.tx = p.walk.x; s.tz = p.walk.z; s.try = p.walk.ry; s.mv = p.walk.mv; s.sit = p.walk.sit; s.name = p.name; s.color = p.color; s.em = p.walk.em; s.j = p.walk.j || 0; s.acc = p.acc; s.lk = p.walk.lk || ''; s.ac = p.walk.ac || ''; s.say = p.say && t - (p.sayAt || 0) < 6000 ? p.say : ''; s.talk = !!(p.say && t - (p.sayAt || 0) < 2200);
     out.push(s);
   }
   return out;
@@ -2013,6 +2077,7 @@ function interact() {
   if (me3.sit) { me3.sit = null; return; }
   if (indoor) { homeInteract(); return; }
   if (nearHomeDoor()) { enterHome(); return; }
+  if (nearXmas()) { xmasOpen(); return; }
   if (lifeInteract()) return;
   const ys = PL === 'valley' && yardSeats.find(b => Math.hypot(b.x - me3.x, b.z - me3.z) < 1.5);
   if (ys) { me3.sit = { x: ys.x, z: ys.z }; me3.yaw = ys.face; me3.face = ys.face; say(ys.swing ? '🎠 그네에 앉았어요~' : '🪑 정원 벤치에서 쉬어요'); return; }
@@ -2675,6 +2740,7 @@ function lifeHint() {
   if (nearMineDoor()) return '⛏️ [E] 옛 광산 동굴로 들어가기 · 광석이 가득해요';
   if (nearCaveExit()) return '☀️ [E] 동굴 밖으로 나가기';
   if (PL === 'cave' && !rockList.length) return '';
+  if (nearXmas()) return xmasHint();
   if (nearMail()) return '📮 [E] 우체통 · 편지 읽고 쓰기';
   if (nearMuse()) return '🏛️ [E] 작은 전시관 들어가기 · 구경하고 기증해요';
   if (nearCamp()) return '🔥 [E] 모닥불에 구워 먹기 · 통나무에 앉아 쉬면 기운이 빨리 차요';
@@ -3120,6 +3186,9 @@ function bodyParts() {
     brows: mk3(q => { for (const s of [-1, 1]) q.box(s * 0.13, 0.115, -0.35, 0.13, 0.025, 0.03, [0.28, 0.2, 0.15], s * 0.1); }),
     browsM: mk3(q => { for (const s of [-1, 1]) q.box(s * 0.13, 0.11, -0.355, 0.15, 0.04, 0.035, [0.2, 0.15, 0.12], s * 0.06); }),
     blush: mk3(q => { for (const s of [-1, 1]) q.sphere(s * 0.19, -0.12, -0.3, 0.06, [1, 0.66, 0.66], 0.55, 8); }),
+    // 😮 벌린 입 · 😊 웃는 입꼬리
+    mouthO: mk3(q => { q.sphere(0, -0.222, -0.336, 0.05, [0.38, 0.12, 0.15], 0.8, 10, 1.25); q.sphere(0, -0.245, -0.34, 0.028, [0.92, 0.5, 0.55], 0.6, 8, 1.4); q.box(0, -0.196, -0.352, 0.07, 0.014, 0.02, [0.98, 0.97, 0.95]); }),
+    smile: mk3(q => { for (const s of [-1, 1]) { q.sphere(s * 0.068, -0.212, -0.333, 0.016, [0.72, 0.38, 0.4], 1, 6); q.sphere(s * 0.045, -0.222, -0.338, 0.014, [0.72, 0.38, 0.4], 1, 6); } q.box(0, -0.229, -0.338, 0.07, 0.016, 0.02, [0.72, 0.38, 0.4]); }),
   };
   return (figs.b2 = P);
 }
@@ -3212,7 +3281,9 @@ function drawPerson(drawMesh, x, y, z, ry, color, ph, mv, sit, holdSide, air, ex
     const ft = M.mul(M.mul(kn, M.tr(0, -0.42, 0)), M.rotX(-(P[i] + P[i + 1]) * 0.85 + P[i + 2]));
     drawMesh(B.foot, ft, os === 0 ? [1.4, 0.75, 0.7] : undefined);
   }
-  if (os === 0) drawMesh(B.skirt, M.mul(pelvis, M.tr(0, 0.08, 0)), col);
+  // 치마는 걸음·춤에 따라 살랑
+  if (os === 0) { const sw = mv ? Math.sin(ph) * (run ? 0.09 : 0.05) : ac === 'dance' ? Math.sin(at * 7) * 0.1 : Math.sin(T * 1.3 + seed) * 0.012, fl = ac === 'dance' ? 1 + Math.abs(Math.sin(at * 3.5)) * 0.12 : run ? 1.04 : 1;
+    drawMesh(B.skirt, M.mul(M.mul(M.mul(M.mul(pelvis, M.tr(0, 0.08, 0)), M.rotZ(sw)), M.rotX(run ? -0.08 : mv ? -0.03 : 0)), M.sc(fl, 1, fl)), col); }
   const breathe = 1 + breath * 0.015;
   const chest = M.mul(M.mul(M.mul(M.mul(pelvis, M.tr(0, 0.05, 0)), M.rotY(-P[3] * 1.5)), M.rotX(-P[1])), M.rotZ(P[2]));
   drawMesh(man ? B.torsoM : B.torsoF, M.mul(chest, M.sc(1, breathe, 1)), col);
@@ -3246,12 +3317,19 @@ function drawPerson(drawMesh, x, y, z, ry, color, ph, mv, sit, holdSide, air, ex
   const hs = man ? 0.32 : 0.31;
   const head = M.mul(M.mul(M.mul(M.mul(M.mul(nk, M.tr(0, 0.21, -0.01)), M.rotY(P[18])), M.rotZ(P[17])), M.rotX(P[16] * 0.6)), M.sc(hs, hs, hs));
   drawMesh(B.head, head);
-  drawMesh(figs.hair[LK.hs] || figs.hair[0], head, LK.hc);
+  // 머리카락은 걸음·바람에 살짝 늦게 따라와요 (머리 위를 축으로)
+  mem.hv = mem.hv || 0; mem.hx = mem.hx || 0; const htg = (mv ? (run ? 0.16 : 0.07) + Math.sin(ph * 2) * 0.03 : 0) + Math.sin(T * 1.7 + seed) * 0.018 - (air ? 0.12 : 0) + (ac === 'dance' ? Math.sin(at * 7) * 0.1 : 0);
+  mem.hv += ((htg - mem.hx) * 60 - mem.hv * 9) * dt; mem.hx += mem.hv * dt;
+  drawMesh(figs.hair[LK.hs] || figs.hair[0], M.mul(M.mul(M.mul(head, M.tr(0, 0.42, 0)), M.mul(M.rotX(-mem.hx), M.rotZ(Math.sin(T * 1.3 + seed) * 0.015 + P[2] * 0.3))), M.tr(0, -0.42, 0)), LK.hc);
   if (!man) { drawMesh(B.blush, head); drawMesh(B.lashes, head); }
   drawMesh(man ? B.browsM : B.brows, head, LK.hc.map(v => Math.min(1, v * 0.8 + 0.1)));
   if (LK.hat && figs.hats[LK.hat]) drawMesh(figs.hats[LK.hat], head);
   const bl = (T + seed * 1.7) % 3.6, blink = ac === 'eat' || ac === 'pet' || ac === 'laugh' || ac === 'heart' || ac === 'clap' || stretch > 0.5 ? 0.2 : bl < 0.12 ? 0.15 : 1;
   drawMesh(B.eyes, M.mul(M.mul(head, M.tr(0, 0, 0)), M.sc(1, blink, 1)));
+  // 입: 말할 때 벙긋벙긋, 웃을 때·춤출 때 벌리고, 기쁠 때 입꼬리 올리기
+  const talkO = ex.talk ? Math.max(0, Math.sin(T * 13 + seed)) * (0.5 + 0.5 * Math.sin(T * 5.3)) : 0, open = ac === 'laugh' ? 0.8 + Math.sin(at * 20) * 0.2 : ac === 'eat' ? Math.max(0, Math.sin(at * 11)) * 0.7 : ac === 'dance' || ac === 'hold' ? 0.55 : ac === 'heart' ? 0.35 : air ? 0.4 : talkO;
+  if (open > 0.08) drawMesh(B.mouthO, M.mul(head, M.mul(M.tr(0, -0.222, 0), M.mul(M.sc(1, Math.min(1.3, open + 0.2), 1), M.tr(0, 0.222, 0)))));
+  else if (ac === 'clap' || ac === 'pet' || ex.wave || ex.happy || stretch > 0.3) drawMesh(B.smile, head);
 }
 let lastPV = null;
 // 💡 가까운 등불 8개 (집 안이면 빛나는 가구)
@@ -3264,7 +3342,8 @@ function setLights(L) {
   if (L.uLamp) gl.uniform4fv(L.uLamp, lampBuf); if (L.uLampK) gl.uniform1f(L.uLampK, k);
 }
 const myMv = () => { const s = Math.hypot(me3.vx, me3.vz); return s > 0.4 && !me3.jy ? (s > 5.2 ? 2 : 1) : 0; };
-const myEx = () => ({ lk: myLook, wave: !!(myEm && performance.now() - myEm.at < 1800 && (myEm.e === '👋' || myEm.e === '❤️')), swing: chop ? chop.t / 0.35 : net ? net.t / 0.45 : null, tool: chop ? (chop.res === 'stone' ? 'pick' : chop.res === 'sword' ? 'sword' : 'axe') : net ? 'net' : null, look: fishing ? 0.25 : 0, ac: act3 ? act3.k : fishing ? (fishing.phase === 'bite' ? 'bite' : 'fish') : '', at: act3 ? act3.t : nowT, idle: idleT, bike });
+const myEx = () => ({ lk: myLook, wave: !!(myEm && performance.now() - myEm.at < 1800 && (myEm.e === '👋' || myEm.e === '❤️')), swing: chop ? chop.t / 0.35 : net ? net.t / 0.45 : null, tool: chop ? (chop.res === 'stone' ? 'pick' : chop.res === 'sword' ? 'sword' : 'axe') : net ? 'net' : null, look: fishing ? 0.25 : 0, ac: act3 ? act3.k : fishing ? (fishing.phase === 'bite' ? 'bite' : 'fish') : '', at: act3 ? act3.t : nowT, idle: idleT, bike, talk: myTalk(), happy: hand });
+function myTalk() { const o = OH(), me = o.others().find(p => p.name === o.me().name); return !!(me && me.say && o.now() - (me.sayAt || 0) < 2200); }
 // 🎥 카메라 느낌: 부드럽게 돌기 · 걸음 흔들림 · 옆걸음 기울기 · 착지 · 달릴 때 시야 넓게
 const camFx = { yaw: null, pitch: 0, fov: 1.15, roll: 0, land: 0 };
 function camFxTick(dt) {
@@ -3559,7 +3638,7 @@ function frame(tMs) {
   gl.bindBuffer(gl.ARRAY_BUFFER, skyBuf); gl.enableVertexAttribArray(P_SKY.a.aP); gl.vertexAttribPointer(P_SKY.a.aP, 2, gl.FLOAT, false, 0, 0);
   const U = P_SKY.u;
   bowK += ((rainGap() && !indoor && cur.stars < 0.3 ? 1 : 0) - bowK) * 0.02;
-  gl.uniform1f(U.uYaw, skyYaw); gl.uniform1f(U.uPitch, skyPitch); gl.uniform1f(U.uTan, skyTan); gl.uniform1f(U.uAsp, skyAsp); gl.uniform1f(U.uT, T);
+  gl.uniform1f(U.uYaw, skyYaw); gl.uniform1f(U.uPitch, skyPitch); gl.uniform1f(U.uTan, skyTan); gl.uniform1f(U.uAsp, skyAsp); if (U.uShift) gl.uniform1f(U.uShift, xrView ? 0 : (frame.shift || 0)); gl.uniform1f(U.uT, T);
   gl.uniform3fv(U.uTop, cur.top); gl.uniform3fv(U.uHor, cur.hor); gl.uniform3fv(U.uSun, sun); gl.uniform3fv(U.uDisc, cur.disc); gl.uniform1f(U.uStars, cur.stars); gl.uniform3fv(U.uFog, cur.fog); if (U.uBow) gl.uniform1f(U.uBow, bowK); gl.uniform3fv(U.uGndM, cur.sky.map((v, i) => v * [0.55, 0.75, 0.6][i]));
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   gl.disableVertexAttribArray(P_SKY.a.aP);
@@ -3592,7 +3671,7 @@ function frame(tMs) {
   for (const s of mates3()) {
     const onW = height(s.x, s.z) < -0.45 && !onDeck(s.x, s.z);
     if (onW && figs.boat) drawMesh(figs.boat, M.mul(M.tr(s.x, 0.05, s.z), M.rotY(s.ry)));
-    drawPerson(drawMesh, s.x, onW ? 0.25 : groundY(s.x, s.z) + (s.sit ? 0.3 : 0) + (s.j || 0), s.z, s.ry, s.color, s.ph, s.mv, s.sit, hand ? 1 : 0, (s.j || 0) > 0.05, { seed: 3.3, wave: s.em === '👋' || s.em === '❤️', lk: s.lk, bike: s.ac === 'bike', ac: /^chop|^net|^bike/.test(s.ac || '') ? '' : s.ac, swing: /^chop|^net/.test(s.ac || '') ? (nowT * 2.5) % 1 : null, tool: s.ac === 'chops' ? 'pick' : s.ac === 'chopw' ? 'axe' : s.ac === 'net' ? 'net' : null, at: nowT, idle: s.mv ? 0 : 3 });
+    drawPerson(drawMesh, s.x, onW ? 0.25 : groundY(s.x, s.z) + (s.sit ? 0.3 : 0) + (s.j || 0), s.z, s.ry, s.color, s.ph, s.mv, s.sit, hand ? 1 : 0, (s.j || 0) > 0.05, { seed: 3.3, wave: s.em === '👋' || s.em === '❤️', lk: s.lk, bike: s.ac === 'bike', ac: /^chop|^net|^bike/.test(s.ac || '') ? '' : s.ac, swing: /^chop|^net/.test(s.ac || '') ? (nowT * 2.5) % 1 : null, tool: s.ac === 'chops' ? 'pick' : s.ac === 'chopw' ? 'axe' : s.ac === 'net' ? 'net' : null, at: nowT, idle: s.mv ? 0 : 3, talk: s.talk, happy: hand || Math.hypot(s.x - me3.x, s.z - me3.z) < 2.5 });
   }
   if (cam3) {
     const onW = boat, by = onW ? 0.25 : groundY(me3.x, me3.z) + (me3.sit ? 0.3 : 0) + me3.jy;
@@ -3643,7 +3722,7 @@ function frame(tMs) {
   for (const v of VIEWS) pts.push(v.x, groundY(v.x, v.z) + 2.3 + Math.sin(T * 1.5 + v.id) * 0.2, v.z, 1, 0.9, 0.55, 0.8, 1.2);
   if (hand) { const m = mateNear(); if (m) for (let i = 0; i < 6; i++) { const k = ((T * 0.5 + i / 6) % 1); pts.push(lerp(me3.x, m.x, 0.5) + Math.sin(i * 2 + T) * 0.3, groundY(m.x, m.z) + 1.4 + k * 1.6, lerp(me3.z, m.z, 0.5) + Math.cos(i * 2 + T) * 0.3, 1, 0.5, 0.65, 1 - k, 0.7); } }
   lifePts(pts, T);
-  alivePts(pts, dt);
+  alivePts(pts, dt); try { xmasPts(pts, T); } catch (e) { }
   if (camp && !indoor) for (let i = 0; i < 16; i++) { const k = (T * 0.9 + i / 16) % 1, a = i * 2.39 + T; pts.push(camp[0] + Math.cos(a) * 0.25 * (1 - k), camp[1] + 0.3 + k * 1.6, camp[2] + Math.sin(a) * 0.25 * (1 - k), 1, 0.55 + 0.4 * (1 - k), 0.15, 0.9 * (1 - k), 2.6 * (1 - k) + 0.6); }
   if (PL === 'mount' && me3.springs) for (const sp of me3.springs) for (let i = 0; i < 14; i++) { const k = (T * 0.18 + i / 14) % 1, a = i * 2.4; pts.push(sp[0] + Math.cos(a) * (1.8 - k) + Math.sin(T + i) * 0.3 * k, sp[1] + k * 3.2, sp[2] + Math.sin(a) * (1.8 - k), 0.95, 0.95, 0.97, 0.3 * (1 - k), 2.2 + k * 3); }
   if (PL === 'snow' && me3.chims) for (const ch of me3.chims) for (let i = 0; i < 6; i++) { const k = (T * 0.25 + i / 6) % 1; pts.push(ch[0] + Math.sin(T + i) * 0.3 * k, ch[1] + k * 4, ch[2] + k * 1.2, 0.9, 0.9, 0.95, 0.35 * (1 - k), 1.2 + k * 2); }
@@ -3667,6 +3746,12 @@ function frame(tMs) {
   raf = requestAnimationFrame(frame);
 }
 function project(x, y, z) { if (indoor) return null; const p = M.apply(lastPV, x, y, z); if (p[3] <= 0.1) return null; return [(p[0] / p[3] * 0.5 + 0.5) * hud.width, (1 - (p[1] / p[3] * 0.5 + 0.5)) * hud.height]; }
+// 💬 3D에서도 말풍선 (6초)
+function hudBubble(c, x, y, t, k, font) {
+  c.save(); c.font = font(13, false); let s = String(t); while (s.length > 4 && c.measureText(s).width > 260 * k) s = s.slice(0, -2); if (s !== String(t)) s += '…';
+  const w = c.measureText(s).width + 20 * k, h = 26 * k; c.fillStyle = 'rgba(255,255,255,.95)'; c.beginPath(); c.roundRect ? c.roundRect(x - w / 2, y - h, w, h, 12 * k) : c.rect(x - w / 2, y - h, w, h); c.fill();
+  c.beginPath(); c.moveTo(x - 6 * k, y - 1); c.lineTo(x + 6 * k, y - 1); c.lineTo(x, y + 7 * k); c.fill(); c.fillStyle = '#4a3b36'; c.textAlign = 'center'; c.fillText(s, x, y - h / 2); c.restore();
+}
 function drawHud(T) {
   const c = hc, W = hud.width, H = hud.height, k = W / 880;
   c.clearRect(0, 0, W, H);
@@ -3684,11 +3769,13 @@ function drawHud(T) {
     c.font = font(13, true); const tw = c.measureText(s.name).width + 16 * k;
     c.fillStyle = 'rgba(255,255,255,.85)'; c.beginPath(); c.roundRect ? c.roundRect(p[0] - tw / 2, p[1] - 11 * k, tw, 22 * k, 11 * k) : c.rect(p[0] - tw / 2, p[1] - 11 * k, tw, 22 * k); c.fill();
     c.fillStyle = '#4a3b36'; c.fillText(s.name, p[0], p[1]);
+    if (s.say) hudBubble(c, p[0], p[1] - 22 * k, s.say, k, font);
     if (s.ac === 'hold' || s.ac === 'eat') { const ap = project(s.x, groundY(s.x, s.z) + (s.ac === 'hold' ? 2.35 : 1.5), s.z); if (ap) { c.font = `${Math.round(24 * k)}px 'Segoe UI Emoji',sans-serif`; c.fillText(s.ac === 'hold' ? '✨' : '😋', ap[0], ap[1]); } }
     if (s.acc && !lookOf(s.lk).hat) { const ap = project(s.x, groundY(s.x, s.z) + 1.95 + (s.j || 0), s.z); if (ap) { c.font = `${Math.round(18 * k)}px 'Segoe UI Emoji',sans-serif`; c.fillText(s.acc, ap[0], ap[1]); } }
     if (s.em) { c.font = `${Math.round(30 * k)}px 'Segoe UI Emoji',sans-serif`; c.fillText(s.em, p[0], p[1] - 30 * k + Math.sin(T * 5) * 3 * k); }
   }
   if (myEm && performance.now() - myEm.at < 3000) { c.font = `${Math.round(40 * k)}px 'Segoe UI Emoji',sans-serif`; c.globalAlpha = 1 - Math.max(0, (performance.now() - myEm.at - 2200) / 800); c.fillText(myEm.e, W / 2, H - 100 * k - (performance.now() - myEm.at) / 60 * k); c.globalAlpha = 1; }
+  if (cam3 && !indoor) { const o = OH(), mp = o.others().find(q => q.name === o.me().name); if (mp && mp.say && o.now() - (mp.sayAt || 0) < 6000) { const bp = project(me3.x, groundY(me3.x, me3.z) + 2.3 + me3.jy, me3.z); if (bp) hudBubble(c, bp[0], bp[1], mp.say, k, font); } }
   // 🎬 내가 든 것 (잡은 것은 머리 위로 · 먹는 건 입가에)
   if (cam3 && act3 && act3.icon && /^(hold|eat|roast)$/.test(act3.k)) { const f = me3.face, hy = act3.k === 'hold' ? 2.45 + Math.sin(act3.t * 5) * 0.05 : act3.k === 'eat' ? 1.45 : 1.0, d0 = act3.k === 'hold' ? 0 : act3.k === 'eat' ? 0.35 : 1.35;
     const ap = project(me3.x - Math.sin(f) * d0, groundY(me3.x, me3.z) + hy, me3.z - Math.cos(f) * d0);
@@ -3746,7 +3833,7 @@ function drawHud(T) {
   else if (b) hint = '🪑 [E] 벤치에 앉아 쉬기';
   else if (waterNear(me3.x, me3.z) || onDeck(me3.x, me3.z)) hint = '🎣 [E] 낚시하기 (물 쪽을 바라보고)';
   else if (auto) hint = '🚶 자동 산책 중 · 마우스로 둘러보세요 · R 멈춤';
-  else if (document.pointerLockElement !== cv && !panel) hint = '클릭하면 마우스로 둘러봐요 · WASD 걷기 · E 하기 · Space 점프 · V 시점 · F 먹기 · G 나무·돌 캐기 · C 만들기 · U 옷장 · B 꾸미기 · 1~5 표정 · I 가방·도감 · M 여행 · R 자동 산책 · T 시간대 · Esc 나가기';
+  else if (document.pointerLockElement !== cv && !panel) hint = '클릭하면 마우스로 둘러봐요 · WASD 걷기 · E 하기 · Space 점프 · V 시점 · F 먹기 · G 나무·돌 캐기 · C 만들기 · U 옷장 · B 꾸미기 · 1~5 표정 · P 사진 · I 가방·도감 · M 여행 · R 자동 산책 · T 시간대 · Esc 나가기';
   if (hint) { // 넓이에 맞게 ' · ' 마디로 줄을 나눠요
     c.font = font(14, true); const maxW = FW - 40 * k, lines = []; let ln = '';
     for (const part of hint.split(' · ')) { const t = ln ? ln + ' · ' + part : part; if (ln && c.measureText(t).width > maxW) { lines.push(ln); ln = part; } else ln = t; }
@@ -3790,6 +3877,7 @@ async function takePhoto(v) {
     const j = await r.json();
     if (!j.ok) { o.toast(j.error, true); return; }
   } catch (e) { o.toast('사진을 저장하지 못했어요', true); return; }
+  if (v.id == null) { let extra = ''; if (v.duo) { duoT.fx = nowT; o.act('walk', { kind: 'duo', op: 'photo' }); extra = ' · 💞'; } say(`📸 ${v.name}을 앨범에 넣었어요${extra}`); return; }
   const r2 = await o.act('walk', { kind: 'view', id: v.id });
   say(`📸 '${v.name}' 사진을 앨범에 넣었어요${r2 && r2.data && r2.data.first ? ' · 처음 온 곳!' : ''}`);
 }

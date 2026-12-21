@@ -1221,6 +1221,21 @@ const ACTIONS = {
       }
       return '알 수 없는 배달이에요';
     }
+    // 💞 둘이 함께 (춤·커플 사진·소풍) — 하루에 조금씩 애정이 올라요
+    if (b.kind === 'duo') {
+      const op = String(b.op || ''); if (!['dance', 'photo', 'picnic'].includes(op)) return '모르는 함께하기예요';
+      if (names().size < 2) return { msg: '' };
+      const got = addLove(op === 'picnic' ? 4 : 2, 'duo_' + op, op === 'picnic' ? 8 : 6); bump('duo');
+      return { msg: got ? `💗 애정 +${got}` : '' };
+    }
+    // 🎄 크리스마스 선물 (12월 20~26일 · 하루 한 번)
+    if (b.kind === 'xmas') {
+      const d = new Date(), md = (d.getMonth() + 1) * 100 + d.getDate(); if (md < 1220 || md > 1226) return '크리스마스 주간에만 열려요';
+      w.xmas = w.xmas || {}; const key = today() + ':' + p.name; if (w.xmas[key]) return '오늘 선물은 이미 받았어요 · 내일 또 와요';
+      w.xmas[key] = 1; for (const k of Object.keys(w.xmas)) if (!k.startsWith(today())) delete w.xmas[k];
+      const coins = 60 + Math.floor(Math.random() * 60); state.coins += coins; addLove(2, 'xmas', 2); bump('xmas');
+      return { msg: `🎁 트리 아래 선물: ${coins}코인${md === 1225 ? ' · 🎄 메리 크리스마스!' : ''}`, data: { coins } };
+    }
     if (b.kind === 'dance') { const dd = w.danceDay === today() ? (w.dance || 0) : 0; if (dd >= 30) return { msg: '' }; w.danceDay = today(); w.dance = dd + 1; bump('dance3d'); checkAchievements(); return { msg: '' }; }
     if (b.kind === 'vmail' || b.kind === 'vmailget' || b.kind === 'vreply') {
       if (!Array.isArray(w.vmail)) w.vmail = [];
@@ -1540,7 +1555,8 @@ const server = http.createServer((req, res) => {
       if (!p) return json(res, 409, { ok: false, error: '연결이 끊겼어요. 잠시 후 다시 해 보세요' });
       const fn = ACTIONS[b.type];
       if (!fn || !Object.prototype.hasOwnProperty.call(ACTIONS, b.type)) return json(res, 400, { ok: false, error: '모르는 행동' });
-      const r = fn(p, b);
+      let r;
+      try { r = fn(p, b); } catch (e) { console.log('⚠ 행동 처리 중 오류 (서버는 계속 켜져 있어요):', b.type, b.kind || '', e && e.stack || e); return json(res, 500, { ok: false, error: '잠깐 문제가 생겼어요. 다시 해 보세요' }); }
       if (typeof r === 'string') return json(res, 400, { ok: false, error: r });
       if (!(r && r.quiet)) { broadcastState(); save(); }
       json(res, 200, { ok: true, msg: r && r.msg, data: r && r.data });
@@ -1558,7 +1574,7 @@ const server = http.createServer((req, res) => {
       if (!m) return json(res, 400, { ok: false, error: '사진 형식이 맞지 않아요' });
       const id = state.nextId++;
       const file = `${id}.jpg`;
-      fs.writeFileSync(path.join(PHOTOS, file), Buffer.from(m[1], 'base64'));
+      try { fs.writeFileSync(path.join(PHOTOS, file), Buffer.from(m[1], 'base64')); } catch (e) { console.log('⚠ 사진 저장 실패:', e.message); return json(res, 500, { ok: false, error: '사진을 저장하지 못했어요' }); }
       const who = [...names()];
       state.photos.push({ id, file, by: p.name, with: who, at: Date.now() });
       while (state.photos.length > MAX_PHOTOS) {
@@ -1593,6 +1609,10 @@ const server = http.createServer((req, res) => {
     res.end(data);
   });
 });
+
+// 한 번의 오류로 서버가 꺼지지 않게 (기록만 남기고 계속)
+process.on('uncaughtException', e => console.log('⚠ 예상 못 한 오류 (서버는 계속 켜져 있어요):', e && e.stack || e));
+process.on('unhandledRejection', e => console.log('⚠ 처리 안 된 오류:', e && e.stack || e));
 
 server.on('error', e => {
   if (e.code === 'EADDRINUSE') console.log(`⚠ ${PORT}번 포트를 이미 쓰고 있어요. 우리집 서버가 벌써 켜져 있는지 확인해 주세요.`);
