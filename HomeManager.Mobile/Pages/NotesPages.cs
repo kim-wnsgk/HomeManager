@@ -163,6 +163,7 @@ public class NoteViewPage : ContentPage
 		if (NoteLogic.Find(d, p.ParentId) is { IsDatabase: true } parentDb)
 		{
 			var props = new VerticalStackLayout { Spacing = 4, Margin = new Thickness(0, 0, 0, 8) };
+			NoteLogic.Compute(d, parentDb);   // 수식·롤업·만든 때
 			foreach (var pr in parentDb.Props)
 			{
 				var v = NoteLogic.Display(pr, NoteLogic.Value(p, pr.Id));
@@ -439,8 +440,19 @@ public class NoteViewPage : ContentPage
 	{
 		var cur = NoteLogic.Value(row, pr.Id);
 		string? nv;
+		if (NoteLogic.IsComputed(pr.Type)) { await DisplayAlert(pr.Name, (pr.Type == NoteLogic.PFormula && pr.Formula != "" ? $"수식: {pr.Formula}\n\n" : "") + "계산되는 칸이라 고칠 수 없어요. (수식·롤업 설정은 PC에서)", "확인"); return; }
 		switch (pr.Type)
 		{
+			case NoteLogic.PRelation:
+				if (NoteLogic.Find(NotesStore.Data, pr.RelationDb) is not { IsDatabase: true } other) { await DisplayAlert(pr.Name, "이을 데이터베이스는 PC에서 정해 주세요.", "확인"); return; }
+				var linked = NoteLogic.Multi(cur);
+				var cands = NoteLogic.RowsOf(NotesStore.Data, other).Where(x => !x.Trashed && x.Id != row.Id).Take(40).ToList();
+				var choice = await DisplayActionSheet(pr.Name + " (누르면 잇고 끊기)", "취소", null, cands.Select(x => (linked.Contains(x.Id) ? "✓ " : "   ") + NoteLogic.TitleOf(x)).ToArray());
+				if (choice == null || choice == "취소") return;
+				var hit = cands[Array.IndexOf(cands.Select(x => (linked.Contains(x.Id) ? "✓ " : "   ") + NoteLogic.TitleOf(x)).ToArray(), choice)];
+				if (!linked.Remove(hit.Id)) linked.Add(hit.Id);
+				nv = string.Join(", ", linked);
+				break;
 			case NoteLogic.PCheck: nv = cur == "true" ? "" : "true"; break;
 			case NoteLogic.PSelect:
 				var pick = await DisplayActionSheet(pr.Name, "취소", "비우기", pr.Options.ToArray());
@@ -457,7 +469,7 @@ public class NoteViewPage : ContentPage
 				break;
 			default:
 				nv = await DisplayPromptAsync(pr.Name, pr.Type == NoteLogic.PDate ? "예: 2026-12-24 또는 2026-12-24 19:00" : "", "저장", "취소", initialValue: cur,
-					keyboard: pr.Type == NoteLogic.PNumber ? Keyboard.Numeric : Keyboard.Default);
+					keyboard: pr.Type == NoteLogic.PNumber ? Keyboard.Numeric : pr.Type == NoteLogic.PEmail ? Keyboard.Email : pr.Type == NoteLogic.PPhone ? Keyboard.Telephone : pr.Type == NoteLogic.PUrl ? Keyboard.Url : Keyboard.Default);
 				if (nv != null && pr.Type == NoteLogic.PDate && nv.Trim() != "" && NoteImport.NormDate(nv.Trim()) is { } nd) nv = nd;
 				break;
 		}

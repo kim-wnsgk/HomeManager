@@ -31,7 +31,7 @@ namespace HomeManager.Shell.Views
             var vm = Vm!;
             var root = new StackPanel { Margin = new Thickness(0, inline ? 10 : 14, 0, inline ? 10 : 0) };
             var body = new ContentControl();
-            void Redraw() => body.Content = DbBody(db, CurrentView(db), Redraw);
+            void Redraw() { _calcCells.RemoveAll(c => c.Db == db); body.Content = DbBody(db, CurrentView(db), Redraw); }
 
             if (inline)
             {
@@ -315,6 +315,7 @@ namespace HomeManager.Shell.Views
                                 foreach (var o in nt == NoteLogic.PMulti ? NoteLogic.Multi(NoteLogic.Value(r, p.Id)) : new List<string> { NoteLogic.Value(r, p.Id) })
                                     if (o != "" && !p.Options.Contains(o)) p.Options.Add(o);
                         MarkDirty(db); Fill(); changed();
+                        ConfigureProp(db, p, () => { Fill(); changed(); });
                     };
                     var del = new Button { Content = new TextBlock { Text = "", FontFamily = IconFont, FontSize = 12, Foreground = Br("#D44C47") }, Width = 26, Height = 26, ToolTip = "속성 지우기 (값도 지워짐)", Cursor = Cursors.Hand };
                     del.Template = HoverTemplate("#FDEBEC", 4);
@@ -378,6 +379,7 @@ namespace HomeManager.Shell.Views
                     Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { new TextBlock { Text = icon, Foreground = Gray, FontSize = 12, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center }, new TextBlock { Text = name, Foreground = Gray, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis } } },
                 };
                 b.Template = LeftHoverTemplate("#EFEFED");
+                System.Windows.Automation.AutomationProperties.SetName(b, name);
                 b.Click += (_, _) => HeadMenu(db, v, p, b, redraw).IsOpen = true;
                 var cell = new Border { BorderBrush = line, BorderThickness = new Thickness(0, 0, col == props.Count + 1 ? 0 : 1, 1), Child = b };
                 Grid.SetColumn(cell, col);
@@ -448,6 +450,38 @@ namespace HomeManager.Shell.Views
                 grid.Children.Add(endCell);
                 r++;
             }
+            // 아래 계산 줄 (노션처럼 칸마다 개수·합계·평균 …)
+            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(30) });
+            void Foot(int col, NoteProp? p)
+            {
+                var id = p?.Id ?? "title";
+                var fn = v.Calcs.TryGetValue(id, out var f) ? f : "";
+                var vals = rows.Select(x => NoteLogic.Value(x, id)).ToList();
+                var result = fn is "" or "없음" ? "" : NoteLogic.Calc(p, vals, fn);
+                var label = new TextBlock { FontSize = 12, Foreground = Gray, TextTrimming = TextTrimming.CharacterEllipsis, HorizontalAlignment = HorizontalAlignment.Right };
+                if (fn is "" or "없음") { label.Text = "계산 ▾"; label.Opacity = 0; }
+                else { label.Inlines.Add(new System.Windows.Documents.Run(fn + "  ") { Foreground = Faint }); label.Inlines.Add(new System.Windows.Documents.Run(result) { Foreground = Ink, FontWeight = FontWeights.SemiBold }); }
+                var b = new Button { Content = label, Cursor = Cursors.Hand, Focusable = false, Padding = new Thickness(8, 0, 8, 0), HorizontalContentAlignment = HorizontalAlignment.Right, ToolTip = "이 칸 계산" };
+                b.Template = HoverTemplate("#F1F1EF", 0, HorizontalAlignment.Right);
+                b.MouseEnter += (_, _) => label.Opacity = 1;
+                b.MouseLeave += (_, _) => { if (fn is "" or "없음") label.Opacity = 0; };
+                b.Click += (_, _) =>
+                {
+                    var m = new ContextMenu { PlacementTarget = b, Placement = PlacementMode.Top };
+                    foreach (var c in NoteLogic.CalcFns.Where(c => c != "목록" && NoteLogic.CalcFits(c, p?.Type ?? NoteLogic.PText)))
+                    {
+                        var mi = new MenuItem { Header = c, IsChecked = c == (fn == "" ? "없음" : fn) };
+                        mi.Click += (_, _) => { if (c == "없음") v.Calcs.Remove(id); else v.Calcs[id] = c; MarkDirty(db); redraw(); };
+                        m.Items.Add(mi);
+                    }
+                    m.IsOpen = true;
+                };
+                Grid.SetRow(b, r); Grid.SetColumn(b, col);
+                grid.Children.Add(b);
+            }
+            Foot(0, null);
+            for (int c = 0; c < props.Count; c++) Foot(c + 1, props[c]);
+
             var st = new StackPanel();
             st.Children.Add(new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = grid, PanningMode = PanningMode.HorizontalOnly });
             var add = SmallTextButton("＋  새로 만들기");
@@ -511,8 +545,10 @@ namespace HomeManager.Shell.Views
                 {
                     var name = Ask.Text(Window.GetWindow(this), "속성 추가", $"새 {NoteLogic.PropTypeName(t)} 속성 이름", NoteLogic.PropTypeName(t));
                     if (string.IsNullOrWhiteSpace(name)) return;
-                    db.Props.Add(new NoteProp { Name = name, Type = t, Width = t is NoteLogic.PCheck ? 90 : 160 });
+                    var np = new NoteProp { Name = name, Type = t, Width = t is NoteLogic.PCheck ? 90 : 160 };
+                    db.Props.Add(np);
                     MarkDirty(db); redraw();
+                    ConfigureProp(db, np, redraw);
                 };
                 m.Items.Add(mi);
             }
@@ -542,10 +578,14 @@ namespace HomeManager.Shell.Views
                                 foreach (var o in t == NoteLogic.PMulti ? NoteLogic.Multi(NoteLogic.Value(r, p.Id)) : new List<string> { NoteLogic.Value(r, p.Id) })
                                     if (o != "" && !p.Options.Contains(o)) p.Options.Add(o);
                         MarkDirty(db); Render();
+                        ConfigureProp(db, p, () => Render());
                     };
                     type.Items.Add(mi);
                 }
                 m.Items.Add(type);
+                if (p.Type == NoteLogic.PFormula) Add("수식 고치기…", () => FormulaDialog(db, p, () => Render()));
+                if (p.Type == NoteLogic.PRelation) Add("이을 데이터베이스 바꾸기…", () => PickRelationDb(db, p, () => Render()));
+                if (p.Type == NoteLogic.PRollup) Add("롤업 설정…", () => RollupDialog(db, p, () => Render()));
                 Add("칸 넓게", () => { p.Width = Math.Min(480, p.Width + 60); MarkDirty(db); redraw(); });
                 Add("칸 좁게", () => { p.Width = Math.Max(90, p.Width - 60); MarkDirty(db); redraw(); });
                 Add("이 보기에서 숨기기", () => { v.Hidden.Add(p.Id); MarkDirty(db); redraw(); });
@@ -576,10 +616,43 @@ namespace HomeManager.Shell.Views
         private FrameworkElement CellEditor(NotePage db, NotePage row, NoteProp p, Action? redraw, bool compact)
         {
             var val = NoteLogic.Value(row, p.Id);
-            void Set(string v) { NoteLogic.SetValue(row, p.Id, v); MarkDirty(row); }
+            void Set(string v) { NoteLogic.SetValue(row, p.Id, v); MarkDirty(row); RefreshComputed(db); }
             var pad = compact ? new Thickness(8, 6, 8, 6) : new Thickness(6, 5, 6, 5);
             switch (p.Type)
             {
+                case NoteLogic.PCreated:
+                case NoteLogic.PEdited:
+                case NoteLogic.PFormula:
+                case NoteLogic.PRollup:
+                {
+                    // 계산되는 칸: 읽기만 (값이 바뀌면 RefreshComputed가 고침)
+                    var tb = new TextBlock { FontSize = 13.5, Margin = pad, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+                    void Show()
+                    {
+                        var v = NoteLogic.Value(row, p.Id);
+                        bool err = v.StartsWith("⚠");
+                        tb.Text = v == "" ? (compact ? "" : "비어 있음") : NoteLogic.Display(p, v);
+                        tb.Foreground = err ? Br("#D44C47") : v == "" ? Faint : p.Type is NoteLogic.PCreated or NoteLogic.PEdited ? Gray : Ink;
+                        tb.TextAlignment = !err && NoteLogic.Num(v) != null && compact ? TextAlignment.Right : TextAlignment.Left;
+                        tb.ToolTip = err ? v : p.Type == NoteLogic.PFormula ? (p.Formula != "" ? "수식: " + p.Formula : "노션에서 받은 값 (여기서 수식을 쓰려면 칸 이름 → 수식 고치기)") : null;
+                    }
+                    Show();
+                    _calcCells.Add((db, tb, Show));
+                    return tb;
+                }
+                case NoteLogic.PRelation:
+                {
+                    var wrap = new WrapPanel { Margin = new Thickness(6, 3, 6, 3), MinHeight = 24 };
+                    var rel = NoteLogic.RelatedRows(Vm!.Data, val);
+                    foreach (var t in rel)
+                        wrap.Children.Add(new Border { Background = Br("#F1F1EF"), CornerRadius = new CornerRadius(3), Padding = new Thickness(5, 1, 6, 1), Margin = new Thickness(0, 1, 4, 1),
+                            Child = new TextBlock { Text = "↗ " + NoteLogic.TitleOf(t), FontSize = 12.5, Foreground = Ink, TextDecorations = TextDecorations.Underline } });
+                    if (rel.Count == 0 && !compact) wrap.Children.Add(new TextBlock { Text = "비어 있음", Foreground = Faint, Margin = new Thickness(0, 3, 0, 0) });
+                    var btn = new Button { Content = wrap, Cursor = Cursors.Hand, HorizontalContentAlignment = HorizontalAlignment.Left, Focusable = false };
+                    btn.Template = LeftHoverTemplate("#F1F1EF");
+                    btn.Click += (_, _) => RelationPopup(db, row, p, btn, () => { if (redraw != null) redraw(); else Render(); });
+                    return btn;
+                }
                 case NoteLogic.PCheck:
                 {
                     var cb = new CheckBox { IsChecked = val == "true", Margin = pad, VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand };
@@ -674,7 +747,7 @@ namespace HomeManager.Shell.Views
                 {
                     var box = new TextBox
                     {
-                        Text = val, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Padding = pad, FontSize = 13.5, Foreground = p.Type == NoteLogic.PUrl ? Br("#2383E2") : Ink,
+                        Text = val, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Padding = pad, FontSize = 13.5, Foreground = p.Type is NoteLogic.PUrl or NoteLogic.PEmail or NoteLogic.PPhone ? Br("#2383E2") : Ink,
                         TextWrapping = TextWrapping.Wrap, VerticalContentAlignment = VerticalAlignment.Center, TextAlignment = p.Type == NoteLogic.PNumber ? TextAlignment.Right : TextAlignment.Left,
                     };
                     box.FocusVisualStyle = null;
@@ -684,19 +757,46 @@ namespace HomeManager.Shell.Views
                         var hint = new TextBlock { Text = "비어 있음", Foreground = Faint, Margin = new Thickness(8, 5, 0, 0), IsHitTestVisible = false, Visibility = val == "" ? Visibility.Visible : Visibility.Collapsed };
                         box.TextChanged += (_, _) => hint.Visibility = box.Text == "" ? Visibility.Visible : Visibility.Collapsed;
                         box.TextChanged += (_, _) => Set(box.Text);
-                        if (p.Type == NoteLogic.PUrl) box.MouseDoubleClick += (_, _) => { if (box.Text != "") OpenUrl(box.Text); };
+                        LinkOpen(box, p);
                         return new Grid { Children = { hint, box } };
                     }
+                    if (p.Type == NoteLogic.PNumber)
+                    {
+                        // 숫자: 고칠 때만 그대로, 평소엔 쉼표 넣어 보여 줌 (노션처럼)
+                        bool editing = false;
+                        void Pretty() { if (!editing) { var raw = NoteLogic.Value(row, p.Id); box.Tag = "pretty"; box.Text = NoteLogic.Display(p, raw); box.Tag = null; } }
+                        box.GotKeyboardFocus += (_, _) => { editing = true; box.Tag = "pretty"; box.Text = NoteLogic.Value(row, p.Id); box.Tag = null; box.SelectAll(); };
+                        box.LostKeyboardFocus += (_, _) => { editing = false; Pretty(); };
+                        box.TextChanged += (_, _) => { if (box.Tag == null) Set(box.Text); };
+                        Pretty();
+                        return box;
+                    }
                     box.TextChanged += (_, _) => Set(box.Text);
-                    if (p.Type == NoteLogic.PUrl) { box.ToolTip = "두 번 누르면 열기"; box.MouseDoubleClick += (_, _) => { if (box.Text != "") OpenUrl(box.Text); }; }
+                    LinkOpen(box, p);
                     return box;
                 }
             }
         }
 
+        /// <summary>주소·이메일·전화 칸: 두 번 누르면 열기</summary>
+        private static void LinkOpen(TextBox box, NoteProp p)
+        {
+            string? Target(string t) => t.Trim() == "" ? null : p.Type switch
+            {
+                NoteLogic.PUrl => t.Trim(),
+                NoteLogic.PEmail => "mailto:" + t.Trim(),
+                NoteLogic.PPhone => "tel:" + new string(t.Where(c => char.IsDigit(c) || c == '+').ToArray()),
+                _ => null,
+            };
+            if (p.Type is not (NoteLogic.PUrl or NoteLogic.PEmail or NoteLogic.PPhone)) return;
+            box.ToolTip = p.Type == NoteLogic.PEmail ? "두 번 누르면 메일 쓰기" : p.Type == NoteLogic.PPhone ? "두 번 누르면 전화 앱" : "두 번 누르면 열기";
+            box.MouseDoubleClick += (_, _) => { if (Target(box.Text) is { } u) OpenUrl(u); };
+        }
+
         /// <summary>행 페이지 위쪽 속성 목록</summary>
         private FrameworkElement RowProps(NotePage db, NotePage row)
         {
+            NoteLogic.Compute(Vm!.Data, db);
             var st = new StackPanel { Margin = new Thickness(0, 12, 0, 4) };
             foreach (var p in db.Props)
             {

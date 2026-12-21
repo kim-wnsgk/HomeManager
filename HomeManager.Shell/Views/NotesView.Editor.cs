@@ -97,6 +97,7 @@ namespace HomeManager.Shell.Views
             var vm = Vm;
             if (vm == null) return;
             _slash.IsOpen = false;
+            _calcCells.Clear();
             var p = vm.ShowTrash ? null : vm.Sel;
             if (p != _page) { Flush(); }
             _page = p; _blocksRef = p?.Blocks;

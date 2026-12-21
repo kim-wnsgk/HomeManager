@@ -69,6 +69,12 @@ namespace HomeManager.Notes
         public List<string> Options { get; set; } = new();       // 선택 항목
         public double Width { get; set; } = 160;
         public string NotionId { get; set; } = "";               // 노션 속성 이름(또는 id)
+        public string NotionType { get; set; } = "";             // 노션에서 받은 원래 종류 (읽기 전용 종류는 보내지 않음)
+        public string Formula { get; set; } = "";                // 수식 (예: prop("가격") * prop("개수")). 비면 노션에서 받은 값 그대로
+        public string RelationDb { get; set; } = "";             // 관계형: 이어 줄 데이터베이스 Id
+        public string RollupRelation { get; set; } = "";         // 롤업: 이 데이터베이스의 관계형 속성 Id
+        public string RollupProp { get; set; } = "";             // 롤업: 저쪽 데이터베이스 속성 Id ("title" = 이름)
+        public string RollupFn { get; set; } = "개수";           // 롤업 계산 (NoteLogic.CalcFns)
     }
 
     public class NoteView
@@ -84,5 +90,6 @@ namespace HomeManager.Notes
         public string FilterOp    { get; set; } = "포함";        // 포함, 같음, 다름, 비어 있음, 안 비어 있음, 이상, 이하
         public string FilterValue { get; set; } = "";
         public List<string> Hidden { get; set; } = new();        // 숨긴 속성 Id
+        public Dictionary<string, string> Calcs { get; set; } = new();   // 표 아래 계산 (속성 Id 또는 "title" → 계산 이름)
     }
 }

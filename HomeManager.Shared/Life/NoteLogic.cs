@@ -16,7 +16,8 @@ namespace HomeManager.Notes
             Table = "table", PageLink = "page", Bookmark = "bookmark";
 
         // ── 속성 종류 ──
-        public const string PText = "text", PNumber = "number", PSelect = "select", PMulti = "multi", PDate = "date", PCheck = "check", PUrl = "url";
+        public const string PText = "text", PNumber = "number", PSelect = "select", PMulti = "multi", PDate = "date", PCheck = "check", PUrl = "url",
+            PEmail = "email", PPhone = "phone", PCreated = "created", PEdited = "edited", PFormula = "formula", PRelation = "relation", PRollup = "rollup";
         // ── 보기 종류 ──
         public const string VTable = "table", VBoard = "board", VCalendar = "calendar", VList = "list", VGallery = "gallery", VTimeline = "timeline";
 
@@ -379,7 +380,101 @@ namespace HomeManager.Notes
         public static IEnumerable<NotePage> RowsOf(NoteData d, NotePage db) => Children(d, db.Id);
 
         public static string Value(NotePage row, string propId) =>
-            propId == "title" ? row.Title : row.Values.TryGetValue(propId, out var v) ? v : "";
+            propId == "title" ? row.Title
+            : _calc.TryGetValue(row, out var c) && c.TryGetValue(propId, out var cv) ? cv
+            : row.Values.TryGetValue(propId, out var v) ? v : "";
+
+        /// <summary>계산되는 속성 (직접 못 고침)</summary>
+        public static bool IsComputed(string t) => t is PCreated or PEdited or PFormula or PRollup;
+
+        // 계산한 값 (저장 안 함): 행 → 속성 Id → 값
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<NotePage, Dictionary<string, string>> _calc = new();
+        static NoteData? _data;   // 관계형 이름 보여 줄 때 씀 (마지막으로 계산한 데이터)
+
+        /// <summary>데이터베이스의 만든 때·고친 때·수식·롤업 값을 계산해 둠 (보여 주기·거르기·정렬 전에)</summary>
+        public static void Compute(NoteData d, NotePage db) => Compute(d, db, new HashSet<string>());
+
+        static void Compute(NoteData d, NotePage db, HashSet<string> busy)
+        {
+            _data = d;
+            if (!busy.Add(db.Id)) return;   // 서로 잇는 데이터베이스 → 한 번만
+            if (!db.Props.Any(p => IsComputed(p.Type))) return;
+            // 롤업이 잇는 저쪽 데이터베이스 먼저
+            foreach (var p in db.Props.Where(p => p.Type == PRollup))
+                if (db.Props.FirstOrDefault(r => r.Id == p.RollupRelation) is { } rel && Find(d, rel.RelationDb) is { IsDatabase: true } other) Compute(d, other, busy);
+            foreach (var row in RowsOf(d, db))
+            {
+                var c = _calc.GetValue(row, _ => new());
+                c.Clear();
+                foreach (var p in db.Props)
+                {
+                    switch (p.Type)
+                    {
+                        case PCreated: c[p.Id] = FormatDate(TrimSec(row.CreatedAt)); break;
+                        case PEdited: c[p.Id] = FormatDate(TrimSec(row.UpdatedAt)); break;
+                        case PRollup:
+                            if (db.Props.FirstOrDefault(r => r.Id == p.RollupRelation) is { Type: PRelation } rel && Find(d, rel.RelationDb) is { } odb)
+                            {
+                                var target = Multi(Value(row, rel.Id)).Select(id => Find(d, id)).Where(x => x != null && !x.Trashed).Cast<NotePage>().ToList();
+                                var tp = p.RollupProp == "title" ? null : odb.Props.FirstOrDefault(x => x.Id == p.RollupProp);
+                                c[p.Id] = Calc(tp, target.Select(t => Value(t, p.RollupProp == "" ? "title" : p.RollupProp)).ToList(), p.RollupFn, d);
+                            }
+                            break;
+                        case PFormula:
+                            if (p.Formula.Trim() != "") c[p.Id] = NoteFormula.Run(p.Formula, d, db, row);
+                            break;
+                    }
+                }
+            }
+        }
+        static DateTime TrimSec(DateTime t) => new(t.Year, t.Month, t.Day, t.Hour, t.Minute, 0);
+
+        /// <summary>표 아래 계산·롤업 계산 이름</summary>
+        public static readonly string[] CalcFns = { "없음", "개수", "값 있음", "비어 있음", "값 있음 %", "다른 값 개수", "합계", "평균", "중앙값", "최소", "최대", "범위", "체크 %", "가장 이른 날", "가장 늦은 날", "목록" };
+
+        /// <summary>값들을 계산 (표 아래 줄·롤업)</summary>
+        public static string Calc(NoteProp? p, List<string> vals, string fn, NoteData? d = null)
+        {
+            bool Filled(string v) => p?.Type == PCheck ? v == "true" : !string.IsNullOrWhiteSpace(v);
+            var nums = vals.Select(Num).Where(n => n != null).Select(n => n!.Value).ToList();
+            var dates = vals.Select(DateOf).Where(x => x != null).Select(x => x!.Value).ToList();
+            string N(decimal n) => n.ToString("#,0.##", CultureInfo.InvariantCulture);
+            switch (fn)
+            {
+                case "개수": return vals.Count.ToString();
+                case "값 있음": return vals.Count(Filled).ToString();
+                case "비어 있음": return vals.Count(v => !Filled(v)).ToString();
+                case "값 있음 %": return vals.Count == 0 ? "0%" : $"{Math.Round(100.0 * vals.Count(Filled) / vals.Count)}%";
+                case "체크 %": return vals.Count == 0 ? "0%" : $"{Math.Round(100.0 * vals.Count(v => v == "true") / vals.Count)}%";
+                case "다른 값 개수": return vals.SelectMany(v => p?.Type == PMulti ? Multi(v) : new() { v.Trim() }).Where(v => v != "").Distinct().Count().ToString();
+                case "합계": return nums.Count == 0 ? "" : N(nums.Sum());
+                case "평균": return nums.Count == 0 ? "" : N(Math.Round(nums.Average(), 2));
+                case "중앙값":
+                    if (nums.Count == 0) return "";
+                    var o = nums.OrderBy(x => x).ToList();
+                    return N(o.Count % 2 == 1 ? o[o.Count / 2] : (o[o.Count / 2 - 1] + o[o.Count / 2]) / 2);
+                case "최소": return nums.Count == 0 ? "" : N(nums.Min());
+                case "최대": return nums.Count == 0 ? "" : N(nums.Max());
+                case "범위": return nums.Count == 0 ? "" : N(nums.Max() - nums.Min());
+                case "가장 이른 날": return dates.Count == 0 ? "" : FormatDate(dates.Min());
+                case "가장 늦은 날": return dates.Count == 0 ? "" : FormatDate(dates.Max());
+                case "목록": return string.Join(", ", vals.Where(v => v != "").Select(v => p == null ? v : Display(p, v)));
+                default: return "";
+            }
+        }
+
+        /// <summary>계산 이름이 이 속성 종류에 맞는지</summary>
+        public static bool CalcFits(string fn, string? type) => fn switch
+        {
+            "합계" or "평균" or "중앙값" or "최소" or "최대" or "범위" => type is PNumber or PFormula or PRollup,
+            "체크 %" => type == PCheck,
+            "가장 이른 날" or "가장 늦은 날" => type is PDate or PCreated or PEdited,
+            _ => true,
+        };
+
+        /// <summary>관계형 값(행 Id들) → 이름들</summary>
+        public static List<NotePage> RelatedRows(NoteData d, string v) =>
+            Multi(v).Select(id => Find(d, id)).Where(x => x != null && !x.Trashed).Cast<NotePage>().ToList();
 
         public static void SetValue(NotePage row, string propId, string value)
         {
@@ -394,13 +489,15 @@ namespace HomeManager.Notes
 
         public static string PropTypeName(string t) => t switch
         {
-            PNumber => "숫자", PSelect => "선택", PMulti => "다중 선택", PDate => "날짜", PCheck => "체크", PUrl => "주소", _ => "글",
+            PNumber => "숫자", PSelect => "선택", PMulti => "다중 선택", PDate => "날짜", PCheck => "체크", PUrl => "주소",
+            PEmail => "이메일", PPhone => "전화", PCreated => "만든 때", PEdited => "고친 때", PFormula => "수식", PRelation => "관계형", PRollup => "롤업", _ => "글",
         };
         public static string PropTypeIcon(string t) => t switch
         {
-            PNumber => "#", PSelect => "▾", PMulti => "☰", PDate => "📅", PCheck => "☑", PUrl => "🔗", _ => "≡",
+            PNumber => "#", PSelect => "▾", PMulti => "☰", PDate => "📅", PCheck => "☑", PUrl => "🔗",
+            PEmail => "@", PPhone => "☎", PCreated => "🕓", PEdited => "🕓", PFormula => "Σ", PRelation => "↗", PRollup => "🔍", _ => "≡",
         };
-        public static readonly string[] PropTypes = { PText, PNumber, PSelect, PMulti, PDate, PCheck, PUrl };
+        public static readonly string[] PropTypes = { PText, PNumber, PSelect, PMulti, PDate, PCheck, PUrl, PEmail, PPhone, PFormula, PRelation, PRollup, PCreated, PEdited };
         public static readonly string[] FilterOps = { "포함", "같음", "다름", "비어 있음", "안 비어 있음", "이상", "이하" };
 
         public static DateTime? DateOf(string v)
@@ -429,7 +526,7 @@ namespace HomeManager.Notes
 
         public static string FormatDate(DateTime d) => d.TimeOfDay == TimeSpan.Zero ? d.ToString("yyyy-MM-dd") : d.ToString("yyyy-MM-dd HH:mm");
 
-        static decimal? Num(string v) => decimal.TryParse((v ?? "").Replace(",", "").Trim(), NumberStyles.Any, CultureInfo.InvariantCulture, out var n) ? n : null;
+        public static decimal? Num(string v) => decimal.TryParse((v ?? "").Replace(",", "").Trim(), NumberStyles.Any, CultureInfo.InvariantCulture, out var n) ? n : null;
 
         public static bool Match(NotePage row, NoteView v, NotePage db)
         {
@@ -437,6 +534,7 @@ namespace HomeManager.Notes
             var val = Value(row, v.FilterProp);
             var want = v.FilterValue ?? "";
             var type = db.Props.FirstOrDefault(p => p.Id == v.FilterProp)?.Type ?? PText;
+            if (type == PRelation) val = RelTitles(val);
             switch (v.FilterOp)
             {
                 case "비어 있음": return string.IsNullOrWhiteSpace(val) || (type == PCheck && val != "true");
@@ -446,7 +544,7 @@ namespace HomeManager.Notes
                 case "이상":
                 case "이하":
                     int c;
-                    if (type == PDate && DateOf(val) is { } a && DateOf(want) is { } b) c = a.CompareTo(b);
+                    if (type is PDate or PCreated or PEdited && DateOf(val) is { } a && DateOf(want) is { } b) c = a.CompareTo(b);
                     else if (Num(val) is { } x && Num(want) is { } y) c = x.CompareTo(y);
                     else return false;
                     return v.FilterOp == "이상" ? c >= 0 : c <= 0;
@@ -456,6 +554,7 @@ namespace HomeManager.Notes
 
         public static List<NotePage> Query(NoteData d, NotePage db, NoteView v)
         {
+            Compute(d, db);
             var rows = RowsOf(d, db).Where(r => Match(r, v, db)).ToList();
             if (v.SortProp != "")
             {
@@ -467,8 +566,9 @@ namespace HomeManager.Notes
                     if (y == "" && x != "") return -1;
                     int c = type switch
                     {
-                        PNumber => (Num(x) ?? 0).CompareTo(Num(y) ?? 0),
-                        PDate => Nullable.Compare(DateOf(x), DateOf(y)),
+                        PNumber or PRollup or PFormula when Num(x) is { } nx && Num(y) is { } ny => nx.CompareTo(ny),
+                        PDate or PCreated or PEdited => Nullable.Compare(DateOf(x), DateOf(y)),
+                        PRelation => string.Compare(RelTitles(x), RelTitles(y), StringComparison.CurrentCulture),
                         PSelect => IndexOfOption(db, v.SortProp, x).CompareTo(IndexOfOption(db, v.SortProp, y)),
                         _ => string.Compare(x, y, StringComparison.CurrentCulture),
                     };
@@ -523,11 +623,13 @@ namespace HomeManager.Notes
             return row;
         }
 
-        /// <summary>값 표시 글 (숫자 쉼표, 체크 표시, 날짜)</summary>
         /// <summary>갤러리 카드 그림: 행의 표지, 없으면 본문 첫 그림</summary>
         public static string CardImage(NotePage row) =>
             row.Cover != "" && !row.Cover.StartsWith("#") ? row.Cover : row.Blocks.FirstOrDefault(b => b.Type == Image && b.Url != "")?.Url ?? "";
 
+        static string RelTitles(string v) => _data == null ? v : string.Join(", ", RelatedRows(_data, v).Select(TitleOf));
+
+        /// <summary>값 표시 글 (숫자 쉼표, 체크 표시, 날짜, 관계형 이름)</summary>
         public static string Display(NoteProp p, string v)
         {
             if (v == "") return "";
@@ -535,7 +637,9 @@ namespace HomeManager.Notes
             {
                 PCheck => v == "true" ? "☑" : "☐",
                 PNumber => Num(v) is { } n ? n.ToString("#,0.##", CultureInfo.InvariantCulture) : v,
-                PDate => string.Join(" → ", v.Split('→').Select(s => DateOf(s) is { } dd ? (dd.TimeOfDay == TimeSpan.Zero ? dd.ToString("yyyy년 M월 d일") : dd.ToString("yyyy년 M월 d일 HH:mm")) : s.Trim())),
+                PFormula or PRollup when Num(v) is { } fn => fn.ToString("#,0.##", CultureInfo.InvariantCulture),
+                PRelation => RelTitles(v),
+                PDate or PCreated or PEdited => string.Join(" → ", v.Split('→').Select(s => DateOf(s) is { } dd ? (dd.TimeOfDay == TimeSpan.Zero ? dd.ToString("yyyy년 M월 d일") : dd.ToString("yyyy년 M월 d일 HH:mm")) : s.Trim())),
                 _ => v,
             };
         }

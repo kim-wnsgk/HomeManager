@@ -196,7 +196,25 @@ namespace HomeManager.Notes
                 ? await PullDatabase(d, item.Id, parentId, res, 0, ct)
                 : await PullPage(d, item.Id, parentId, res, 0, ct);
             res.Top.Add(p);
+            LinkRelations(d);
             return res;
+        }
+
+        /// <summary>받은 관계형 값("n:노션id")을 이 앱의 행 Id로 바꿈 (저쪽 데이터베이스도 받아 둔 경우)</summary>
+        public static void LinkRelations(NoteData d)
+        {
+            foreach (var db in d.Pages.Where(x => x.IsDatabase))
+                foreach (var pr in db.Props.Where(x => x.Type == NoteLogic.PRelation))
+                {
+                    if (pr.RelationDb.StartsWith("n:") && ByNotion(d, pr.RelationDb[2..]) is { } target) pr.RelationDb = target.Id;
+                    foreach (var row in NoteLogic.RowsOf(d, db))
+                    {
+                        var v = NoteLogic.Value(row, pr.Id);
+                        if (!v.Contains("n:")) continue;
+                        var ids = NoteLogic.Multi(v).Select(x => x.StartsWith("n:") && ByNotion(d, x[2..]) is { } t ? t.Id : x);
+                        row.Values[pr.Id] = string.Join(", ", ids);
+                    }
+                }
         }
 
         static string Bare(string id) => id.Replace("-", "");
@@ -254,12 +272,20 @@ namespace HomeManager.Notes
                     if (type == "title") continue;
                     var prop = db.Props.FirstOrDefault(x => x.NotionId == name) ?? new NoteProp { NotionId = name };
                     prop.Name = name;
-                    prop.Type = type switch
+                    prop.NotionType = type;
+                    var mapped = type switch
                     {
                         "number" => NoteLogic.PNumber, "select" or "status" => NoteLogic.PSelect, "multi_select" => NoteLogic.PMulti,
-                        "date" or "created_time" or "last_edited_time" => NoteLogic.PDate, "checkbox" => NoteLogic.PCheck,
-                        "url" => NoteLogic.PUrl, _ => NoteLogic.PText,
+                        "date" => NoteLogic.PDate, "checkbox" => NoteLogic.PCheck, "url" => NoteLogic.PUrl,
+                        "email" => NoteLogic.PEmail, "phone_number" => NoteLogic.PPhone,
+                        "created_time" => NoteLogic.PCreated, "last_edited_time" => NoteLogic.PEdited,
+                        "formula" => NoteLogic.PFormula, "rollup" => NoteLogic.PRollup, "relation" => NoteLogic.PRelation,
+                        _ => NoteLogic.PText,
                     };
+                    // 여기서 수식·롤업을 직접 만들어 쓰고 있으면 그대로 (노션 값으로 덮지 않음)
+                    if (!(prop.Type == NoteLogic.PFormula && prop.Formula != "") && !(prop.Type == NoteLogic.PRollup && prop.RollupRelation != "")) prop.Type = mapped;
+                    if (type == "relation" && v?["relation"]?["database_id"]?.ToString() is { Length: > 0 } rdb)
+                        prop.RelationDb = ByNotion(d, rdb)?.Id ?? "n:" + rdb;
                     var opts = v?[type]?["options"] as JsonArray;
                     if (opts != null) prop.Options = opts.Select(o => o?["name"]?.ToString() ?? "").Where(s => s != "").ToList();
                     keep.Add(prop);
@@ -285,6 +311,7 @@ namespace HomeManager.Notes
                 row.Icon = IconOf(r);
                 row.NotionUrl = r["url"]?.ToString() ?? "";
                 row.Order = order++;
+                if (DateTime.TryParse(r["created_time"]?.ToString(), out var made)) row.CreatedAt = made;
                 row.Values.Clear();
                 if (r["properties"] is JsonObject rp)
                     foreach (var prop in db.Props)
@@ -328,7 +355,7 @@ namespace HomeManager.Notes
                 case "rollup":
                     var rt = x?["type"]?.ToString() ?? "";
                     return rt == "array" ? $"{(x?["array"] as JsonArray)?.Count ?? 0}개" : x?[rt]?.ToString() ?? "";
-                case "relation": return $"{(x as JsonArray)?.Count ?? 0}개 연결";
+                case "relation": return string.Join(", ", (x as JsonArray ?? new()).Select(o => "n:" + o?["id"]));
                 case "unique_id": return $"{x?["prefix"]}{(x?["prefix"] != null ? "-" : "")}{x?["number"]}";
                 default: return "";
             }
@@ -462,6 +489,7 @@ namespace HomeManager.Notes
         /// <summary>노션에서 받은 페이지(와 그 아래)의 바뀐 것을 노션으로 보냄</summary>
         public async Task<PushResult> Push(NoteData d, NotePage top, CancellationToken ct = default)
         {
+            _data = d;
             var res = new PushResult();
             foreach (var p in NoteLogic.Descendants(d, top))
             {
@@ -527,7 +555,7 @@ namespace HomeManager.Notes
             }
             foreach (var pr in db.Props)
             {
-                if (pr.NotionId == "") continue;
+                if (pr.NotionId == "" || !CanSend(pr)) continue;
                 var v = NoteLogic.Value(row, pr.Id);
                 JsonNode? val = pr.Type switch
                 {
@@ -537,12 +565,31 @@ namespace HomeManager.Notes
                     NoteLogic.PDate => DateProp(v),
                     NoteLogic.PCheck => new JsonObject { ["checkbox"] = v == "true" },
                     NoteLogic.PUrl => new JsonObject { ["url"] = v == "" ? null : v },
+                    NoteLogic.PEmail => new JsonObject { ["email"] = v == "" ? null : v },
+                    NoteLogic.PPhone => new JsonObject { ["phone_number"] = v == "" ? null : v },
+                    NoteLogic.PRelation => RelationJson(v),
                     _ => new JsonObject { ["rich_text"] = ToRich(v) },
                 };
                 if (val != null) props[pr.NotionId] = val;
             }
             return props;
         }
+
+        /// <summary>노션으로 보낼 수 있는 속성 (계산되는 것·사람·파일 등은 노션이 정함)</summary>
+        static bool CanSend(NoteProp p) =>
+            !NoteLogic.IsComputed(p.Type)
+            && p.NotionType is "" or "rich_text" or "number" or "select" or "status" or "multi_select" or "date" or "checkbox" or "url" or "email" or "phone_number" or "relation"
+            && !(p.Type == NoteLogic.PRelation && p.NotionType != "relation")
+            && !(p.NotionType == "relation" && p.Type != NoteLogic.PRelation);
+
+        JsonObject? RelationJson(string v)
+        {
+            // 저쪽 행이 모두 노션에 있을 때만 (이 앱에서만 만든 행은 노션 id가 없음)
+            var ids = NoteLogic.Multi(v).Select(id => _data?.Pages.FirstOrDefault(p => p.Id == id)?.NotionId ?? (id.StartsWith("n:") ? id[2..] : "")).ToList();
+            if (ids.Any(x => x == "")) return null;
+            return new JsonObject { ["relation"] = new JsonArray(ids.Select(x => (JsonNode)new JsonObject { ["id"] = x }).ToArray()) };
+        }
+        NoteData? _data;
 
         static JsonObject? DateProp(string v)
         {
