@@ -333,6 +333,14 @@ namespace HomeManager.Core.Sync
                     }
                     if (!done && File.Exists(localPath)) { failed.Add(file); AppLog.Warn($"동기화 못 함 (계속 겹침): {file}"); }
                 }
+                // 노트 그림 파일 (json 이 아니라 따로)
+                try
+                {
+                    var (up, down) = await SyncPageFilesAsync(s, token, folder);
+                    if (up + down > 0) AppLog.Info($"동기화 노트 그림: 올림 {up} · 받음 {down}");
+                    if (down > 0) dataChanged++;
+                }
+                catch (Exception ex) { AppLog.Warn($"노트 그림 동기화 실패: {ex.Message}"); }
                 CleanupBackups(folder);
                 result.Ok = failed.Count == 0;
                 result.Message = result.FromRemote + result.FromLocal == 0 ? "이미 최신이에요"
@@ -351,6 +359,67 @@ namespace HomeManager.Core.Sync
             catch (TaskCanceledException) { return new SyncResult { Message = "GitHub 응답이 없어요. 잠시 후 다시 시도해 주세요." }; }
             catch (Exception ex) { AppLog.Error("동기화 실패", ex); return new SyncResult { Message = $"동기화 실패: {ex.Message}" }; }
             finally { Gate.Release(); }
+        }
+
+        /// <summary>
+        /// 노트 그림(page_files/…): pages.json 이 가리키는 파일만 주고받음.
+        /// 그림은 같은 이름으로 덮어쓰지 않게 저장되니(NoteImport.SaveFile) 없는 쪽에만 보내면 됨.
+        /// </summary>
+        private static async Task<(int up, int down)> SyncPageFilesAsync(SyncSettings s, string token, string folder)
+        {
+            var pagesPath = Path.Combine(folder, "pages.json");
+            if (!File.Exists(pagesPath)) return (0, 0);
+            var refs = new HashSet<string>();
+            void Walk(JsonNode? n)
+            {
+                switch (n)
+                {
+                    case JsonObject o: foreach (var (_, v) in o) Walk(v); break;
+                    case JsonArray a: foreach (var v in a) Walk(v); break;
+                    case JsonValue v when v.TryGetValue<string>(out var str) && str.StartsWith("page_files/") && !str.Contains(".."):
+                        refs.Add(str); break;
+                }
+            }
+            Walk(Parse(await File.ReadAllTextAsync(pagesPath)));
+            if (refs.Count == 0) return (0, 0);
+
+            var prefix = s.Folder.Trim('/') == "" ? "" : s.Folder.Trim('/') + "/";
+            // 저장소에 있는 파일 목록 (한 번에)
+            var remote = new Dictionary<string, string>();
+            using (var res = await Http.SendAsync(Req(HttpMethod.Get, $"https://api.github.com/repos/{s.Owner}/{s.Repo}/git/trees/{Uri.EscapeDataString(s.Branch)}?recursive=1", token)))
+            {
+                if (res.IsSuccessStatusCode && JsonNode.Parse(await res.Content.ReadAsStringAsync())?["tree"] is JsonArray tree)
+                    foreach (var t in tree)
+                        if (t?["type"]?.ToString() == "blob" && t["path"]?.ToString() is { } path && path.StartsWith(prefix + "page_files/"))
+                            remote[path[prefix.Length..]] = t["sha"]?.ToString() ?? "";
+            }
+            static string Esc(string path) => string.Join("/", path.Split('/').Select(Uri.EscapeDataString));
+            int up = 0, down = 0;
+            foreach (var rel in refs)
+            {
+                var local = Path.Combine(folder, rel.Replace('/', Path.DirectorySeparatorChar));
+                bool hasLocal = File.Exists(local), hasRemote = remote.TryGetValue(rel, out var sha);
+                if (hasLocal && !hasRemote && up < 60)
+                {
+                    var bytes = await File.ReadAllBytesAsync(local);
+                    if (bytes.Length > 40_000_000) { AppLog.Warn($"노트 그림이 너무 커서 안 올림: {rel}"); continue; }
+                    var req = Req(HttpMethod.Put, $"https://api.github.com/repos/{s.Owner}/{s.Repo}/contents/{Esc(prefix + rel)}", token);
+                    req.Content = new StringContent(new JsonObject { ["message"] = $"{DeviceName}: 노트 그림", ["content"] = Convert.ToBase64String(bytes), ["branch"] = s.Branch }.ToJsonString(), Encoding.UTF8, "application/json");
+                    using var res = await Http.SendAsync(req);
+                    if (res.IsSuccessStatusCode) up++;
+                    else AppLog.Warn($"노트 그림 올리기 실패 {(int)res.StatusCode}: {rel}");
+                }
+                else if (!hasLocal && hasRemote && down < 60)
+                {
+                    using var res = await Http.SendAsync(Req(HttpMethod.Get, $"https://api.github.com/repos/{s.Owner}/{s.Repo}/git/blobs/{sha}", token));
+                    if (!res.IsSuccessStatusCode) continue;
+                    var b64 = JsonNode.Parse(await res.Content.ReadAsStringAsync())?["content"]?.ToString() ?? "";
+                    Directory.CreateDirectory(Path.GetDirectoryName(local)!);
+                    await File.WriteAllBytesAsync(local, Convert.FromBase64String(b64.Replace("\n", "")));
+                    down++;
+                }
+            }
+            return (up, down);
         }
 
         /// <summary>동기화 전 백업은 최근 30개만 유지</summary>

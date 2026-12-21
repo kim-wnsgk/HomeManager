@@ -21,7 +21,7 @@ namespace HomeManager.Notes
             public string Summary => $"페이지 {Pages}개 · 데이터베이스 {Databases}개(행 {Rows}개) · 그림 {Images}개" + (Warnings.Count > 0 ? $" · 확인할 것 {Warnings.Count}개" : "");
         }
 
-        /// <summary>그림 같은 첨부를 넣는 폴더 (pages.json 옆, 동기화 안 됨)</summary>
+        /// <summary>그림 같은 첨부를 넣는 폴더 (pages.json 옆 · pages.json 이 가리키는 파일은 GitHub 동기화로 주고받음)</summary>
         public static string FilesFolder => Path.Combine(LifeStore<NoteData>.Folder, "page_files");
 
         /// <summary>블록의 그림 주소를 실제 경로/주소로 (page_files/... 는 내 데이터 폴더 기준)</summary>
