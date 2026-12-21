@@ -44,11 +44,13 @@ namespace HomeManager.Notes
     public class NotionClient
     {
         private const string Api = "https://api.notion.com/v1/";
-        private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(40) };
+        private static readonly HttpClient SharedHttp = new() { Timeout = TimeSpan.FromSeconds(40) };
+        private readonly HttpClient Http;
         private readonly string _token;
         public List<string> Warnings { get; } = new();
         public Action<string>? Progress { get; set; }
-        public NotionClient(string token) => _token = token;
+        /// <param name="http">시험용 (가짜 노션 서버). 보통은 비워 둠</param>
+        public NotionClient(string token, HttpClient? http = null) { _token = token; Http = http ?? SharedHttp; }
 
         public record Item(string Id, string Kind, string Title, string Icon, string Url, DateTime Edited, string ParentKind);
 
@@ -227,8 +229,8 @@ namespace HomeManager.Notes
             p.Blocks.Clear();
             p.Blocks.AddRange(blocks);
             p.NotionDeleted.Clear();
-            p.NotionSynced = DateTime.Now;
             p.UpdatedAt = DateTime.Now;
+            p.NotionSynced = p.UpdatedAt;   // 받은 그대로 = 보낼 것 없음
             res.Pages++;
             return p;
         }
@@ -295,10 +297,10 @@ namespace HomeManager.Notes
                     row.Blocks.Clear(); row.Blocks.AddRange(blocks);
                 }
                 row.NotionDeleted.Clear();
-                row.NotionSynced = DateTime.Now;
+                row.NotionSynced = row.UpdatedAt = DateTime.Now;
                 res.Rows++;
             }
-            db.NotionSynced = DateTime.Now;
+            db.NotionSynced = db.UpdatedAt = DateTime.Now;
             return db;
         }
 
@@ -495,8 +497,9 @@ namespace HomeManager.Notes
                     // 부모의 page 블록은 노션이 자동으로 child_page로 만듦
                     if (parent.Blocks.FirstOrDefault(b => b.Type == NoteLogic.PageLink && b.PageId == p.Id) is { } link) { link.NotionId = p.NotionId; link.NotionHash = Hash(link); }
                 }
-                else
+                else if (p.NotionSynced is not { } synced || p.UpdatedAt > synced)
                 {
+                    // 제목·아이콘·행 값은 여기서 바뀐 페이지만 (안 바뀐 것까지 보내면 그새 노션에서 고친 값을 덮어씀)
                     Progress?.Invoke($"보내는 중: {NoteLogic.TitleOf(p)}");
                     if (p.IsDatabase)
                         await Send(HttpMethod.Patch, $"databases/{p.NotionId}", new JsonObject { ["title"] = ToRich(p.Title) }, ct);
@@ -509,7 +512,7 @@ namespace HomeManager.Notes
                     }
                 }
                 if (!p.IsDatabase) await PushBlocks(p, res, ct);
-                p.NotionSynced = DateTime.Now;
+                p.NotionSynced = p.UpdatedAt > DateTime.Now ? p.UpdatedAt : DateTime.Now;
             }
             return res;
         }
@@ -652,6 +655,8 @@ namespace HomeManager.Notes
                     if (ToNotion(b, false) == null) { res.Skipped.Add($"'{NoteLogic.TitleOf(p)}': {KindName(b.Type)} 블록은 노션으로 못 보냄"); continue; }
                     try { await Send(HttpMethod.Delete, $"blocks/{b.NotionId}", null, ct); } catch (NotionException) { }
                     b.NotionId = "";
+                    // 노션은 지운 블록의 안쪽 블록도 같이 지움 → 안쪽 블록도 새로 만들게
+                    for (int k = i + 1; k < blocks.Count && blocks[k].Level > b.Level; k++) { blocks[k].NotionId = ""; blocks[k].NotionHash = ""; blocks[k].NotionRowIds.Clear(); }
                 }
                 // 3) 새 블록: 부모(들여쓰기 위 블록) 아래, 바로 앞 같은 단계 블록 뒤에
                 var json = ToNotion(b, false);
@@ -664,11 +669,11 @@ namespace HomeManager.Notes
                     if (x.Level == b.Level && after == null && x.NotionId == "") continue;
                     if (x.Level < b.Level)
                     {
-                        if (x.NotionId == "") parentFound = false; else parentId = x.NotionId;
+                        if (x.NotionId == "" || !NoteLogic.CanHaveChildren(x)) parentFound = false; else parentId = x.NotionId;
                         break;
                     }
                 }
-                if (!parentFound) { res.Skipped.Add($"'{NoteLogic.TitleOf(p)}': 노션에 없는 블록 아래 들여쓴 블록"); continue; }
+                if (!parentFound) { res.Skipped.Add($"'{NoteLogic.TitleOf(p)}': 노션에 없거나 안에 블록을 못 넣는 블록(제목 등) 아래 들여쓴 '{Inline.Plain(b.Text)}'"); continue; }
                 var body = new JsonObject { ["children"] = new JsonArray(json) };
                 if (after != null) body["after"] = after;
                 var made = await Send(HttpMethod.Patch, $"blocks/{parentId}/children", body, ct);
@@ -728,7 +733,7 @@ namespace HomeManager.Notes
             foreach (var p in NoteLogic.Descendants(d, top))
             {
                 if (p.NotionId == "" && NoteLogic.Find(d, p.ParentId)?.NotionId is { Length: > 0 } && !p.Trashed) n++;
-                if (p.NotionSynced is { } s && p.UpdatedAt > s.AddSeconds(2) && p.NotionId != "") n++;
+                if (p.NotionSynced is { } s && p.UpdatedAt > s && p.NotionId != "") n++;
                 n += p.NotionDeleted.Count;
                 n += p.Blocks.Count(b => b.Type != NoteLogic.PageLink && (b.NotionId == "" ? p.NotionId != "" : Hash(b) != b.NotionHash));
             }
