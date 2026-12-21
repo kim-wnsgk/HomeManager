@@ -748,7 +748,7 @@ namespace HomeManager.Shell.Views
                     var box = new TextBox
                     {
                         Text = val, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Padding = pad, FontSize = 13.5, Foreground = p.Type is NoteLogic.PUrl or NoteLogic.PEmail or NoteLogic.PPhone ? Br("#2383E2") : Ink,
-                        TextWrapping = TextWrapping.Wrap, VerticalContentAlignment = VerticalAlignment.Center, TextAlignment = p.Type == NoteLogic.PNumber ? TextAlignment.Right : TextAlignment.Left,
+                        TextWrapping = TextWrapping.Wrap, VerticalContentAlignment = VerticalAlignment.Center, TextAlignment = p.Type == NoteLogic.PNumber && compact ? TextAlignment.Right : TextAlignment.Left,
                     };
                     box.FocusVisualStyle = null;
                     SpellCheck.SetIsEnabled(box, false);

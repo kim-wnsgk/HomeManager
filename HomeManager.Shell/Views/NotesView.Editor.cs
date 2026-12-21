@@ -311,6 +311,26 @@ namespace HomeManager.Shell.Views
             // 노션에서 온 페이지 표시
             if (p.NotionId != "" && p.NotionSynced is { } ns)
                 st.Children.Add(new TextBlock { Text = $"N  노션 페이지 · {ns:M월 d일 HH:mm}에 맞춤", Foreground = Faint, FontSize = 11.5, Margin = new Thickness(2, 4, 0, 0) });
+            // 백링크: 이 페이지를 언급한 곳
+            if (Vm is { } bvm && NoteLogic.Backlinks(bvm.Data, p) is { Count: > 0 } bl)
+            {
+                var exp = new Expander
+                {
+                    Header = new TextBlock { Text = $"↙  이 페이지를 언급한 곳 {bl.Count}개", Foreground = Gray, FontSize = 12.5 },
+                    Margin = new Thickness(-2, 6, 0, 0), IsExpanded = false, Foreground = Gray,
+                };
+                var list = new StackPanel { Margin = new Thickness(18, 2, 0, 0) };
+                foreach (var x in bl)
+                {
+                    var lb = SmallTextButton($"{NoteLogic.IconOf(x)}  {NoteLogic.TitleOf(x)}");
+                    lb.HorizontalAlignment = HorizontalAlignment.Left;
+                    var id = x.Id;
+                    lb.Click += (_, _) => { Flush(); bvm.Open(id); };
+                    list.Children.Add(lb);
+                }
+                exp.Content = list;
+                st.Children.Add(exp);
+            }
             if (p.Locked)
             {
                 var lk = SmallTextButton("🔒  잠긴 페이지 · 누르면 풀기");

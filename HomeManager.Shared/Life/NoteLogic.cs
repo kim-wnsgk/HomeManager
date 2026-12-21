@@ -432,6 +432,13 @@ namespace HomeManager.Notes
 
         public static void Touch(NotePage p) => p.UpdatedAt = DateTime.Now;
 
+        /// <summary>이 페이지를 언급(@)한 다른 페이지들 (백링크)</summary>
+        public static List<NotePage> Backlinks(NoteData d, NotePage p)
+        {
+            var key = "(page:" + p.Id + ")";
+            return d.Pages.Where(x => !x.Trashed && x.Id != p.Id && x.Blocks.Any(b => b.Text.Contains(key) || b.Rows.Any(r => r.Any(c => c.Contains(key))))).ToList();
+        }
+
         /// <summary>댓글 달기 (작성자: 설정의 '나')</summary>
         public static NoteComment AddComment(NotePage p, string text)
         {
