@@ -171,6 +171,7 @@ public partial class MoreVM : ObservableObject
 		// 메모·쇼핑은 한 화면에 탭 두 개 (PC·맥과 같음)
 		new("📝", "메모·쇼핑", "memoshop", "#FFF8DB", "메모 쇼핑 장보기 살것 사야할것 목록"), new("📔", "일기", "diary", "#FCE8EF", "일기 하루 기록"),
 		new("🗓", "일정", "schedule", "#E7EFFE", "일정 약속 기념일 생일 여행 달력"),
+		new("📒", "노트", "notes", "#F1F1EF", "노트 노션 notion 위키 페이지 문서 데이터베이스"),
 	};
 	public List<Tile> MoneyTiles { get; } = new()
 	{
@@ -214,7 +215,7 @@ public partial class MoreVM : ObservableObject
 	/// <summary>열쇠 이름으로 화면 만들기 (더보기 타일·홈 바로가기가 같이 씀)</summary>
 	public static Page PageFor(string key) => key switch
 	{
-		"memoshop" => MemoShopPage.Create(), "memo" => MemoShopPage.Create(0), "shopping" => MemoShopPage.Create(1), "diary" => DiaryPageBuilder.Create(), "schedule" => SchedulePage.Create(),
+		"memoshop" => MemoShopPage.Create(), "memo" => MemoShopPage.Create(0), "shopping" => MemoShopPage.Create(1), "diary" => DiaryPageBuilder.Create(), "schedule" => SchedulePage.Create(), "notes" => NotesPage.Create(),
 		"car" => CarPage.Create(), "stats" => StatsPage.Create(), "budget" => BudgetsPage.Create(),
 		"accounts" => AccountsPage.Create(), "changes" => ChangeLogPage.Create(), "cards" => CardsPage.Create(), "stocks" => StocksPage.Create(), "categories" => CategoriesPage.Create(),
 		"sync" => new SyncPage(),

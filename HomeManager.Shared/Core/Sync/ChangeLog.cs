@@ -89,7 +89,20 @@ namespace HomeManager.Core.Sync
                 {
                     var items = Load();
                     if (_readFailed) { AppLog.Warn("변경 기록 파일을 읽지 못해 새 기록을 쓰지 않음"); return; }
-                    items.AddRange(list);
+                    foreach (var r in list)
+                    {
+                        // 노트처럼 글을 쓰는 동안 자주 저장되는 것은 10분 안의 같은 항목 수정을 한 줄로 합침
+                        var last = items.Count > 0 ? items[^1] : null;
+                        if (r.Area == "노트" && r.Action == "수정" && last is { Action: "수정" } && last.Area == r.Area && last.Summary == r.Summary
+                            && last.Device == r.Device && r.Time - last.Time < TimeSpan.FromMinutes(10))
+                        {
+                            last.Time = r.Time;
+                            var parts = last.Detail.Split(" · ", StringSplitOptions.RemoveEmptyEntries).Concat(r.Detail.Split(" · ", StringSplitOptions.RemoveEmptyEntries)).Distinct();
+                            last.Detail = string.Join(" · ", parts);
+                            continue;
+                        }
+                        items.Add(r);
+                    }
                     var cut = DateTime.Now - MaxAge;
                     items = items.Where(r => r.Time >= cut).OrderBy(r => r.Time).ToList();
                     if (items.Count > MaxItems) items = items.Skip(items.Count - MaxItems).ToList();
@@ -277,6 +290,7 @@ namespace HomeManager.Core.Sync
             ("together.json", _) => "우리 둘",
             ("travel.json", _) => "여행",
             ("shifts.json", _) => "근무표",
+            ("pages.json", _) => "노트",
             (_, "Entries") => "내역",
             (_, "Accounts") => "계좌",
             (_, "Cards") => "카드",
@@ -334,12 +348,13 @@ namespace HomeManager.Core.Sync
             ["LinkedAccountId"] = "연결 계좌", ["LinkedCardId"] = "연결 카드", ["Last4"] = "카드 끝 4자리", ["Bank"] = "은행",
             ["Issuer"] = "카드사", ["Number"] = "계좌번호", ["Budget"] = "예산", ["Paid"] = "낸 돈", ["Status"] = "상태",
             ["Vendor"] = "업체", ["Book"] = "장부",
+            ["Blocks"] = "내용", ["Icon"] = "아이콘", ["Values"] = "속성 값", ["Trashed"] = "휴지통", ["Props"] = "속성", ["Views"] = "보기", ["ParentId"] = "위치", ["Favorite"] = "즐겨찾기",
         };
         // 화면엔 안 보이는 자동 값은 수정 내용에서 뺌
         private static readonly HashSet<string> Hidden = new() { "Id", "CreatedAt", "UpdatedAt", "ModifiedAt", "Modified", "Updated" };
         // 주식 시세를 받아올 때 프로그램이 저절로 바꾸는 값 (사람이 수정한 게 아님)
         // + 화면에 안 보이는 계산 값(Display)·저장할 때 저절로 맞춰지는 값(CycleStartDay)
-        private static readonly string[] AutoFields = { "LastPrice", "ChangePct", "PriceTime", "MarketStatus", "Display", "CycleStartDay" };
+        private static readonly string[] AutoFields = { "NotionSynced", "NotionDeleted", "NotionUrl", "Order", "LastPrice", "ChangePct", "PriceTime", "MarketStatus", "Display", "CycleStartDay" };
         static ChangeLog() { foreach (var f in AutoFields) Hidden.Add(f); }
 
         /// <summary>기록하지 않는 파일 (일기)</summary>

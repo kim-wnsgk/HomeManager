@@ -60,6 +60,7 @@ namespace HomeManager.Shell.ViewModels
         // ── 우리 둘: 부탁 · 사고 싶은 것과 상의 · 추억 ──
         public Style TogetherNavStyle    => NavStyle("Together");
         public Style TravelNavStyle      => NavStyle("Travel");
+        public Style NotesNavStyle       => NavStyle("Notes");
         private TogetherViewModel? _together;
         /// <summary>내가 할 일 (받은 부탁 + 상의 요청 + 확인할 큰 지출) — 왼쪽 메뉴 숫자</summary>
         [ObservableProperty] private int _togetherPending;
@@ -72,6 +73,8 @@ namespace HomeManager.Shell.ViewModels
         }
         [RelayCommand] private void NavigateTogether() => Navigate("Together", AppState.Idle);
         [RelayCommand] private void NavigateTravel() => Navigate("Travel", AppState.Idle);
+        [RelayCommand] private void NavigateNotes() => Navigate("Notes", AppState.Idle);
+        private NotesViewModel? _notes;
         private OurHomeViewModel? _ourHome;
         public Style WeddingNavStyle     => NavStyle("Wedding:결혼");
         public Style DowryNavStyle       => NavStyle("Wedding:혼수");
@@ -262,6 +265,7 @@ namespace HomeManager.Shell.ViewModels
             ActiveMenu   = menu;
 
             if (CurrentView is MemoViewModel m && menu != "Memo") m.FlushPending();
+            if (CurrentView is NotesViewModel nv && menu != "Notes") nv.FlushEditor?.Invoke();
             CurrentView = menu switch
             {
                 "Transaction" => Ledger.ShowLedger(),
@@ -275,6 +279,7 @@ namespace HomeManager.Shell.ViewModels
                 "OurHome"     => ShowOurHome(),
                 "Together"    => Shown(_together ??= CreateTogether()),
                 "Travel"      => Shown(_travel ??= new TravelViewModel()),
+                "Notes"       => Shown(_notes ??= new NotesViewModel()),
                 _ when menu.StartsWith("Wedding:") => Shown(_wedding.TryGetValue(menu[8..], out var w) ? w : _wedding[menu[8..]] = new WeddingViewModel(menu[8..])),
                 _             => CurrentView
             };
@@ -288,6 +293,8 @@ namespace HomeManager.Shell.ViewModels
             if (menu == "Together") StatusText = "우리 둘";
             if (menu == "Travel") StatusText = "우리 여행";
             OnPropertyChanged(nameof(TravelNavStyle));
+            if (menu == "Notes") StatusText = "노트";
+            OnPropertyChanged(nameof(NotesNavStyle));
             OnPropertyChanged(nameof(ChangeLogNavStyle));
             OnPropertyChanged(nameof(WeddingNavStyle)); OnPropertyChanged(nameof(DowryNavStyle)); OnPropertyChanged(nameof(HoneymoonNavStyle));
             if (menu.StartsWith("Wedding:")) { StatusText = HomeManager.Wedding.WeddingBooks.Title(menu[8..]); _lastWedding = menu[8..]; }

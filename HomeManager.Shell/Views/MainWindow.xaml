@@ -43,6 +43,9 @@
         <DataTemplate DataType="{x:Type vm:TravelViewModel}">
             <local:TravelView/>
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:NotesViewModel}">
+            <local:NotesView/>
+        </DataTemplate>
         <DataTemplate DataType="{x:Type vm:TogetherViewModel}">
             <local:TogetherView/>
         </DataTemplate>
@@ -241,6 +244,9 @@
                     <Button Tag="&#xE70B;" Content="메모·쇼핑"   Command="{Binding NavigateMemoShopCommand}" Style="{Binding MemoShopNavStyle}"/>
                     <Button Tag="&#xE736;" Content="일기"        Command="{Binding NavigateDiaryCommand}"    Style="{Binding DiaryNavStyle}"/>
                     <Button Tag="&#xE787;" Content="일정"        Command="{Binding NavigateScheduleCommand}" Style="{Binding ScheduleNavStyle}"/>
+                    <!-- 노트: 노션 같은 페이지 (블록 편집 · 데이터베이스 · 노션 가져오기) -->
+                    <Button Tag="&#xE8F1;" Content="노트"        Command="{Binding NavigateNotesCommand}"    Style="{Binding NotesNavStyle}"
+                            ToolTip="노션처럼 쓰는 페이지 · 표·보드·달력 · 노션 가져오기"/>
                     <!-- 우리 둘: 부탁 · 사고 싶은 것 상의 · 마음(오늘의 질문·마음 쪽지) · 추억(추억·데이트 뽑기) (내가 할 일 수) -->
                     <Grid>
                         <Button Tag="&#xE716;" Content="우리 둘" Command="{Binding NavigateTogetherCommand}" Style="{Binding TogetherNavStyle}" ToolTip="{Binding TogetherTip}"/>
