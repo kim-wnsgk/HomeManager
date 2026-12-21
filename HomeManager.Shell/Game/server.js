@@ -1228,6 +1228,13 @@ const ACTIONS = {
       const got = addLove(op === 'picnic' ? 4 : 2, 'duo_' + op, op === 'picnic' ? 8 : 6); bump('duo');
       return { msg: got ? `💗 애정 +${got}` : '' };
     }
+    // 🍯 벌집 꿀 · 🎈 풍선 선물 (하루 몇 번까지)
+    if (b.kind === 'honey' || b.kind === 'balloon') {
+      const lim = b.kind === 'honey' ? 3 : 5; w.daily = w.daily && w.daily.date === today() ? w.daily : { date: today() }; const n = w.daily[b.kind] || 0;
+      if (n >= lim) return { msg: b.kind === 'honey' ? '🍯 오늘은 꿀을 충분히 모았어요' : '🎈 오늘 풍선 선물은 다 받았어요' };
+      w.daily[b.kind] = n + 1; const coins = b.kind === 'honey' ? 30 + Math.floor(Math.random() * 20) : 50 + Math.floor(Math.random() * 70); state.coins += coins; bump(b.kind);
+      return { msg: b.kind === 'honey' ? `🍯 달콤한 꿀! ${coins}코인` : `🎈 풍선 선물 상자: ${coins}코인`, data: { coins } };
+    }
     // 🎄 크리스마스 선물 (12월 20~26일 · 하루 한 번)
     if (b.kind === 'xmas') {
       const d = new Date(), md = (d.getMonth() + 1) * 100 + d.getDate(); if (md < 1220 || md > 1226) return '크리스마스 주간에만 열려요';

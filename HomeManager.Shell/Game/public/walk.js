@@ -1849,7 +1849,8 @@ function ppEnd(T) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, P.b2.fb); ppQuad(P.pl, u => { bindT(u.uTex, 0, P.b1.t); gl.uniform2f(u.uDir, 0, 3.2 / P.h4); });
   gl.bindFramebuffer(gl.FRAMEBUFFER, ppTarget); gl.viewport(ppVP[0], ppVP[1], ppVP[2], ppVP[3]);
   ppQuad(P.pc, u => { bindT(u.uTex, 0, P.sc.t); bindT(u.uBloom, 1, P.b2.t); bindT(u.uBright, 2, P.br.t); gl.uniform2f(u.uPx, 1 / P.W, 1 / P.H); gl.uniform3f(u.uSunP, ppSun[0], ppSun[1], ppSun[2]); gl.uniform3fv(u.uSunC, cur.sunC || [1, 1, 1]); gl.uniform1f(u.uNight, cur.stars || 0); gl.uniform1f(u.uT, T % 100); gl.uniform1f(u.uWarm, indoor ? 0.4 : 0); });
-  gl.activeTexture(gl.TEXTURE0); gl.enable(gl.DEPTH_TEST);
+  for (let u = 3; u >= 0; u--) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, null); } // 다음 장면을 그릴 때 그림판 텍스처가 남아 있지 않게
+  gl.enable(gl.DEPTH_TEST);
 }
 let ppTarget = null, ppVP = [0, 0, 1, 1];
 
@@ -1912,6 +1913,78 @@ function walkable(x, z) {
   return true;
 }
 let xSaid = {};
+// 🐝 벌집 · 🎈 풍선 선물
+let hive = null, bees = null, balloon = null, gift = null, shot = null, balloonNext = 0;
+function critterMeshes() {
+  if (figs.hive) return figs;
+  const rnd = mulberry(77);
+  figs.hive = mk3(q => { for (let i = 0; i < 5; i++) q.cone(0, i * 0.13, 0, 0.3 - Math.abs(i - 2) * 0.05 + 0.02, 0.14, 10, i % 2 ? [0.62, 0.42, 0.18] : [0.85, 0.65, 0.3], 0, 0.3 - Math.abs(i - 1.5) * 0.05); q.sphere(0, 0.1, -0.27, 0.07, [0.15, 0.1, 0.05], 0.8, 6); });
+  figs.balloon = mk3(q => { q.sphere(0, 1.6, 0, 0.55, [1, 1, 1], 1.15, 14); q.cone(0, 0.95, 0, 0.1, 0.12, 8, [1, 1, 1], 0, 0.02); q.box(0, 0.5, 0, 0.02, 0.9, 0.02, [0.95, 0.95, 0.95]); });
+  figs.gbox = mk3(q => { q.box(0, 0, 0, 0.5, 0.42, 0.5, [0.95, 0.4, 0.5]); q.box(0, 0, 0, 0.52, 0.44, 0.08, [1, 0.88, 0.4]); q.box(0, 0, 0, 0.08, 0.44, 0.52, [1, 0.88, 0.4]); q.blob(0, 0.27, 0, 0.09, [1, 0.88, 0.4], rnd, 0.6); });
+  figs.chute = mk3(q => { q.cone(0, 1.2, 0, 0.7, 0.45, 10, [1, 0.95, 0.85], 0, 0.15); for (const a of [0.4, 2.0, 3.6, 5.2]) q.box(Math.cos(a) * 0.32, 0.65, Math.sin(a) * 0.32, 0.015, 1.1, 0.015, [0.8, 0.8, 0.8]); });
+  return figs;
+}
+function outdoorPL() { return !indoor && !/^(cave|dgn|muse)$/.test(PL); }
+function hiveDrop(t) {
+  if (hive || bees || !outdoorPL() || t.kind === 'palm' || Math.random() > (window.__bee || 0.12)) return;
+  hive = { x: t.x + (Math.random() - 0.5) * 1.2, z: t.z + 1.0, y: groundY(t.x, t.z) + 3.2, vy: 0, pl: PL, landed: false };
+  setTimeout(() => { if (!hive) return; bees = { x: hive.x, y: hive.y, z: hive.z, t: 0, pl: PL }; say('🐝 앗, 벌집이 떨어졌어요! 벌이 쫓아와요 · 달리거나(Shift) 물로 피해요!'); }, 650);
+}
+function buzz() { try { const o = OH(), a = o.audio(); o.tone(190 + Math.random() * 40, a.currentTime, 0.12, 0.02, 'sawtooth'); } catch (e) { } }
+function critterTick(dt) {
+  const T = nowT;
+  if (hive && hive.pl !== PL) hive = null; if (bees && bees.pl !== PL) bees = null;
+  if (hive && !hive.landed) { hive.vy -= 14 * dt; hive.y += hive.vy * dt; const gy = groundY(hive.x, hive.z) + 0.05; if (hive.y <= gy) { hive.y = gy; hive.landed = true; shake = 0.2; } }
+  if (bees) {
+    bees.t += dt; const ty = groundY(me3.x, me3.z) + 1.4, dx = me3.x - bees.x, dz = me3.z - bees.z, dy = ty - bees.y, l = Math.hypot(dx, dz, dy) || 1;
+    const sp = 4.6 + Math.min(1.5, bees.t * 0.1), safe = indoor || boat || surfaceAt(me3.x, me3.z) === 'water';
+    if (!safe) { bees.x += dx / l * Math.min(l, sp * dt); bees.y += dy / l * Math.min(l, sp * dt); bees.z += dz / l * Math.min(l, sp * dt); }
+    if (Math.random() < dt * 5) buzz();
+    if (!safe && l < 1.0 && bees.t > 1.6) { surv.e = Math.max(0, surv.e - 15); surv.h = Math.max(0, surv.h - 3); shake = 0.35; camFx.land = 0.5; doAct('shake', 0.8, null); say('🐝 앗 따가워! 벌에 쏘였어요 · 기운 -15 · 벌집은 이제 주울 수 있어요'); bees = null; }
+    else if (bees.t > 10 || (safe && bees.t > 2)) { say(safe ? '🐝 벌들이 포기하고 돌아갔어요! 벌집을 주워요 🍯' : '🐝 휴, 벌들을 따돌렸어요! 벌집을 주워요 🍯'); bees = null; }
+  }
+  // 🎈 풍선: 낮에 가끔 하늘을 가로질러 떠가요
+  if (!balloon && outdoorPL() && mood !== 'night' && (T > balloonNext || window.__balloon)) {
+    if (balloonNext === 0 && !window.__balloon) balloonNext = T + 60 + Math.random() * 120;
+    else { window.__balloon = 0; balloonNext = T + 180 + Math.random() * 180; const a = Math.random() * 6.283, side = (Math.random() < 0.5 ? -1 : 1) * (5 + Math.random() * 6);
+      balloon = { x: me3.x - Math.cos(a) * 40 - Math.sin(a) * side, z: me3.z - Math.sin(a) * 40 + Math.cos(a) * side, vx: Math.cos(a) * 1.7, vz: Math.sin(a) * 1.7, y: groundY(me3.x, me3.z) + 8.5, col: [[1, 0.45, 0.55], [0.45, 0.7, 1], [1, 0.82, 0.35], [0.6, 0.85, 0.5]][Math.floor(Math.random() * 4)], t: 0, pl: PL };
+      say('🎈 하늘에 선물 풍선이 떠 와요! 가까이 가서 [E]로 새총을 쏴 봐요'); }
+  }
+  if (balloon) { balloon.t += dt; balloon.x += balloon.vx * dt; balloon.z += balloon.vz * dt; if (balloon.pl !== PL || balloon.t > 60) balloon = null; }
+  if (shot) { shot.t += dt / 0.45; if (shot.t >= 1) { const hit = shot.hit && balloon; shot = null;
+    if (hit) { try { const o = OH(), a = o.audio(); o.tone(900, a.currentTime, 0.05, 0.08, 'square'); o.tone(300, a.currentTime + 0.03, 0.1, 0.06, 'triangle'); } catch (e) { } gift = { x: balloon.x, y: balloon.y + 0.6, z: balloon.z, landed: false, pl: PL, pop: nowT, pc: balloon.col }; balloon = null; say('💥 펑! 선물 상자가 낙하산을 타고 내려와요'); }
+    else say('😅 빗나갔어요! 다시 [E]'); } }
+  if (gift) { if (gift.pl !== PL) gift = null; else if (!gift.landed) { gift.y -= 1.6 * dt; gift.x += Math.sin(nowT * 1.3) * 0.3 * dt; const gy = groundY(gift.x, gift.z) + 0.21; if (gift.y <= gy) { gift.y = gy; gift.landed = true; } } }
+}
+window.__crit = () => ({ balloon, gift, hive, bees: !!bees, mood, me: [me3.x, me3.z], next: balloonNext - nowT });
+function critterHint() {
+  if (hive && hive.landed && !bees && Math.hypot(hive.x - me3.x, hive.z - me3.z) < 2) return '🍯 [E] 벌집 줍기 (꿀)';
+  if (gift && gift.landed && Math.hypot(gift.x - me3.x, gift.z - me3.z) < 2.2) return '🎁 [E] 풍선 선물 줍기';
+  if (balloon && !shot && Math.hypot(balloon.x - me3.x, balloon.z - me3.z) < 16) return '🎈 [E] 새총으로 풍선 맞히기';
+  return '';
+}
+function critterInteract() {
+  if (hive && hive.landed && !bees && Math.hypot(hive.x - me3.x, hive.z - me3.z) < 2) { hive = null; surv.h = Math.min(100, surv.h + 25); doAct('hold', 1.6, '🍯'); OH().act('walk', { kind: 'honey' }); return true; }
+  if (gift && gift.landed && Math.hypot(gift.x - me3.x, gift.z - me3.z) < 2.2) { gift = null; doAct('hold', 1.8, '🎁'); fanfare(); OH().act('walk', { kind: 'balloon' }); return true; }
+  if (balloon && !shot && Math.hypot(balloon.x - me3.x, balloon.z - me3.z) < 16) {
+    const d = Math.hypot(balloon.x - me3.x, balloon.z - me3.z); me3.face = Math.atan2(-(balloon.x - me3.x), -(balloon.z - me3.z));
+    shot = { x0: me3.x, y0: groundY(me3.x, me3.z) + 1.5, z0: me3.z, t: 0, hit: Math.random() < 0.95 - d * 0.03 }; doAct('clap', 0.4, null);
+    try { const o = OH(), a = o.audio(); o.tone(500, a.currentTime, 0.06, 0.06, 'triangle'); } catch (e) { } return true;
+  }
+  return false;
+}
+function critterDraw(drawMesh, T) {
+  if (!hive && !balloon && !gift) return; const F = critterMeshes();
+  if (hive) drawMesh(F.hive, M.mul(M.tr(hive.x, hive.y, hive.z), M.rotZ(hive.landed ? 1.3 : Math.sin(T * 9) * 0.2)));
+  if (balloon) drawMesh(F.balloon, M.mul(M.mul(M.tr(balloon.x, balloon.y + Math.sin(T * 1.3) * 0.3, balloon.z), M.rotZ(Math.sin(T * 0.9) * 0.12)), M.sc(1.4, 1.4, 1.4)), balloon.col), drawMesh(F.gbox, M.tr(balloon.x, balloon.y + Math.sin(T * 1.3) * 0.3 - 0.1, balloon.z));
+  if (gift) { drawMesh(F.gbox, M.mul(M.tr(gift.x, gift.y, gift.z), M.rotY(T * (gift.landed ? 0.8 : 0.3)))); if (!gift.landed) drawMesh(F.chute, M.mul(M.tr(gift.x, gift.y, gift.z), M.rotZ(Math.sin(T * 1.3) * 0.12)), gift.pc); }
+}
+function critterPts(pts, T) {
+  if (bees) for (let i = 0; i < 14; i++) { const a = T * (6 + i % 3) + i * 1.9, r = 0.35 + (i % 4) * 0.15; pts.push(bees.x + Math.cos(a) * r, bees.y + Math.sin(T * 9 + i) * 0.3, bees.z + Math.sin(a) * r, i % 2 ? 1 : 0.15, i % 2 ? 0.82 : 0.12, i % 2 ? 0.15 : 0.05, 1, 0.16); }
+  if (shot && balloon) { const k = shot.t, x = shot.x0 + (balloon.x - shot.x0) * k, y = shot.y0 + (balloon.y + 1.3 - shot.y0) * k + Math.sin(k * Math.PI) * 1.5, z = shot.z0 + (balloon.z - shot.z0) * k; pts.push(x, y, z, 0.5, 0.4, 0.3, 1, 0.22); }
+  if (gift && nowT - gift.pop < 1.2) { const k = (nowT - gift.pop) / 1.2; for (let i = 0; i < 20; i++) { const a = i * 2.4, e = i * 1.3; pts.push(gift.x + Math.cos(a) * k * 2.4, gift.y + 1 + Math.sin(e) * k * 1.6, gift.z + Math.sin(a) * k * 2.4, ...gift.pc, 1 - k, 0.3); } }
+  if (hive && hive.landed && !bees) for (let i = 0; i < 3; i++) { const a = T * 3 + i * 2.1; pts.push(hive.x + Math.cos(a) * 0.5, hive.y + 0.5 + Math.sin(T * 5 + i) * 0.1, hive.z + Math.sin(a) * 0.5, 1, 0.82, 0.15, 0.9, 0.12); }
+}
 // 💞 둘이 함께: 같이 춤추기 · 커플 사진 · 나란히 앉아 쉬기
 const duoT = { dance: -99, sit: 0, sitDone: -999, fx: -99 };
 function couplePhoto() {
@@ -1972,7 +2045,7 @@ async function xmasOpen() {
   if (r) { doAct('hold', 2, '🎁'); fanfare(); duoT.fx = nowT; }
 }
 function update(dt) {
-  try { duoTick(dt); } catch (e) { }
+  try { duoTick(dt); critterTick(dt); } catch (e) { console.warn(e); }
   if (PL === 'valley' && !indoor) { const near = (k, x, z, r, msg) => { const d = Math.hypot(me3.x - x, me3.z - z); if (d < r && !xSaid[k]) { xSaid[k] = 1; say(msg); } else if (d > r + 12) xSaid[k] = 0; };
     near('look', LOOK3.x, LOOK3.z, 4.5, '🔭 언덕 전망대 · 골짜기와 호수가 한눈에 보여요 (벤치에 앉아 쉬어 가요)');
     if (BRIDGE3) near('bridge', BRIDGE3.x, BRIDGE3.z, 3, '🌉 개울 나무다리 · 졸졸 물소리');
@@ -2078,6 +2151,7 @@ function interact() {
   if (indoor) { homeInteract(); return; }
   if (nearHomeDoor()) { enterHome(); return; }
   if (nearXmas()) { xmasOpen(); return; }
+  if (critterInteract()) return;
   if (lifeInteract()) return;
   const ys = PL === 'valley' && yardSeats.find(b => Math.hypot(b.x - me3.x, b.z - me3.z) < 1.5);
   if (ys) { me3.sit = { x: ys.x, z: ys.z }; me3.yaw = ys.face; me3.face = ys.face; say(ys.swing ? '🎠 그네에 앉았어요~' : '🪑 정원 벤치에서 쉬어요'); return; }
@@ -2411,6 +2485,24 @@ function spawnFish(nearX, nearZ, rad = 26) {
   }
   return null;
 }
+// 🕰️ 주민 하루: 아침엔 길 따라 멀리 산책, 낮엔 동네 구경, 노을엔 집 쪽으로, 밤엔 집 앞에서 쉬어요
+function npcRoutine(n) {
+  const h = new Date().getHours(), [hx, hz] = n.v.home;
+  if (mood === 'night' || (!moodManual && (h >= 23 || h < 6))) return { cx: hx, cz: hz, r: 1.2, w: 3 };
+  if (mood === 'sunset') return { cx: hx, cz: hz, r: 4, w: 1.5 };
+  if (!moodManual && h >= 6 && h < 10) { const p = PATH[Math.floor(Math.random() * PATH.length)]; if (Math.hypot(p[0] - hx, p[1] - hz) < 30) return { cx: p[0], cz: p[1], r: 2, w: 0.6 }; }
+  return { cx: hx, cz: hz, r: 8, w: 1 };
+}
+// 👋 주민끼리 마주치면 멈춰서 인사해요
+const MEET_SAY = { morning: ['좋은 아침!', '산책 나왔어요?', '☀️ 상쾌해요'], day: ['안녕!', '👋', '오늘 날씨 좋다', '뭐 해요?'], eve: ['노을 예쁘다', '집에 가요?'], night: ['잘 자요', '🌙 쉿'] };
+function npcMeet(n, T) {
+  if (n.v.shop || (n.meetT && T - n.meetT < 40)) return;
+  for (const o of life.npcs) { if (o === n || o.v.shop || (o.meetT && T - o.meetT < 40)) continue; const d = Math.hypot(o.x - n.x, o.z - n.z); if (d > 2.4 || d < 0.3) continue;
+    n.meetT = o.meetT = T; n.wait = o.wait = 3; n.tx = n.x; n.tz = n.z; o.tx = o.x; o.tz = o.z; n.ry = Math.atan2(-(o.x - n.x), -(o.z - n.z)); o.ry = n.ry + Math.PI; n.joy = o.joy = 2;
+    const h = new Date().getHours(), L = MEET_SAY[mood === 'night' ? 'night' : mood === 'sunset' ? 'eve' : h < 10 ? 'morning' : 'day'];
+    if (Math.hypot(n.x - me3.x, n.z - me3.z) < 25) { pops.push({ x: n.x, y: groundY(n.x, n.z) + 2.5, z: n.z, txt: L[Math.floor(Math.random() * L.length)], t: -1.5 }); setTimeout(() => { if (life) pops.push({ x: o.x, y: groundY(o.x, o.z) + 2.5, z: o.z, txt: L[Math.floor(Math.random() * L.length)], t: -1.5 }); }, 700); }
+    return; }
+}
 function lifeUpdate(dt, spd) {
   if (!life) return;
   const now = performance.now(), T = now / 1000;
@@ -2428,9 +2520,10 @@ function lifeUpdate(dt, spd) {
     else if (n.wait > 0) { n.wait -= dt; n.mv = 0; }
     else {
       const dx = n.tx - n.x, dz = n.tz - n.z, l = Math.hypot(dx, dz);
-      if (l < 0.3) { n.wait = 2 + Math.random() * 5; if (n.yv) { n.yv = 0; n.wait = 8; yardVisitSay(n); } else if (PL === 'valley' && !n.v.shop && yardItems().length >= 3 && Math.random() < (window.__yardVisit || 0.15)) { const ys = yardItems(), o = ys[Math.floor(Math.random() * ys.length)], a = Math.random() * 6.28; n.tx = o.x + Math.cos(a) * 1.3; n.tz = o.z + Math.sin(a) * 1.3; n.yv = 1; n.wait = 0.3; } else for (let t = 0; t < 10; t++) { const a = Math.random() * 6.28, r = Math.random() * 8; const x = n.v.home[0] + Math.cos(a) * r, z = n.v.home[1] + Math.sin(a) * r; if (land(x, z) && !colliders.some(c => Math.hypot(c[0] - x, c[1] - z) < c[2] + 0.6)) { n.tx = x; n.tz = z; break; } } }
+      if (l < 0.3) { n.wait = 2 + Math.random() * 5; if (n.yv) { n.yv = 0; n.wait = 8; yardVisitSay(n); } else if (PL === 'valley' && !n.v.shop && yardItems().length >= 3 && Math.random() < (window.__yardVisit || 0.15)) { const ys = yardItems(), o = ys[Math.floor(Math.random() * ys.length)], a = Math.random() * 6.28; n.tx = o.x + Math.cos(a) * 1.3; n.tz = o.z + Math.sin(a) * 1.3; n.yv = 1; n.wait = 0.3; } else for (let t = 0; t < 10; t++) { const rt = npcRoutine(n), a = Math.random() * 6.28, r = Math.random() * rt.r; const x = rt.cx + Math.cos(a) * r, z = rt.cz + Math.sin(a) * r; if (!t) n.wait *= rt.w; if (land(x, z) && !colliders.some(c => Math.hypot(c[0] - x, c[1] - z) < c[2] + 0.6)) { n.tx = x; n.tz = z; break; } } }
       else { n.x += dx / l * 1.1 * dt; n.z += dz / l * 1.1 * dt; const want = Math.atan2(-dx, -dz); let dd = want - n.ry; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); n.ry += dd * Math.min(1, dt * 4); n.mv = 1; n.ph += dt * 8; }
     }
+    npcMeet(n, T);
     if (dme < 0.95 && dme > 0.01) { me3.x = n.x + (me3.x - n.x) / dme * 0.95; me3.z = n.z + (me3.z - n.z) / dme * 0.95; }
   }
   // 우리 펫: 뒤에서 졸졸
@@ -2630,6 +2723,7 @@ function lifeInteract() {
       ft.shook = OH().today();
       setTimeout(() => lifeCatch('fruit', ft.key, { tree: ft.i }), 700);
     } else say(ft ? '오늘은 열매를 다 땄어요 · 내일 또 열려요' : '사락사락… 이 나무엔 열매가 없어요');
+    hiveDrop(t);
     return true;
   }
   return false;
@@ -2741,6 +2835,7 @@ function lifeHint() {
   if (nearCaveExit()) return '☀️ [E] 동굴 밖으로 나가기';
   if (PL === 'cave' && !rockList.length) return '';
   if (nearXmas()) return xmasHint();
+  { const ch = critterHint(); if (ch) return ch; }
   if (nearMail()) return '📮 [E] 우체통 · 편지 읽고 쓰기';
   if (nearMuse()) return '🏛️ [E] 작은 전시관 들어가기 · 구경하고 기증해요';
   if (nearCamp()) return '🔥 [E] 모닥불에 구워 먹기 · 통나무에 앉아 쉬면 기운이 빨리 차요';
@@ -3681,7 +3776,7 @@ function frame(tMs) {
     drawPerson(drawMesh, me3.x + Math.sin(f) * 0.22, by, me3.z + Math.cos(f) * 0.22, f, OH().me().color, me3.ph, myMv(), me3.sit, 0, me3.jy > 0, { ...myEx(), noHead: true, noArms: true });
   }
   lifeDraw(drawMesh, T);
-  aliveDraw(drawMesh, T, dt);
+  aliveDraw(drawMesh, T, dt); try { critterDraw(drawMesh, T); } catch (e) { }
   extraDraw(drawMesh);
   specialDraw(drawMesh, PV, T);
   // 물
@@ -3722,7 +3817,7 @@ function frame(tMs) {
   for (const v of VIEWS) pts.push(v.x, groundY(v.x, v.z) + 2.3 + Math.sin(T * 1.5 + v.id) * 0.2, v.z, 1, 0.9, 0.55, 0.8, 1.2);
   if (hand) { const m = mateNear(); if (m) for (let i = 0; i < 6; i++) { const k = ((T * 0.5 + i / 6) % 1); pts.push(lerp(me3.x, m.x, 0.5) + Math.sin(i * 2 + T) * 0.3, groundY(m.x, m.z) + 1.4 + k * 1.6, lerp(me3.z, m.z, 0.5) + Math.cos(i * 2 + T) * 0.3, 1, 0.5, 0.65, 1 - k, 0.7); } }
   lifePts(pts, T);
-  alivePts(pts, dt); try { xmasPts(pts, T); } catch (e) { }
+  alivePts(pts, dt); try { xmasPts(pts, T); critterPts(pts, T); } catch (e) { }
   if (camp && !indoor) for (let i = 0; i < 16; i++) { const k = (T * 0.9 + i / 16) % 1, a = i * 2.39 + T; pts.push(camp[0] + Math.cos(a) * 0.25 * (1 - k), camp[1] + 0.3 + k * 1.6, camp[2] + Math.sin(a) * 0.25 * (1 - k), 1, 0.55 + 0.4 * (1 - k), 0.15, 0.9 * (1 - k), 2.6 * (1 - k) + 0.6); }
   if (PL === 'mount' && me3.springs) for (const sp of me3.springs) for (let i = 0; i < 14; i++) { const k = (T * 0.18 + i / 14) % 1, a = i * 2.4; pts.push(sp[0] + Math.cos(a) * (1.8 - k) + Math.sin(T + i) * 0.3 * k, sp[1] + k * 3.2, sp[2] + Math.sin(a) * (1.8 - k), 0.95, 0.95, 0.97, 0.3 * (1 - k), 2.2 + k * 3); }
   if (PL === 'snow' && me3.chims) for (const ch of me3.chims) for (let i = 0; i < 6; i++) { const k = (T * 0.25 + i / 6) % 1; pts.push(ch[0] + Math.sin(T + i) * 0.3 * k, ch[1] + k * 4, ch[2] + k * 1.2, 0.9, 0.9, 0.95, 0.35 * (1 - k), 1.2 + k * 2); }
