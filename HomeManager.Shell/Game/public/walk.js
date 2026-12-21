@@ -3715,6 +3715,7 @@ function frame(tMs) {
     let cx = me3.x - d[0] * camFx.dist, cy = me3.y + 0.25 - d[1] * camFx.dist, cz = me3.z - d[2] * camFx.dist;
     const gy = indoor ? 0.45 : Math.max(height(cx, cz), onDeck(cx, cz) ? 0.42 : -9, 0) + 0.45; if (cy < gy) cy = gy;
     if (indoor) { const B = roomB(); cx = Math.max(B.X0 + 0.4, Math.min(B.X1 - 0.4, cx)); cz = Math.max(B.Z0 + 0.4, Math.min(5.35, cz)); cy = Math.min(3.1, cy); }
+    else if (PL === 'muse') { cx = Math.max(-17.1, Math.min(17.1, cx)); cz = Math.max(-25.1, Math.min(11.0, cz)); cy = Math.min(4.6, cy); } // 전시관 벽 밖으로 카메라가 나가지 않게
     camP = [cx, cy, cz];
   }
   const landDip = camFx.land > 0 ? -Math.sin(camFx.land / 0.28 * Math.PI) * 0.09 : 0;
