@@ -192,6 +192,13 @@ namespace HomeManager.Shell.Views
                 Flush();
                 try { Clipboard.SetText(NoteLogic.ToMarkdown(vm.Data, p)); vm.Toast("마크다운으로 복사했어요"); } catch { }
             });
+            if (full && !p.IsDatabase)
+                Item("버전 기록…", "\uE81C", () =>
+                {
+                    Flush();
+                    NoteHistory.Snapshot(p);
+                    if (new HistoryDialog(vm, p) { Owner = Window.GetWindow(this) }.ShowDialog() == true) { vm.Save($"노트 되돌림: {NoteLogic.TitleOf(p)}"); Render(); vm.Refresh(); }
+                });
             if (full)
             {
                 Item(p.FullWidth ? "보통 너비" : "전체 너비", "", () => { p.FullWidth = !p.FullWidth; vm.Save("노트 너비"); Render(); });

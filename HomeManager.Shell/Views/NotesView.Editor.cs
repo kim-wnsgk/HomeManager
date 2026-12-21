@@ -52,6 +52,7 @@ namespace HomeManager.Shell.Views
             if (!_dirty || Vm is not { } vm) return false;
             _dirty = false;
             vm.Save(_page == null ? "노트 수정" : $"노트 수정: {NoteLogic.TitleOf(_page)}");
+            if (_page != null) NoteHistory.Snapshot(_page);   // 버전 기록 (이 PC에만)
             vm.NotionRefresh();
             // 저장하면서 다른 기기 변경과 합쳐져 블록 목록이 바뀌었으면 다시 그림
             if (_page != null && !ReferenceEquals(_page.Blocks, _blocksRef)) Dispatcher.BeginInvoke(() => RenderKeepFocus());

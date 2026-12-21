@@ -143,6 +143,7 @@ namespace HomeManager.Notes
         {
             var ids = Descendants(d, p).Select(x => x.Id).ToHashSet();
             d.Pages.RemoveAll(x => ids.Contains(x.Id));
+            foreach (var id in ids) NoteHistory.Delete(id);
             foreach (var x in d.Pages) x.Blocks.RemoveAll(b => b.Type == PageLink && ids.Contains(b.PageId));
         }
 
@@ -532,9 +533,9 @@ namespace HomeManager.Notes
                 var ind = new string(' ', b.Level * 4);
                 switch (b.Type)
                 {
-                    case H1: sb.AppendLine($"{ind}## {b.Text}"); break;
-                    case H2: sb.AppendLine($"{ind}### {b.Text}"); break;
-                    case H3: sb.AppendLine($"{ind}#### {b.Text}"); break;
+                    case H1: sb.AppendLine($"{ind}# {b.Text}"); break;   // 노션 내보내기와 같게 (다시 가져와도 단계 그대로)
+                    case H2: sb.AppendLine($"{ind}## {b.Text}"); break;
+                    case H3: sb.AppendLine($"{ind}### {b.Text}"); break;
                     case Todo: sb.AppendLine($"{ind}- [{(b.Checked ? "x" : " ")}] {b.Text}"); break;
                     case Bullet: case Toggle: sb.AppendLine($"{ind}- {b.Text}"); break;
                     case Number: sb.AppendLine($"{ind}{NumberOf(p.Blocks, i)}. {b.Text}"); break;

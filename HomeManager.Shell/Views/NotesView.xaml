@@ -283,7 +283,7 @@
                             <Button Style="{StaticResource TopButton}" Click="OnFavorite" ToolTip="즐겨찾기">
                                 <TextBlock x:Name="FavIcon" Text="&#xE734;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"/>
                             </Button>
-                            <Button Style="{StaticResource TopButton}" Click="OnPageMore" ToolTip="더 보기">
+                            <Button AutomationProperties.Name="페이지 메뉴" Style="{StaticResource TopButton}" Click="OnPageMore" ToolTip="더 보기">
                                 <TextBlock Text="&#xE712;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"/>
                             </Button>
                         </StackPanel>

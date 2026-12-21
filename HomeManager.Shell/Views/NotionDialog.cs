@@ -177,7 +177,7 @@ namespace HomeManager.Shell.Views
             catch (Exception ex) { _status.Text = ex.Message; _vm.Save("노션에서 받다 멈춤"); _vm.Refresh(); }
             finally { _pull.IsEnabled = true; }
         }
-        private static void Flat(Button b, bool primary)
+        internal static void Flat(Button b, bool primary)
         {
             var bd = new FrameworkElementFactory(typeof(Border), "bd");
             bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));

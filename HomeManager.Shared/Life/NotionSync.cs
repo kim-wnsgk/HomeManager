@@ -648,9 +648,18 @@ namespace HomeManager.Notes
                     }
                     if (oldType == b.Type && ToNotion(b, forUpdate: true) is { } upd)
                     {
-                        await Send(HttpMethod.Patch, $"blocks/{b.NotionId}", upd, ct);
-                        b.NotionHash = hash; res.Updated++;
-                        continue;
+                        try
+                        {
+                            await Send(HttpMethod.Patch, $"blocks/{b.NotionId}", upd, ct);
+                            b.NotionHash = hash; res.Updated++;
+                            continue;
+                        }
+                        catch (NotionException ex) when (ex.Status is HttpStatusCode.NotFound or HttpStatusCode.BadRequest)
+                        {
+                            // 노션에서 이미 지워진 블록(예: 버전 되돌리기로 살린 것) → 새로 만들기
+                            b.NotionId = "";
+                            goto create;
+                        }
                     }
                     if (ToNotion(b, false) == null) { res.Skipped.Add($"'{NoteLogic.TitleOf(p)}': {KindName(b.Type)} 블록은 노션으로 못 보냄"); continue; }
                     try { await Send(HttpMethod.Delete, $"blocks/{b.NotionId}", null, ct); } catch (NotionException) { }
@@ -659,6 +668,7 @@ namespace HomeManager.Notes
                     for (int k = i + 1; k < blocks.Count && blocks[k].Level > b.Level; k++) { blocks[k].NotionId = ""; blocks[k].NotionHash = ""; blocks[k].NotionRowIds.Clear(); }
                 }
                 // 3) 새 블록: 부모(들여쓰기 위 블록) 아래, 바로 앞 같은 단계 블록 뒤에
+                create:
                 var json = ToNotion(b, false);
                 if (json == null) { res.Skipped.Add($"'{NoteLogic.TitleOf(p)}': {KindName(b.Type)}{(b.Type == NoteLogic.Image ? "(내 PC 그림)" : "")}은 노션으로 못 보냄"); continue; }
                 string parentId = p.NotionId; string? after = null; bool parentFound = true;
