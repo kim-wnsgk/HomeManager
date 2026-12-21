@@ -15,6 +15,7 @@ namespace HomeManager.Shell.Views
     {
         private static readonly Dictionary<string, string> _curView = new();      // 데이터베이스 Id → 보기 Id
         private static readonly Dictionary<string, DateTime> _calMonth = new();   // 데이터베이스 Id → 달력 달
+        private static readonly Dictionary<string, DateTime> _tlStart = new();    // 데이터베이스 Id → 타임라인 첫날
 
         private NoteView CurrentView(NotePage db)
         {
@@ -23,7 +24,7 @@ namespace HomeManager.Shell.Views
         }
 
         private static string ViewIcon(string kind) => kind switch { NoteLogic.VBoard => "", NoteLogic.VCalendar => "", NoteLogic.VList => "", _ => "" };
-        private static string ViewName(string kind) => kind switch { NoteLogic.VBoard => "보드", NoteLogic.VCalendar => "달력", NoteLogic.VList => "목록", NoteLogic.VGallery => "갤러리", _ => "표" };
+        private static string ViewName(string kind) => kind switch { NoteLogic.VBoard => "보드", NoteLogic.VCalendar => "달력", NoteLogic.VList => "목록", NoteLogic.VGallery => "갤러리", NoteLogic.VTimeline => "타임라인", _ => "표" };
 
         private FrameworkElement BuildDatabase(NotePage db, bool inline)
         {
@@ -85,14 +86,14 @@ namespace HomeManager.Shell.Views
                 add.Click += (_, _) =>
                 {
                     var m = new ContextMenu { PlacementTarget = add, Placement = PlacementMode.Bottom };
-                    foreach (var k in new[] { NoteLogic.VTable, NoteLogic.VBoard, NoteLogic.VCalendar, NoteLogic.VList, NoteLogic.VGallery })
+                    foreach (var k in new[] { NoteLogic.VTable, NoteLogic.VBoard, NoteLogic.VCalendar, NoteLogic.VTimeline, NoteLogic.VList, NoteLogic.VGallery })
                     {
                         var mi = new MenuItem { Header = ViewName(k), Icon = new TextBlock { Text = ViewIcon(k), FontFamily = IconFont } };
                         mi.Click += (_, _) =>
                         {
                             var nv = new NoteView { Name = ViewName(k), Kind = k };
                             if (k == NoteLogic.VBoard) nv.GroupBy = db.Props.FirstOrDefault(p => p.Type is NoteLogic.PSelect or NoteLogic.PMulti or NoteLogic.PCheck)?.Id ?? "";
-                            if (k == NoteLogic.VCalendar)
+                            if (k is NoteLogic.VCalendar or NoteLogic.VTimeline)
                             {
                                 var dp = db.Props.FirstOrDefault(p => p.Type == NoteLogic.PDate);
                                 if (dp == null) { dp = new NoteProp { Name = "날짜", Type = NoteLogic.PDate }; db.Props.Add(dp); }
@@ -163,7 +164,7 @@ namespace HomeManager.Shell.Views
                 add.Click += (_, _) =>
                 {
                     var row = NoteLogic.AddRow(vm.Data, db, v);
-                    if (v.Kind == NoteLogic.VCalendar && NoteLogic.DateProp(db, v) is { } dp) NoteLogic.SetValue(row, dp.Id, DateTime.Today.ToString("yyyy-MM-dd"));
+                    if (v.Kind is NoteLogic.VCalendar or NoteLogic.VTimeline && NoteLogic.DateProp(db, v) is { } dp) NoteLogic.SetValue(row, dp.Id, DateTime.Today.ToString("yyyy-MM-dd"));
                     MarkDirty(db); Flush();
                     vm.Open(row.Id); vm.FocusTitle?.Invoke();
                 };
@@ -194,7 +195,7 @@ namespace HomeManager.Shell.Views
             rename.Click += (_, _) => { if (Ask.Text(Window.GetWindow(this), "보기 이름", "이름", v.Name) is { Length: > 0 } n) { v.Name = n; MarkDirty(db); changed(); } };
             m.Items.Add(rename);
             var kind = new MenuItem { Header = "보기 종류" };
-            foreach (var k in new[] { NoteLogic.VTable, NoteLogic.VBoard, NoteLogic.VCalendar, NoteLogic.VList, NoteLogic.VGallery })
+            foreach (var k in new[] { NoteLogic.VTable, NoteLogic.VBoard, NoteLogic.VCalendar, NoteLogic.VTimeline, NoteLogic.VList, NoteLogic.VGallery })
             {
                 var mi = new MenuItem { Header = ViewName(k), IsChecked = v.Kind == k };
                 mi.Click += (_, _) => { v.Kind = k; MarkDirty(db); changed(); };
@@ -350,6 +351,7 @@ namespace HomeManager.Shell.Views
             NoteLogic.VCalendar => CalendarView(db, v, redraw),
             NoteLogic.VList => ListView(db, v, redraw),
             NoteLogic.VGallery => GalleryView(db, v, redraw),
+            NoteLogic.VTimeline => TimelineView(db, v, redraw),
             _ => TableView(db, v, redraw),
         };
 
@@ -1029,6 +1031,176 @@ namespace HomeManager.Shell.Views
             hover.Setters.Add(new Setter(UIElement.EffectProperty, new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 10, ShadowDepth = 1, Opacity = 0.12 }, "bd"));
             t.Triggers.Add(hover);
             return t;
+        }
+        // ═════════ 타임라인 (날짜 막대 · 끌어서 옮기기 · 끝을 끌어서 늘이기) ═════════
+        private FrameworkElement TimelineView(NotePage db, NoteView v, Action redraw)
+        {
+            var vm = Vm!;
+            var dp = NoteLogic.DateProp(db, v);
+            if (dp == null) return new TextBlock { Text = "날짜 속성이 없어요. 속성에서 날짜를 추가하세요.", Foreground = Gray, Margin = new Thickness(0, 10, 0, 0) };
+            const double DayW = 30, LabelW = 190, RowH = 34;
+            const int Days = 42;
+            var start = _tlStart.TryGetValue(db.Id, out var st0) ? st0 : DateTime.Today.AddDays(-7);
+            var rows = NoteLogic.Query(vm.Data, db, v);
+            var dated = rows.Select(r => (Row: r, S: NoteLogic.DateOf(NoteLogic.Value(r, dp.Id)), E: NoteLogic.EndOf(NoteLogic.Value(r, dp.Id)))).ToList();
+
+            var outer = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
+            // 위: 기간 넘기기
+            var nav = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
+            nav.Children.Add(new TextBlock { Text = $"{start:yyyy년 M월 d일} – {start.AddDays(Days - 1):M월 d일}", FontWeight = FontWeights.SemiBold, FontSize = 14, Foreground = Ink, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) });
+            void NavBtn(string t, Func<DateTime> to)
+            {
+                var b = SmallTextButton(t);
+                b.Click += (_, _) => { _tlStart[db.Id] = to(); redraw(); };
+                nav.Children.Add(b);
+            }
+            NavBtn("‹ 2주", () => start.AddDays(-14));
+            NavBtn("오늘", () => DateTime.Today.AddDays(-7));
+            NavBtn("2주 ›", () => start.AddDays(14));
+            outer.Children.Add(nav);
+
+            var canvasW = LabelW + Days * DayW;
+            var grid = new Grid { Width = canvasW, HorizontalAlignment = HorizontalAlignment.Left };
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(LabelW) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Days * DayW) });
+            grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(40) });
+
+            // 날짜 머리 + 세로 줄 (주말 옅게, 오늘 빨간 줄)
+            var head = new Canvas { Height = 40, ClipToBounds = true };
+            var back = new Canvas { ClipToBounds = true };
+            for (int i = 0; i < Days; i++)
+            {
+                var d = start.AddDays(i);
+                bool weekend = d.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
+                if (d.Day == 1 || i == 0)
+                {
+                    var mt = new TextBlock { Text = d.ToString("M월"), FontSize = 11.5, FontWeight = FontWeights.SemiBold, Foreground = Ink };
+                    Canvas.SetLeft(mt, i * DayW + 3); Canvas.SetTop(mt, 2); head.Children.Add(mt);
+                }
+                var dt = new TextBlock { Text = d.Day.ToString(), FontSize = 11, Width = DayW, TextAlignment = TextAlignment.Center, Foreground = d.Date == DateTime.Today ? Brushes.White : weekend || KoreanHoliday(d) ? Br("#D44C47") : Gray };
+                if (d.Date == DateTime.Today)
+                {
+                    var dot = new Border { Width = 22, Height = 18, CornerRadius = new CornerRadius(9), Background = Br("#EB5757") };
+                    Canvas.SetLeft(dot, i * DayW + 4); Canvas.SetTop(dot, 19); head.Children.Add(dot);
+                }
+                Canvas.SetLeft(dt, i * DayW); Canvas.SetTop(dt, 20); head.Children.Add(dt);
+                if (weekend) { var wb = new Border { Width = DayW, Background = Br("#FAFAF8") }; Canvas.SetLeft(wb, i * DayW); wb.SetBinding(HeightProperty, new System.Windows.Data.Binding("ActualHeight") { Source = back }); back.Children.Add(wb); }
+            }
+            var headBorder = new Border { BorderBrush = Br("#EDEDEC"), BorderThickness = new Thickness(0, 0, 0, 1), Child = head };
+            Grid.SetColumn(headBorder, 1); grid.Children.Add(headBorder);
+            grid.Children.Add(new Border { BorderBrush = Br("#EDEDEC"), BorderThickness = new Thickness(0, 0, 0, 1), Child = new TextBlock { Text = NoteLogic.TitleOf(db) == "" ? "이름" : "이름", Foreground = Gray, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(6, 0, 0, 6) } });
+
+            int r = 1;
+            var lanes = new List<(NotePage Row, DateTime? S, DateTime? E)>(dated.Where(x => x.S != null).OrderBy(x => x.S));
+            lanes.AddRange(dated.Where(x => x.S == null));
+            foreach (var (row, s0, e0) in lanes)
+            {
+                grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(RowH) });
+                // 왼쪽 이름
+                var name = new Button { Content = new TextBlock { Text = NoteLogic.IconOf(row) + "  " + NoteLogic.TitleOf(row), FontSize = 13, Foreground = row.Title == "" ? Faint : Ink, TextTrimming = TextTrimming.CharacterEllipsis }, Padding = new Thickness(6, 0, 6, 0), Cursor = Cursors.Hand, Focusable = false, HorizontalContentAlignment = HorizontalAlignment.Left, VerticalContentAlignment = VerticalAlignment.Center };
+                name.Template = HoverTemplate("#F1F1EF", 4, HorizontalAlignment.Left);
+                var rr = row;
+                name.Click += (_, _) => { Flush(); vm.Open(rr.Id); };
+                name.ContextMenu = RowMenu(db, row, redraw);
+                Grid.SetRow(name, r); grid.Children.Add(name);
+                // 오른쪽 막대
+                var lane = new Canvas { ClipToBounds = true, Background = Brushes.Transparent };
+                Grid.SetRow(lane, r); Grid.SetColumn(lane, 1); grid.Children.Add(lane);
+                if (s0 is { } s)
+                {
+                    var e = e0 is { } ee && ee.Date >= s.Date ? ee : s;
+                    double x = (s.Date - start).TotalDays * DayW, w = ((e.Date - s.Date).TotalDays + 1) * DayW;
+                    var bar = new Border
+                    {
+                        Height = 24, Width = Math.Max(DayW - 4, w - 4), CornerRadius = new CornerRadius(5), Background = Br("#E7F3F8"), BorderBrush = Br("#9CC7F2"), BorderThickness = new Thickness(1),
+                        Cursor = Cursors.SizeAll, ToolTip = $"{NoteLogic.TitleOf(row)} · {NoteLogic.Display(dp, NoteLogic.Value(row, dp.Id))}\n끌어서 옮기기 · 오른쪽 끝을 끌어서 늘이기 · 두 번 눌러 열기",
+                    };
+                    // 막대가 짧으면 이름을 막대 오른쪽에 (노션처럼)
+                    bool inside = w >= 110;
+                    var label = new TextBlock { Text = NoteLogic.TitleOf(row), FontSize = 12, Foreground = Ink, Margin = new Thickness(8, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, IsHitTestVisible = false };
+                    if (inside) bar.Child = label;
+                    Canvas.SetLeft(bar, x + 2); Canvas.SetTop(bar, (RowH - 24) / 2);
+                    lane.Children.Add(bar);
+                    if (!inside) { Canvas.SetLeft(label, x + w); Canvas.SetTop(label, (RowH - 16) / 2); lane.Children.Add(label); }
+                    var grip = new Border { Width = 8, Height = 24, Background = Brushes.Transparent, Cursor = Cursors.SizeWE };
+                    Canvas.SetLeft(grip, x + 2 + bar.Width - 6); Canvas.SetTop(grip, (RowH - 24) / 2);
+                    lane.Children.Add(grip);
+                    // 끌기: 막대 = 옮기기, 끝 = 늘이기 (하루 단위로 맞춤)
+                    void Drag(FrameworkElement handle, bool resize)
+                    {
+                        Point? from = null; double baseLeft = 0, baseW = 0;
+                        handle.MouseLeftButtonDown += (_, ev) =>
+                        {
+                            if (ev.ClickCount == 2) { Flush(); vm.Open(rr.Id); ev.Handled = true; return; }
+                            from = ev.GetPosition(lane); baseLeft = Canvas.GetLeft(bar); baseW = bar.Width; handle.CaptureMouse(); ev.Handled = true;
+                        };
+                        handle.MouseMove += (_, ev) =>
+                        {
+                            if (from == null) return;
+                            var days = Math.Round((ev.GetPosition(lane).X - from.Value.X) / DayW);
+                            if (resize) bar.Width = Math.Max(DayW - 4, baseW + days * DayW);
+                            else Canvas.SetLeft(bar, baseLeft + days * DayW);
+                            Canvas.SetLeft(grip, Canvas.GetLeft(bar) + bar.Width - 6);
+                            if (!inside) Canvas.SetLeft(label, Canvas.GetLeft(bar) + bar.Width + 2);
+                        };
+                        handle.MouseLeftButtonUp += (_, ev) =>
+                        {
+                            if (from == null) return;
+                            var days = (int)Math.Round((ev.GetPosition(lane).X - from.Value.X) / DayW);
+                            from = null; handle.ReleaseMouseCapture();
+                            if (days == 0) return;
+                            var cur = NoteLogic.Value(rr, dp.Id);
+                            if (resize)
+                            {
+                                var ne = e.AddDays(days);
+                                if (ne.Date < s.Date) ne = s;
+                                NoteLogic.SetValue(rr, dp.Id, NoteLogic.RangeText(s, ne));
+                            }
+                            else NoteLogic.SetValue(rr, dp.Id, NoteLogic.ShiftDate(cur, days));
+                            MarkDirty(db); MarkDirty(rr); redraw();
+                        };
+                    }
+                    Drag(bar, false); Drag(grip, true);
+                }
+                else
+                {
+                    // 날짜 없는 행: 칸을 두 번 누르면 그날로
+                    var hint = new TextBlock { Text = "날짜 없음 · 두 번 눌러 그날로", FontSize = 11.5, Foreground = Faint, VerticalAlignment = VerticalAlignment.Center };
+                    Canvas.SetLeft(hint, 8); Canvas.SetTop(hint, 9); lane.Children.Add(hint);
+                }
+                lane.MouseLeftButtonDown += (_, ev) =>
+                {
+                    if (ev.ClickCount != 2 || ev.Handled) return;
+                    var day = start.AddDays(Math.Floor(ev.GetPosition(lane).X / DayW));
+                    NoteLogic.SetValue(rr, dp.Id, NoteLogic.FormatDate(day));
+                    MarkDirty(db); MarkDirty(rr); redraw();
+                };
+                var line = new Border { BorderBrush = Br("#F1F1EF"), BorderThickness = new Thickness(0, 0, 0, 1), IsHitTestVisible = false };
+                Grid.SetRow(line, r); Grid.SetColumnSpan(line, 2); grid.Children.Add(line);
+                r++;
+            }
+            // 주말 바탕은 막대 뒤에
+            Grid.SetRow(back, 1); Grid.SetColumn(back, 1); Grid.SetRowSpan(back, Math.Max(1, r - 1)); Panel.SetZIndex(back, -1);
+            grid.Children.Add(back);
+            var todayX = (DateTime.Today - start).TotalDays * DayW + DayW / 2;
+            if (todayX > 0 && todayX < Days * DayW)
+            {
+                var tl = new Border { Width = 1.5, Background = Br("#EB5757"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(todayX, 0, 0, 0), IsHitTestVisible = false, Opacity = 0.7 };
+                Grid.SetRow(tl, 1); Grid.SetColumn(tl, 1); Grid.SetRowSpan(tl, Math.Max(1, r - 1)); grid.Children.Add(tl);
+            }
+            outer.Children.Add(new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = grid });
+            var add = SmallTextButton("＋  새로 만들기");
+            add.HorizontalAlignment = HorizontalAlignment.Left;
+            add.Click += (_, _) =>
+            {
+                var nm = Ask.Text(Window.GetWindow(this), "새로 만들기", "이름");
+                if (nm == null) return;
+                var row = NoteLogic.AddRow(vm.Data, db, v, nm);
+                NoteLogic.SetValue(row, dp.Id, NoteLogic.FormatDate(DateTime.Today));
+                MarkDirty(db); redraw();
+            };
+            outer.Children.Add(add);
+            return outer;
         }
     }
 }

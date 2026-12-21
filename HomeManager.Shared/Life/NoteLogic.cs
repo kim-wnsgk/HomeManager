@@ -18,7 +18,7 @@ namespace HomeManager.Notes
         // ── 속성 종류 ──
         public const string PText = "text", PNumber = "number", PSelect = "select", PMulti = "multi", PDate = "date", PCheck = "check", PUrl = "url";
         // ── 보기 종류 ──
-        public const string VTable = "table", VBoard = "board", VCalendar = "calendar", VList = "list", VGallery = "gallery";
+        public const string VTable = "table", VBoard = "board", VCalendar = "calendar", VList = "list", VGallery = "gallery", VTimeline = "timeline";
 
         public record BlockKind(string Type, string Icon, string Name, string Hint, string Keys);
         /// <summary>/ 명령 메뉴 (Keys: 검색어)</summary>
@@ -410,6 +410,24 @@ namespace HomeManager.Notes
             return DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d
                  : DateTime.TryParse(s, out d) ? d : null;
         }
+
+        /// <summary>날짜 값의 끝 ("시작 → 끝"이면 끝, 아니면 시작)</summary>
+        public static DateTime? EndOf(string v)
+        {
+            if (string.IsNullOrWhiteSpace(v)) return null;
+            var parts = v.Split('→');
+            return parts.Length > 1 && DateOf(parts[1]) is { } e ? e : DateOf(parts[0]);
+        }
+
+        /// <summary>날짜 값을 며칠 옮기기 (시작·끝 같이, 시간은 그대로)</summary>
+        public static string ShiftDate(string v, int days) => string.Join(" → ", v.Split('→').Select(s =>
+            DateOf(s) is { } d ? FormatDate(d.AddDays(days)) : s.Trim()));
+
+        /// <summary>날짜 값 만들기 (끝이 시작과 같으면 하나만)</summary>
+        public static string RangeText(DateTime start, DateTime end) =>
+            end.Date <= start.Date ? FormatDate(start) : $"{FormatDate(start)} → {FormatDate(end)}";
+
+        public static string FormatDate(DateTime d) => d.TimeOfDay == TimeSpan.Zero ? d.ToString("yyyy-MM-dd") : d.ToString("yyyy-MM-dd HH:mm");
 
         static decimal? Num(string v) => decimal.TryParse((v ?? "").Replace(",", "").Trim(), NumberStyles.Any, CultureInfo.InvariantCulture, out var n) ? n : null;
 
