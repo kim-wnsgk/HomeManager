@@ -28,6 +28,7 @@ public class NotesPage : ContentPage
 	public NotesPage()
 	{
 		Title = "노트";
+		Shell.SetNavBarIsVisible(this, true);
 		Shell.SetTabBarIsVisible(this, false);
 		Desktop.Fit(this);
 		_search.TextChanged += (_, _) => Draw();
@@ -115,6 +116,7 @@ public class NoteViewPage : ContentPage
 	public NoteViewPage(string id)
 	{
 		_id = id;
+		Shell.SetNavBarIsVisible(this, true);
 		Shell.SetTabBarIsVisible(this, false);
 		Desktop.Fit(this);
 		ToolbarItems.Add(new ToolbarItem { Text = "⋯", Command = new Command(async () => await Menu()) });
@@ -152,7 +154,7 @@ public class NoteViewPage : ContentPage
 		var path = NoteLogic.PathOf(d, p);
 		if (path.Count > 1) _body.Children.Add(new Label { Text = string.Join(" / ", path.SkipLast(1).Select(NoteLogic.TitleOf)), Style = Sty("SubText"), Margin = new Thickness(0, 0, 0, 4) });
 		if (p.Icon != "") _body.Children.Add(new Label { Text = p.Icon, FontSize = 40 });
-		var title = new Editor { Text = p.Title, Placeholder = "제목 없음", FontSize = 26, FontAttributes = FontAttributes.Bold, AutoSize = EditorAutoSizeOption.TextChanges, BackgroundColor = Colors.Transparent };
+		var title = new NoteEditor { Text = p.Title, Placeholder = "제목 없음", FontSize = 26, FontAttributes = FontAttributes.Bold, AutoSize = EditorAutoSizeOption.TextChanges, BackgroundColor = Colors.Transparent };
 		title.TextChanged += (_, e) => { p.Title = (e.NewTextValue ?? "").Replace("\n", " "); Title = NoteLogic.TitleOf(p); Changed(); };
 		title.Unfocused += (_, _) => Flush();
 		_body.Children.Add(title);
@@ -250,7 +252,7 @@ public class NoteViewPage : ContentPage
 	private View TextBlock(NotePage p, NoteBlock b, int index)
 	{
 		var (size, bold) = b.Type switch { NoteLogic.H1 => (24.0, true), NoteLogic.H2 => (20.0, true), NoteLogic.H3 => (17.0, true), _ => (15.5, false) };
-		var ed = new Editor
+		var ed = new NoteEditor
 		{
 			Text = b.Text, Placeholder = b.Type == NoteLogic.Text ? "" : NoteLogic.Placeholder(b), FontSize = size, FontAttributes = bold ? FontAttributes.Bold : FontAttributes.None,
 			AutoSize = EditorAutoSizeOption.TextChanges, BackgroundColor = Colors.Transparent,
@@ -294,7 +296,7 @@ public class NoteViewPage : ContentPage
 		};
 		if (b.Type == NoteLogic.Todo)
 		{
-			var cb = new CheckBox { IsChecked = b.Checked, VerticalOptions = LayoutOptions.Start };
+			var cb = new CheckBox { IsChecked = b.Checked, VerticalOptions = LayoutOptions.Start, Margin = new Thickness(0, -8, 0, 0) };
 			cb.CheckedChanged += (_, e) => { b.Checked = e.Value; Changed(); Flush(); ed.TextColor = e.Value ? Col("Sub") : Col("Text"); };
 			return Line(cb, main);
 		}
@@ -495,5 +497,23 @@ public class NoteViewPage : ContentPage
 			default: return;
 		}
 		Draw();
+	}
+}
+
+/// <summary>노트 글 칸: 안드로이드 기본 밑줄·테두리 없이 (노션처럼 글만 보이게)</summary>
+public class NoteEditor : Editor
+{
+	static NoteEditor()
+	{
+		Microsoft.Maui.Handlers.EditorHandler.Mapper.AppendToMapping("HmNoteEditor", (h, v) =>
+		{
+			if (v is not NoteEditor) return;
+#if ANDROID
+			h.PlatformView.Background = null;
+			h.PlatformView.SetPadding(4, 6, 4, 6);
+#elif MACCATALYST || IOS
+			h.PlatformView.BackgroundColor = UIKit.UIColor.Clear;
+#endif
+		});
 	}
 }
