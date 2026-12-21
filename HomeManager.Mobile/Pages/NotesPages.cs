@@ -192,9 +192,35 @@ public class NoteViewPage : ContentPage
 
 		if (p.IsDatabase) { DrawDatabase(p); return; }
 
+		if (p.Locked) _body.Children.Add(new Label { Text = "🔒 잠긴 페이지 (PC 페이지 메뉴에서 풀 수 있어요)", FontSize = 12.5, TextColor = Col("Sub"), Margin = new Thickness(0, 0, 0, 6) });
 		var hidden = NoteLogic.Hidden(p.Blocks);
 		for (int i = 0; i < p.Blocks.Count; i++)
 			if (!hidden[i]) _body.Children.Add(BlockView(p, p.Blocks[i], i));
+		// 빈 페이지: 템플릿으로 시작
+		if (!p.Locked && (p.Blocks.Count == 0 || (p.Blocks.Count == 1 && p.Blocks[0].Type == NoteLogic.Text && p.Blocks[0].Text == "")))
+		{
+			_body.Children.Add(new Label { Text = "템플릿으로 시작하기", FontSize = 13, TextColor = Col("Sub"), Margin = new Thickness(0, 8, 0, 2) });
+			foreach (var t in NoteLogic.Templates)
+			{
+				var tb = new Button { Text = $"{t.Icon}  {t.Name}", Style = Sty("Small"), HorizontalOptions = LayoutOptions.Start };
+				var tt = t;
+				tb.Clicked += (_, _) =>
+				{
+					p.Blocks.Clear(); p.Blocks.AddRange(tt.Make());
+					if (p.Icon == "") p.Icon = tt.Icon;
+					if (p.Title == "") p.Title = tt.Name;
+					NoteLogic.Touch(p);
+					NotesStore.Save($"노트 수정: {NoteLogic.TitleOf(p)}");
+					Draw();
+				};
+				_body.Children.Add(tb);
+			}
+		}
+		if (p.Locked)
+		{
+			foreach (var v in _body.Children.OfType<View>().SelectMany(Descend)) if (v is Editor ed) ed.IsReadOnly = true;
+			return;
+		}
 
 		var add = new Button { Text = "+ 블록 추가", Style = Sty("Small"), HorizontalOptions = LayoutOptions.Start, Margin = new Thickness(0, 10, 0, 0) };
 		add.Clicked += async (_, _) => await AddBlock(p, p.Blocks.Count);
@@ -263,9 +289,17 @@ public class NoteViewPage : ContentPage
 		}
 		content.Margin = new Thickness(indent + content.Margin.Left, content.Margin.Top, content.Margin.Right, content.Margin.Bottom);
 		var hold = new TapGestureRecognizer { NumberOfTapsRequired = 2 };
-		hold.Tapped += async (_, _) => await BlockMenu(p, b);
+		hold.Tapped += async (_, _) => { if (!p.Locked) await BlockMenu(p, b); };
 		content.GestureRecognizers.Add(hold);
 		return content;
+	}
+
+	static IEnumerable<View> Descend(View v)
+	{
+		yield return v;
+		if (v is Layout l) foreach (var c in l.Children.OfType<View>()) foreach (var x in Descend(c)) yield return x;
+		else if (v is ContentView cv && cv.Content != null) foreach (var x in Descend(cv.Content)) yield return x;
+		else if (v is Border bd && bd.Content != null) foreach (var x in Descend(bd.Content)) yield return x;
 	}
 
 	private View TextBlock(NotePage p, NoteBlock b, int index)

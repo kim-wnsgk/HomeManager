@@ -202,6 +202,20 @@ namespace HomeManager.Shell.Views
             if (full)
             {
                 Item(p.FullWidth ? "보통 너비" : "전체 너비", "", () => { p.FullWidth = !p.FullWidth; vm.Save("노트 너비"); Render(); });
+                if (!p.IsDatabase)
+                {
+                    var font = new MenuItem { Header = "글꼴", Icon = new TextBlock { Text = "\uE8D2", FontFamily = IconFont, FontSize = 13 } };
+                    foreach (var (key, name, ff) in new[] { ("", "기본", "Segoe UI, Malgun Gothic"), ("serif", "명조", "Batang, Georgia"), ("mono", "고정폭", "Cascadia Mono, Consolas") })
+                    {
+                        var fi = new MenuItem { Header = new TextBlock { Text = $"{name}   가나다 Ag", FontFamily = new FontFamily(ff) }, IsChecked = p.Font == key };
+                        fi.Click += (_, _) => { p.Font = key; vm.Save("노트 글꼴"); Render(); };
+                        font.Items.Add(fi);
+                    }
+                    m.Items.Add(font);
+                    var small = Item("작은 글씨", "", () => { p.SmallText = !p.SmallText; vm.Save("노트 글씨 크기"); Render(); });
+                    small.IsCheckable = true; small.IsChecked = p.SmallText;
+                }
+                Item(p.Locked ? "잠금 풀기" : "페이지 잠그기", p.Locked ? "\uE785" : "\uE72E", () => { p.Locked = !p.Locked; vm.Save(p.Locked ? "노트 잠금" : "노트 잠금 풂"); Render(); });
                 Item("마크다운 파일로 저장…", "", () =>
                 {
                     Flush();

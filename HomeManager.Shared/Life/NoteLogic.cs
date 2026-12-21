@@ -45,6 +45,57 @@ namespace HomeManager.Notes
             new("database", "🗃", "데이터베이스", "표·보드·달력으로 보는 목록", "database 데이터베이스 db 표 보드 달력"),
         };
 
+        // ── 빈 페이지 템플릿 ──
+        public record Template(string Icon, string Name, string Hint, Func<List<NoteBlock>> Make);
+        static NoteBlock B(string type, string text = "", int level = 0) => new() { Type = type, Text = text, Level = level };
+        public static readonly Template[] Templates =
+        {
+            new("✅", "할 일 목록", "오늘·이번 주 할 일", () => new()
+            {
+                B(H2, "오늘"), B(Todo), B(Todo), B(Todo),
+                B(H2, "이번 주"), B(Todo), B(Todo),
+                B(H2, "언젠가"), B(Todo),
+            }),
+            new("🗒", "회의·대화 메모", "날짜·이야기한 것·정한 것·할 일", () => new()
+            {
+                new NoteBlock { Type = Callout, Emoji = "📅", Text = DateTime.Today.ToString("yyyy년 M월 d일 (ddd)", CultureInfo.GetCultureInfo("ko-KR")) + " · 함께한 사람: " },
+                B(H2, "이야기한 것"), B(Bullet),
+                B(H2, "정한 것"), B(Bullet),
+                B(H2, "할 일"), B(Todo),
+            }),
+            new("✈️", "여행 계획", "개요·날짜별 일정·준비물·예산", () =>
+            {
+                var t = new NoteBlock { Type = Table, Rows = { new() { "항목", "예상", "실제" }, new() { "숙소", "", "" }, new() { "교통", "", "" }, new() { "식비", "", "" } } };
+                return new()
+                {
+                    new NoteBlock { Type = Callout, Emoji = "🧭", Text = "어디로 · 언제부터 언제까지 · 누구와" },
+                    B(H2, "일정"), B(Toggle, "1일째"), B(Bullet, "", 1), B(Toggle, "2일째"), B(Bullet, "", 1),
+                    B(H2, "준비물"), B(Todo, "여권·신분증"), B(Todo, "충전기"), B(Todo),
+                    B(H2, "예산"), t,
+                };
+            }),
+            new("🍳", "레시피", "재료·만드는 법·팁", () => new()
+            {
+                new NoteBlock { Type = Callout, Emoji = "⏱", Text = "몇 인분 · 걸리는 시간" },
+                B(H2, "재료"), B(Bullet), B(Bullet),
+                B(H2, "만드는 법"), B(Number), B(Number), B(Number),
+                B(H2, "팁"), B(Text),
+            }),
+            new("📖", "독서 기록", "한 줄 느낌·좋았던 문장·생각", () => new()
+            {
+                new NoteBlock { Type = Callout, Emoji = "📚", Text = "지은이 · 읽은 날 · ★★★★☆" },
+                B(H2, "한 줄 느낌"), B(Text),
+                B(H2, "좋았던 문장"), B(Quote),
+                B(H2, "생각"), B(Text),
+            }),
+            new("🗓", "주간 계획", "요일마다 할 일", () =>
+            {
+                var l = new List<NoteBlock> { B(Toc) };
+                foreach (var d in new[] { "월", "화", "수", "목", "금", "토", "일" }) { l.Add(B(H3, d + "요일")); l.Add(B(Todo)); }
+                return l;
+            }),
+        };
+
         public static IEnumerable<BlockKind> Filter(string q)
         {
             q = (q ?? "").Trim().ToLowerInvariant();

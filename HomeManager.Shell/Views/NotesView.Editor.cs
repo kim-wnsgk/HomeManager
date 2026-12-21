@@ -34,7 +34,11 @@ namespace HomeManager.Shell.Views
         private static readonly SolidColorBrush Gray = Br("#91918E");
         private static readonly SolidColorBrush Faint = Br("#C7C6C3");
         private static readonly FontFamily Mono = new("Cascadia Mono, Consolas");
-        private static readonly FontFamily BodyFont = new("Segoe UI, Malgun Gothic");
+        private static readonly FontFamily DefaultFont = new("Segoe UI, Malgun Gothic");
+        private static readonly FontFamily SerifFont = new("Batang, Georgia, Times New Roman");
+        /// <summary>이 페이지 글꼴 (페이지 메뉴 → 글꼴)</summary>
+        private FontFamily BodyFont => _page?.Font switch { "serif" => SerifFont, "mono" => Mono, _ => DefaultFont };
+        private double Scale => _page?.SmallText == true ? 0.87 : 1;
 
         // ═════════ 저장 ═════════
         private void MarkDirty(NotePage? p = null)
@@ -98,6 +102,7 @@ namespace HomeManager.Shell.Views
             if (vm == null) return;
             _slash.IsOpen = false;
             if (_fmt != null) _fmt.IsOpen = false;
+            PageLookup = id => vm.Data.Pages.FirstOrDefault(x => x.Id == id);
             _calcCells.Clear();
             var p = vm.ShowTrash ? null : vm.Sel;
             if (p != _page) { Flush(); }
@@ -140,12 +145,16 @@ namespace HomeManager.Shell.Views
                     _blocksPanel.Children.Add(BuildRow(p, i));
                 }
                 col.Children.Add(_blocksPanel);
+                // 빈 페이지: 템플릿으로 시작
+                bool empty = p.Blocks.Count == 0 || (p.Blocks.Count == 1 && p.Blocks[0].Type == NoteLogic.Text && p.Blocks[0].Text == "");
+                if (empty && !p.Locked) col.Children.Add(TemplatePanel(p));
                 // 아래 빈 곳: 누르면 이어 쓰기
-                var tail = new Border { MinHeight = 220, Background = Brushes.Transparent, Cursor = Cursors.IBeam };
-                tail.MouseLeftButtonDown += (_, e) => { AddAtEnd(); e.Handled = true; };
+                var tail = new Border { MinHeight = 220, Background = Brushes.Transparent, Cursor = p.Locked ? Cursors.Arrow : Cursors.IBeam };
+                if (!p.Locked) tail.MouseLeftButtonDown += (_, e) => { AddAtEnd(); e.Handled = true; };
                 col.Children.Add(tail);
             }
             EditorHost.Child = outer;
+            if (p.Locked) LockTree(outer);
 
             if (focusId != null || _focusCell != null || _openSlashFor != null)
             {
@@ -167,6 +176,55 @@ namespace HomeManager.Shell.Views
                 EditorHost.UpdateLayout();
                 if (!Apply()) Dispatcher.BeginInvoke(() => Apply(), DispatcherPriority.Input);
             }
+        }
+
+        // ═════════ 잠금 · 템플릿 ═════════
+        /// <summary>잠긴 페이지: 글칸은 읽기만, 블록 손잡이 숨김</summary>
+        private static void LockTree(DependencyObject root)
+        {
+            void Walk(DependencyObject d)
+            {
+                if (d is TextBox tb && System.Windows.Automation.AutomationProperties.GetName(tb) != "댓글 입력") tb.IsReadOnly = true;
+                if (d is FrameworkElement { Tag: "handle" } h) h.Visibility = Visibility.Collapsed;
+                for (int i = 0; i < LogicalTreeCount(d); i++) Walk(LogicalTreeChild(d, i));
+            }
+            Walk(root);
+        }
+        static int LogicalTreeCount(DependencyObject d) => LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().Count();
+        static DependencyObject LogicalTreeChild(DependencyObject d, int i) => LogicalTreeHelper.GetChildren(d).OfType<DependencyObject>().ElementAt(i);
+
+        private FrameworkElement TemplatePanel(NotePage p)
+        {
+            var st = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
+            st.Children.Add(new TextBlock { Text = "템플릿으로 시작하기  (아니면 그냥 쓰기)", Foreground = Faint, FontSize = 13, Margin = new Thickness(2, 0, 0, 6) });
+            foreach (var t in NoteLogic.Templates)
+            {
+                var b = new Button
+                {
+                    Cursor = Cursors.Hand, Focusable = false, Padding = new Thickness(6, 4, 10, 4), HorizontalContentAlignment = HorizontalAlignment.Left,
+                    Content = new StackPanel { Orientation = Orientation.Horizontal, Children =
+                    {
+                        new TextBlock { Text = t.Icon, FontFamily = EmojiFont, FontSize = 15, Width = 28, VerticalAlignment = VerticalAlignment.Center },
+                        new TextBlock { Text = t.Name, FontSize = 14.5, Foreground = Gray, VerticalAlignment = VerticalAlignment.Center },
+                        new TextBlock { Text = "   " + t.Hint, FontSize = 12, Foreground = Faint, VerticalAlignment = VerticalAlignment.Center },
+                    } },
+                };
+                b.Template = LeftHoverTemplate("#F1F1EF");
+                System.Windows.Automation.AutomationProperties.SetName(b, "템플릿 " + t.Name);
+                var tt = t;
+                b.Click += (_, _) =>
+                {
+                    Snapshot();
+                    p.Blocks.Clear(); p.Blocks.AddRange(tt.Make());
+                    if (p.Icon == "") { p.Icon = tt.Icon; Vm?.TitleChanged(p); }
+                    if (p.Title == "") p.Title = tt.Name;
+                    var first = p.Blocks.FirstOrDefault(x => NoteLogic.IsTextual(x.Type) && x.Text == "");
+                    MarkDirty(); Render(first?.Id, 0);
+                    Vm?.Refresh();
+                };
+                st.Children.Add(b);
+            }
+            return st;
         }
 
         private void AddAtEnd()
@@ -240,7 +298,7 @@ namespace HomeManager.Shell.Views
             };
             title.PreviewKeyDown += (_, e) =>
             {
-                if (e.Key is Key.Enter or Key.Down && !p.IsDatabase)
+                if (e.Key is Key.Enter or Key.Down && !p.IsDatabase && !p.Locked)
                 {
                     e.Handled = true;
                     var first = p.Blocks.FirstOrDefault();
@@ -253,6 +311,14 @@ namespace HomeManager.Shell.Views
             // 노션에서 온 페이지 표시
             if (p.NotionId != "" && p.NotionSynced is { } ns)
                 st.Children.Add(new TextBlock { Text = $"N  노션 페이지 · {ns:M월 d일 HH:mm}에 맞춤", Foreground = Faint, FontSize = 11.5, Margin = new Thickness(2, 4, 0, 0) });
+            if (p.Locked)
+            {
+                var lk = SmallTextButton("🔒  잠긴 페이지 · 누르면 풀기");
+                lk.HorizontalAlignment = HorizontalAlignment.Left;
+                lk.Margin = new Thickness(-6, 4, 0, 0);
+                lk.Click += (_, _) => { p.Locked = false; MarkDirty(); Render(); };
+                st.Children.Add(lk);
+            }
             if (p.Comments.Count > 0 || _commentFor == p.Id) st.Children.Add(CommentsPanel(p));
             return st;
         }
@@ -354,7 +420,7 @@ namespace HomeManager.Shell.Views
 
             // 왼쪽 손잡이: + (아래에 블록 넣기) · ⋮⋮ (끌기 / 메뉴)
             double top = b.Type switch { NoteLogic.H1 => 26, NoteLogic.H2 => 18, NoteLogic.H3 => 12, NoteLogic.Callout => 12, NoteLogic.Code => 10, _ => 3 };
-            var handle = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, top, 2, 0), Opacity = 0, HorizontalAlignment = HorizontalAlignment.Right };
+            var handle = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, top, 2, 0), Opacity = 0, HorizontalAlignment = HorizontalAlignment.Right, Tag = "handle" };
             var plus = HandleButton("", "누르면 아래에 블록 넣기");
             plus.Click += (_, _) => InsertBelowWithSlash(b);
             var grip = HandleButton("", "끌어서 옮기기 · 누르면 메뉴");
@@ -511,7 +577,7 @@ namespace HomeManager.Shell.Views
             }
 
             var (fg, bg) = b.Color == "" ? ("#37352F", "") : b.Color.EndsWith("_background") ? ("#37352F", NoteLogic.ColorOf(b.Color).Bg) : (NoteLogic.ColorOf(b.Color).Fg, "");
-            double size = b.Type switch { NoteLogic.H1 => 30, NoteLogic.H2 => 24, NoteLogic.H3 => 19.5, _ => 15.5 };
+            double size = Scale * b.Type switch { NoteLogic.H1 => 30, NoteLogic.H2 => 24, NoteLogic.H3 => 19.5, _ => 15.5 };
             var weight = b.Type is NoteLogic.H1 or NoteLogic.H2 or NoteLogic.H3 ? FontWeights.Bold : FontWeights.Normal;
             var editor = TextEditor(b, size, weight, Br(fg));
 
@@ -637,11 +703,31 @@ namespace HomeManager.Shell.Views
             DataObject.AddPastingHandler(box, OnPaste);
             box.PreviewMouseLeftButtonDown += (_, e) =>
             {
+                // 보기 모양(꾸민 글)일 때 링크·페이지 언급을 누르면 바로 열기 (노션처럼)
+                if (rendered.Visibility == Visibility.Visible && !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
+                {
+                    try
+                    {
+                        if (rendered.GetPositionFromPoint(e.GetPosition(rendered), false) is { } tp && tp.Parent is Run { Tag: string link } && link != "")
+                        {
+                            e.Handled = true;
+                            if (link.StartsWith("page:")) { Flush(); Vm?.Open(link[5..]); }
+                            else OpenUrl(link);
+                            return;
+                        }
+                    }
+                    catch { }
+                }
                 // Ctrl+클릭: 링크 열기
                 if (!Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) return;
                 var at = box.GetCharacterIndexFromPoint(e.GetPosition(box), true);
                 foreach (Match m in Regex.Matches(b.Text, @"\[([^\]]+)\]\(([^)\s]+)\)|https?://\S+"))
-                    if (at >= m.Index && at <= m.Index + m.Length) { OpenUrl(m.Groups[2].Success ? m.Groups[2].Value : m.Value); e.Handled = true; return; }
+                    if (at >= m.Index && at <= m.Index + m.Length)
+                    {
+                        var u = m.Groups[2].Success ? m.Groups[2].Value : m.Value;
+                        if (u.StartsWith("page:")) { Flush(); Vm?.Open(u[5..]); } else OpenUrl(u);
+                        e.Handled = true; return;
+                    }
             };
             Update();
             return new Grid { Children = { hint, rendered, box } };
@@ -650,6 +736,9 @@ namespace HomeManager.Shell.Views
         private void RefreshOverlay(NoteBlock b) { if (_overlay.TryGetValue(b.Id, out var u)) u(); }
 
         static bool HasMarks(string t) => t.IndexOfAny(new[] { '*', '`', '~', '[', '<', '_' }) >= 0 && Inline.Parse(t).Any(s => s.Bold || s.Italic || s.Code || s.Strike || s.Link != "" || s.Underline);
+
+        /// <summary>페이지 언급 이름 찾기 (Id → 페이지)</summary>
+        internal static Func<string, NotePage?>? PageLookup;
 
         internal static void FillInlines(TextBlock tb, string text, Brush fg, bool strike = false)
         {
@@ -664,7 +753,17 @@ namespace HomeManager.Shell.Views
                 if (s.Underline || s.Link != "") deco.Add(TextDecorations.Underline);
                 if (deco.Count > 0) run.TextDecorations = deco;
                 if (s.Code) { run.FontFamily = Mono; run.Foreground = Br("#EB5757"); run.Background = Br("#F2F1EE"); run.FontSize = tb.FontSize * 0.88; }
-                if (s.Link != "") run.Foreground = Br("#6B6A66");
+                if (s.Link != "") { run.Foreground = Br("#6B6A66"); run.Tag = s.Link; }
+                if (s.Link.StartsWith("page:"))
+                {
+                    // 페이지 언급: 지금 이름으로, 아이콘 붙여서
+                    var target = PageLookup?.Invoke(s.Link[5..]);
+                    run.Text = target == null ? s.Text : NoteLogic.TitleOf(target);
+                    run.Foreground = Ink; run.FontWeight = FontWeights.SemiBold;
+                    var deco2 = new TextDecorationCollection { new TextDecoration { Location = TextDecorationLocation.Underline, Pen = new Pen(Br("#D3D1CB"), 1), PenOffset = 1 } };
+                    run.TextDecorations = deco2;
+                    tb.Inlines.Add(new Run((target == null ? "📄" : NoteLogic.IconOf(target)) + " ") { FontFamily = EmojiFont, Tag = s.Link, FontSize = tb.FontSize * 0.9 });
+                }
                 tb.Inlines.Add(run);
             }
         }
@@ -697,8 +796,8 @@ namespace HomeManager.Shell.Views
             }
             // / 메뉴
             if (_slash.IsOpen && _slashBlock == b) UpdateSlash(box);
-            else if (caret > 0 && text[caret - 1] == '/' && e.Changes.Sum(c => c.AddedLength) == 1 && (caret == 1 || char.IsWhiteSpace(text[caret - 2])))
-                OpenSlash(b, box, caret - 1);
+            else if (caret > 0 && text[caret - 1] is '/' or '@' && e.Changes.Sum(c => c.AddedLength) == 1 && (caret == 1 || char.IsWhiteSpace(text[caret - 2])) && b.Type != NoteLogic.Code)
+                OpenSlash(b, box, caret - 1, text[caret - 1]);
         }
 
         // ── 키 ──
@@ -709,12 +808,24 @@ namespace HomeManager.Shell.Views
             var mods = Keyboard.Modifiers;
             bool ctrl = mods.HasFlag(ModifierKeys.Control), shift = mods.HasFlag(ModifierKeys.Shift);
             var key = e.Key == Key.System ? e.SystemKey : e.Key;
+            // 잠긴 페이지: 움직이기·복사만
+            if (p.Locked)
+            {
+                if (key is not (Key.Left or Key.Right or Key.Up or Key.Down or Key.Home or Key.End or Key.PageUp or Key.PageDown) && !(ctrl && key is Key.C or Key.A)) e.Handled = true;
+                return;
+            }
 
             if (_slash.IsOpen && _slashBlock == b)
             {
                 if (key == Key.Down) { MoveSlash(1); e.Handled = true; return; }
                 if (key == Key.Up) { MoveSlash(-1); e.Handled = true; return; }
-                if (key is Key.Enter or Key.Tab) { if (_slashList.SelectedItem is ListBoxItem { Tag: NoteLogic.BlockKind k }) ApplyKind(b, box, k); else _slash.IsOpen = false; e.Handled = true; return; }
+                if (key is Key.Enter or Key.Tab)
+                {
+                    if (_slashList.SelectedItem is ListBoxItem { Tag: NoteLogic.BlockKind k }) ApplyKind(b, box, k);
+                    else if (_slashList.SelectedItem is ListBoxItem { Tag: { } m } && _slashChar == '@') ApplyMention(b, box, m);
+                    else _slash.IsOpen = false;
+                    e.Handled = true; return;
+                }
                 if (key == Key.Escape) { _slash.IsOpen = false; e.Handled = true; return; }
             }
 
@@ -1296,8 +1407,11 @@ namespace HomeManager.Shell.Views
         private int _slashAt;
         private bool _slashInit;
 
-        private void OpenSlash(NoteBlock b, TextBox box, int at)
+        private char _slashChar = '/';
+
+        private void OpenSlash(NoteBlock b, TextBox box, int at, char ch = '/')
         {
+            _slashChar = ch;
             if (!_slashInit)
             {
                 _slashInit = true;
@@ -1324,7 +1438,7 @@ namespace HomeManager.Shell.Views
         private void UpdateSlash(TextBox box)
         {
             var t = box.Text; var c = box.CaretIndex;
-            if (_slashAt >= t.Length || t[_slashAt] != '/' || c <= _slashAt) { _slash.IsOpen = false; return; }
+            if (_slashAt >= t.Length || t[_slashAt] != _slashChar || c <= _slashAt) { _slash.IsOpen = false; return; }
             var q = t.Substring(_slashAt + 1, c - _slashAt - 1);
             if (q.Contains('\n') || q.Length > 20) { _slash.IsOpen = false; return; }
             if (!FillSlash(q) && q.Length > 2) _slash.IsOpen = false;
@@ -1333,6 +1447,7 @@ namespace HomeManager.Shell.Views
         private bool FillSlash(string q)
         {
             _slashList.Items.Clear();
+            if (_slashChar == '@') return FillMention(q);
             foreach (var k in NoteLogic.Filter(q))
             {
                 var icon = new Border
@@ -1359,6 +1474,70 @@ namespace HomeManager.Shell.Views
             }
             if (_slashList.Items.Count > 0) _slashList.SelectedIndex = 0;
             return _slashList.Items.Count > 0;
+        }
+
+        // ── @ 언급: 페이지 · 오늘 날짜 ──
+        private bool FillMention(string q)
+        {
+            var vm = Vm!;
+            ListBoxItem Item(object tag, string icon, string name, string hint)
+            {
+                var item = new ListBoxItem
+                {
+                    Tag = tag, Focusable = false, Padding = new Thickness(8, 5, 8, 5), Cursor = Cursors.Hand,
+                    Content = new StackPanel { Orientation = Orientation.Horizontal, Children =
+                    {
+                        new TextBlock { Text = icon, FontFamily = EmojiFont, FontSize = 15, Width = 26, VerticalAlignment = VerticalAlignment.Center },
+                        new StackPanel { Children = { new TextBlock { Text = name, FontSize = 14, Foreground = Ink, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 230 }, new TextBlock { Text = hint, FontSize = 11, Foreground = Gray, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 230 } } },
+                    } },
+                };
+                item.PreviewMouseLeftButtonUp += (_, e) => { e.Handled = true; if (_slashBlock != null && _boxes.TryGetValue(_slashBlock.Id, out var bx)) ApplyMention(_slashBlock, bx, tag); };
+                _slashList.Items.Add(item);
+                return item;
+            }
+            var qq = q.Trim();
+            foreach (var x in vm.Data.Pages.Where(x => !x.Trashed && x.Id != _page?.Id && (qq == "" || NoteLogic.TitleOf(x).Contains(qq, StringComparison.OrdinalIgnoreCase)))
+                         .OrderByDescending(x => qq != "" && NoteLogic.TitleOf(x).StartsWith(qq, StringComparison.OrdinalIgnoreCase)).ThenByDescending(x => x.UpdatedAt).Take(8))
+            {
+                var path = string.Join(" / ", NoteLogic.PathOf(vm.Data, x).SkipLast(1).Select(NoteLogic.TitleOf));
+                Item(x, NoteLogic.IconOf(x), NoteLogic.TitleOf(x), path == "" ? "페이지 언급" : path);
+            }
+            if (qq == "" || "오늘 today 날짜".Contains(qq)) Item("date:" + DateTime.Today.ToString("yyyy-MM-dd"), "📅", "오늘 " + DateTime.Today.ToString("M월 d일 (ddd)"), "날짜 넣기");
+            if (qq == "" || "내일 tomorrow".Contains(qq)) Item("date:" + DateTime.Today.AddDays(1).ToString("yyyy-MM-dd"), "📅", "내일 " + DateTime.Today.AddDays(1).ToString("M월 d일 (ddd)"), "날짜 넣기");
+            if (qq != "") Item("new:" + qq, "＋", $"'{qq}' 새 페이지 만들어 언급", "이 페이지 안에");
+            if (_slashList.Items.Count > 0) _slashList.SelectedIndex = 0;
+            return _slashList.Items.Count > 0;
+        }
+
+        private void ApplyMention(NoteBlock b, TextBox box, object tag)
+        {
+            _slash.IsOpen = false;
+            var vm = Vm!;
+            var t = box.Text; var c = Math.Max(box.CaretIndex, _slashAt + 1);
+            if (_slashAt >= t.Length || t[_slashAt] != '@') return;
+            string insert;
+            switch (tag)
+            {
+                case NotePage pg: insert = $"[{NoteLogic.TitleOf(pg).Replace("]", ")")}](page:{pg.Id})"; break;
+                case string sd when sd.StartsWith("date:"):
+                    insert = DateTime.Parse(sd[5..]).ToString("yyyy년 M월 d일 (ddd)", System.Globalization.CultureInfo.GetCultureInfo("ko-KR")); break;
+                case string sn when sn.StartsWith("new:") && _page != null:
+                {
+                    var np = vm.NewChild(_page, false);
+                    np.Title = sn[4..];
+                    _page.Blocks.RemoveAll(x => x.Type == NoteLogic.PageLink && x.PageId == np.Id);   // 본문에 하위 페이지 줄은 안 만듦 (언급만)
+                    insert = $"[{np.Title.Replace("]", ")")}](page:{np.Id})";
+                    vm.Refresh();
+                    break;
+                }
+                default: return;
+            }
+            Snapshot();
+            var nt = t.Remove(_slashAt, Math.Min(c, t.Length) - _slashAt).Insert(_slashAt, insert + " ");
+            box.Text = nt;
+            box.CaretIndex = _slashAt + insert.Length + 1;
+            b.Text = nt;
+            MarkDirty();
         }
 
         private void MoveSlash(int d)

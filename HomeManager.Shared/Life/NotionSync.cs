@@ -147,6 +147,9 @@ namespace HomeManager.Notes
         static string IconOf(JsonNode n) => n["icon"]?["type"]?.ToString() == "emoji" ? n["icon"]?["emoji"]?.ToString() ?? "" : "";
 
         // ═════════ 글 꾸밈 변환 ═════════
+        /// <summary>지금 주고받는 노트 데이터 (페이지 언급을 바꿀 때 씀)</summary>
+        public static NoteData? CurrentData { get; set; }
+
         public static string Rich(JsonArray? arr, bool plain = false)
         {
             if (arr == null) return "";
@@ -159,7 +162,10 @@ namespace HomeManager.Notes
                 bool B(string k) => a?[k]?.GetValue<bool>() == true;
                 var text = r["plain_text"]?.ToString() ?? "";
                 if (r["type"]?.ToString() == "equation") text = "$" + text + "$";
-                spans.Add(new Inline.Span(text, B("bold"), B("italic"), B("code"), B("strikethrough"), r["href"]?.ToString() ?? "", B("underline")));
+                var href = r["href"]?.ToString() ?? "";
+                // 노션 페이지 멘션 → 받아 둔 페이지면 이 앱의 페이지 언급으로
+                if (r["type"]?.ToString() == "mention" && r["mention"]?["page"]?["id"]?.ToString() is { } mid && CurrentData != null && ByNotion(CurrentData, mid) is { } lp) href = "page:" + lp.Id;
+                spans.Add(new Inline.Span(text, B("bold"), B("italic"), B("code"), B("strikethrough"), href, B("underline")));
             }
             return Inline.Build(spans);
         }
@@ -173,13 +179,21 @@ namespace HomeManager.Notes
                 for (int i = 0; i < s.Text.Length; i += 2000)
                 {
                     var part = s.Text.Substring(i, Math.Min(2000, s.Text.Length - i));
-                    var t = new JsonObject { ["content"] = part };
-                    if (s.Link != "" && Uri.TryCreate(s.Link, UriKind.Absolute, out _)) t["link"] = new JsonObject { ["url"] = s.Link };
-                    arr.Add(new JsonObject
+                    var ann = new JsonObject { ["bold"] = s.Bold, ["italic"] = s.Italic, ["strikethrough"] = s.Strike, ["underline"] = s.Underline, ["code"] = s.Code, ["color"] = "default" };
+                    // 페이지 언급(page:Id): 그 페이지가 노션에 있으면 노션 멘션으로, 없으면 글로만
+                    if (s.Link.StartsWith("page:"))
                     {
-                        ["type"] = "text", ["text"] = t,
-                        ["annotations"] = new JsonObject { ["bold"] = s.Bold, ["italic"] = s.Italic, ["strikethrough"] = s.Strike, ["underline"] = s.Underline, ["code"] = s.Code, ["color"] = "default" },
-                    });
+                        if (CurrentData?.Pages.FirstOrDefault(x => x.Id == s.Link[5..]) is { NotionId.Length: > 0 } mp)
+                        {
+                            arr.Add(new JsonObject { ["type"] = "mention", ["mention"] = new JsonObject { ["type"] = "page", ["page"] = new JsonObject { ["id"] = mp.NotionId } }, ["annotations"] = ann });
+                            break;
+                        }
+                        arr.Add(new JsonObject { ["type"] = "text", ["text"] = new JsonObject { ["content"] = part }, ["annotations"] = ann });
+                        continue;
+                    }
+                    var t = new JsonObject { ["content"] = part };
+                    if (s.Link != "" && Uri.TryCreate(s.Link, UriKind.Absolute, out var lu) && lu.Scheme is "http" or "https" or "mailto") t["link"] = new JsonObject { ["url"] = s.Link };
+                    arr.Add(new JsonObject { ["type"] = "text", ["text"] = t, ["annotations"] = ann });
                 }
             }
             return arr;
@@ -192,6 +206,7 @@ namespace HomeManager.Notes
         public async Task<PullResult> Pull(NoteData d, Item item, string parentId, CancellationToken ct = default)
         {
             var res = new PullResult();
+            CurrentData = d;
             var p = item.Kind == "database"
                 ? await PullDatabase(d, item.Id, parentId, res, 0, ct)
                 : await PullPage(d, item.Id, parentId, res, 0, ct);
@@ -492,6 +507,7 @@ namespace HomeManager.Notes
         {
             _data = d;
             var res = new PushResult();
+            CurrentData = d;
             foreach (var p in NoteLogic.Descendants(d, top))
             {
                 ct.ThrowIfCancellationRequested();

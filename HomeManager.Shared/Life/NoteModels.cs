@@ -21,6 +21,9 @@ namespace HomeManager.Notes
         public bool   Favorite { get; set; }
         public bool   Trashed  { get; set; }                // 휴지통 (되살리기 가능)
         public bool   FullWidth { get; set; }
+        public string Font     { get; set; } = "";          // "" 기본, "serif" 명조, "mono" 고정폭
+        public bool   SmallText { get; set; }               // 작은 글씨
+        public bool   Locked   { get; set; }                // 잠금 (고치지 못하게)
         public DateTime CreatedAt { get; set; } = DateTime.Now;
         public DateTime UpdatedAt { get; set; } = DateTime.Now;
         public List<NoteBlock> Blocks { get; set; } = new();
