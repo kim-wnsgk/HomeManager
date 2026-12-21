@@ -18,7 +18,7 @@ namespace HomeManager.Notes
         // ── 속성 종류 ──
         public const string PText = "text", PNumber = "number", PSelect = "select", PMulti = "multi", PDate = "date", PCheck = "check", PUrl = "url";
         // ── 보기 종류 ──
-        public const string VTable = "table", VBoard = "board", VCalendar = "calendar", VList = "list";
+        public const string VTable = "table", VBoard = "board", VCalendar = "calendar", VList = "list", VGallery = "gallery";
 
         public record BlockKind(string Type, string Icon, string Name, string Hint, string Keys);
         /// <summary>/ 명령 메뉴 (Keys: 검색어)</summary>
@@ -505,6 +505,10 @@ namespace HomeManager.Notes
         }
 
         /// <summary>값 표시 글 (숫자 쉼표, 체크 표시, 날짜)</summary>
+        /// <summary>갤러리 카드 그림: 행의 표지, 없으면 본문 첫 그림</summary>
+        public static string CardImage(NotePage row) =>
+            row.Cover != "" && !row.Cover.StartsWith("#") ? row.Cover : row.Blocks.FirstOrDefault(b => b.Type == Image && b.Url != "")?.Url ?? "";
+
         public static string Display(NoteProp p, string v)
         {
             if (v == "") return "";

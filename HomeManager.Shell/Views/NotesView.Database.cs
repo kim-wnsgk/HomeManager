@@ -5,6 +5,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using HomeManager.Notes;
+using Inline = HomeManager.Notes.Inline;
 using Calendar = System.Windows.Controls.Calendar;
 
 namespace HomeManager.Shell.Views
@@ -22,7 +23,7 @@ namespace HomeManager.Shell.Views
         }
 
         private static string ViewIcon(string kind) => kind switch { NoteLogic.VBoard => "", NoteLogic.VCalendar => "", NoteLogic.VList => "", _ => "" };
-        private static string ViewName(string kind) => kind switch { NoteLogic.VBoard => "보드", NoteLogic.VCalendar => "달력", NoteLogic.VList => "목록", _ => "표" };
+        private static string ViewName(string kind) => kind switch { NoteLogic.VBoard => "보드", NoteLogic.VCalendar => "달력", NoteLogic.VList => "목록", NoteLogic.VGallery => "갤러리", _ => "표" };
 
         private FrameworkElement BuildDatabase(NotePage db, bool inline)
         {
@@ -80,10 +81,11 @@ namespace HomeManager.Shell.Views
                 }
                 var add = new Button { Content = new TextBlock { Text = "", FontFamily = IconFont, FontSize = 11, Foreground = Gray }, Padding = new Thickness(8, 6, 8, 6), Cursor = Cursors.Hand, ToolTip = "보기 추가", Focusable = false, VerticalAlignment = VerticalAlignment.Top };
                 add.Template = HoverTemplate("#EFEFED", 4);
+                System.Windows.Automation.AutomationProperties.SetName(add, "보기 추가");
                 add.Click += (_, _) =>
                 {
                     var m = new ContextMenu { PlacementTarget = add, Placement = PlacementMode.Bottom };
-                    foreach (var k in new[] { NoteLogic.VTable, NoteLogic.VBoard, NoteLogic.VCalendar, NoteLogic.VList })
+                    foreach (var k in new[] { NoteLogic.VTable, NoteLogic.VBoard, NoteLogic.VCalendar, NoteLogic.VList, NoteLogic.VGallery })
                     {
                         var mi = new MenuItem { Header = ViewName(k), Icon = new TextBlock { Text = ViewIcon(k), FontFamily = IconFont } };
                         mi.Click += (_, _) =>
@@ -192,7 +194,7 @@ namespace HomeManager.Shell.Views
             rename.Click += (_, _) => { if (Ask.Text(Window.GetWindow(this), "보기 이름", "이름", v.Name) is { Length: > 0 } n) { v.Name = n; MarkDirty(db); changed(); } };
             m.Items.Add(rename);
             var kind = new MenuItem { Header = "보기 종류" };
-            foreach (var k in new[] { NoteLogic.VTable, NoteLogic.VBoard, NoteLogic.VCalendar, NoteLogic.VList })
+            foreach (var k in new[] { NoteLogic.VTable, NoteLogic.VBoard, NoteLogic.VCalendar, NoteLogic.VList, NoteLogic.VGallery })
             {
                 var mi = new MenuItem { Header = ViewName(k), IsChecked = v.Kind == k };
                 mi.Click += (_, _) => { v.Kind = k; MarkDirty(db); changed(); };
@@ -347,6 +349,7 @@ namespace HomeManager.Shell.Views
             NoteLogic.VBoard => BoardView(db, v, redraw),
             NoteLogic.VCalendar => CalendarView(db, v, redraw),
             NoteLogic.VList => ListView(db, v, redraw),
+            NoteLogic.VGallery => GalleryView(db, v, redraw),
             _ => TableView(db, v, redraw),
         };
 
@@ -932,6 +935,80 @@ namespace HomeManager.Shell.Views
             };
             st.Children.Add(add);
             return st;
+        }
+        // ═════════ 갤러리 (카드: 그림 + 제목 + 속성) ═════════
+        private FrameworkElement GalleryView(NotePage db, NoteView v, Action redraw)
+        {
+            var vm = Vm!;
+            var rows = NoteLogic.Query(vm.Data, db, v);
+            var props = Visible(db, v).Take(4).ToList();
+            var wrap = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+            foreach (var row in rows)
+            {
+                var card = new StackPanel();
+                var imgUrl = NoteLogic.CardImage(row);
+                var top = new Border { Height = 130, Background = Br("#F7F6F3"), CornerRadius = new CornerRadius(6, 6, 0, 0) };
+                if (imgUrl != "" && LoadImage(imgUrl, 600) is { } img) top.Background = new ImageBrush(img) { Stretch = Stretch.UniformToFill };
+                else
+                {
+                    // 그림이 없으면 본문 앞부분을 흐리게 (노션 갤러리처럼)
+                    var preview = string.Join("\n", row.Blocks.Where(b => NoteLogic.IsTextual(b.Type) && b.Text != "").Take(4).Select(b => Inline.Plain(b.Text)));
+                    top.Child = new TextBlock { Text = preview, Foreground = Br("#A5A4A0"), FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(12, 10, 12, 6), TextTrimming = TextTrimming.CharacterEllipsis };
+                    if (preview == "" && row.Icon != "") top.Child = new TextBlock { Text = row.Icon, FontFamily = EmojiFont, FontSize = 40, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                }
+                card.Children.Add(top);
+                var body = new StackPanel { Margin = new Thickness(10, 8, 10, 10) };
+                body.Children.Add(new TextBlock { Text = (row.Icon != "" && imgUrl != "" ? row.Icon + " " : "") + NoteLogic.TitleOf(row), FontSize = 14, FontWeight = FontWeights.SemiBold, Foreground = row.Title == "" ? Faint : Ink, TextTrimming = TextTrimming.CharacterEllipsis });
+                foreach (var p in props)
+                {
+                    var val = NoteLogic.Value(row, p.Id);
+                    if (val == "") continue;
+                    if (p.Type is NoteLogic.PSelect or NoteLogic.PMulti)
+                    {
+                        var chips = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+                        foreach (var o in p.Type == NoteLogic.PMulti ? NoteLogic.Multi(val) : new() { val }) chips.Children.Add(Chip(o, 11));
+                        body.Children.Add(chips);
+                    }
+                    else body.Children.Add(new TextBlock { Text = NoteLogic.Display(p, val), Foreground = Gray, FontSize = 12, Margin = new Thickness(0, 4, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis });
+                }
+                card.Children.Add(body);
+                var btn = new Button { Content = card, Cursor = Cursors.Hand, Focusable = false, Width = 230, Margin = new Thickness(0, 0, 14, 14), HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(0) };
+                btn.Template = CardTemplate();
+                var r = row;
+                btn.Click += (_, _) => { Flush(); vm.Open(r.Id); };
+                btn.ContextMenu = RowMenu(db, row, redraw);
+                wrap.Children.Add(btn);
+            }
+            var add = SmallTextButton("＋  새로 만들기");
+            add.VerticalAlignment = VerticalAlignment.Top;
+            add.Click += (_, _) =>
+            {
+                var name = Ask.Text(Window.GetWindow(this), "새로 만들기", "이름");
+                if (name == null) return;
+                NoteLogic.AddRow(vm.Data, db, v, name);
+                MarkDirty(db); redraw();
+            };
+            wrap.Children.Add(add);
+            return wrap;
+        }
+
+        /// <summary>테두리·그림자 있는 카드 단추 (마우스 올리면 진하게)</summary>
+        private static ControlTemplate CardTemplate()
+        {
+            var bd = new FrameworkElementFactory(typeof(Border), "bd");
+            bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
+            bd.SetValue(Border.BackgroundProperty, Brushes.White);
+            bd.SetValue(Border.BorderBrushProperty, Br("#E3E2E0"));
+            bd.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+            bd.SetValue(UIElement.ClipToBoundsProperty, true);
+            var cp = new FrameworkElementFactory(typeof(ContentPresenter));
+            bd.AppendChild(cp);
+            var t = new ControlTemplate(typeof(Button)) { VisualTree = bd };
+            var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+            hover.Setters.Add(new Setter(Border.BorderBrushProperty, Br("#C9C8C4"), "bd"));
+            hover.Setters.Add(new Setter(UIElement.EffectProperty, new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 10, ShadowDepth = 1, Opacity = 0.12 }, "bd"));
+            t.Triggers.Add(hover);
+            return t;
         }
     }
 }
