@@ -361,8 +361,8 @@ namespace HomeManager.Shell.Views
             var rows = NoteLogic.Query(vm.Data, db, v);
             var props = Visible(db, v).ToList();
             var grid = new Grid { HorizontalAlignment = HorizontalAlignment.Left };
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(260) });
-            foreach (var p in props) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(90, p.Width)) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Clamp(db.TitleWidth, 120, 700)) });
+            foreach (var p in props) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(70, p.Width)) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(44) });
             var line = Br("#EDEDEC");
 
@@ -380,6 +380,26 @@ namespace HomeManager.Shell.Views
                 var cell = new Border { BorderBrush = line, BorderThickness = new Thickness(0, 0, col == props.Count + 1 ? 0 : 1, 1), Child = b };
                 Grid.SetColumn(cell, col);
                 grid.Children.Add(cell);
+                // 칸 오른쪽 끝을 끌어서 너비 바꾸기
+                var colDef = grid.ColumnDefinitions[col];
+                var grip = new Thumb { Width = 7, HorizontalAlignment = HorizontalAlignment.Right, Cursor = Cursors.SizeWE, Margin = new Thickness(0, 0, -4, 0), ToolTip = "끌어서 칸 너비 바꾸기" };
+                var gf = new FrameworkElementFactory(typeof(Border), "g");
+                gf.SetValue(Border.BackgroundProperty, Brushes.Transparent);
+                var gt = new ControlTemplate(typeof(Thumb)) { VisualTree = gf };
+                var gh = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+                gh.Setters.Add(new Setter(Border.BackgroundProperty, Br("#9CC7F2"), "g"));
+                gt.Triggers.Add(gh);
+                grip.Template = gt;
+                grip.DragDelta += (_, e) => colDef.Width = new GridLength(Math.Clamp(colDef.ActualWidth + e.HorizontalChange, p == null ? 120 : 70, 700));
+                grip.DragCompleted += (_, _) =>
+                {
+                    var w = Math.Round(colDef.ActualWidth);
+                    if (p == null) db.TitleWidth = w; else p.Width = w;
+                    MarkDirty(db);
+                };
+                Grid.SetColumn(grip, col);
+                Panel.SetZIndex(grip, 5);
+                grid.Children.Add(grip);
             }
             Head(0, "Aa", "이름", null);
             for (int c = 0; c < props.Count; c++) Head(c + 1, NoteLogic.PropTypeIcon(props[c].Type), props[c].Name, props[c]);

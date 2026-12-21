@@ -27,6 +27,7 @@ namespace HomeManager.Notes
 
         // ── 데이터베이스 ──
         public bool IsDatabase { get; set; }
+        public double TitleWidth { get; set; } = 260;         // 데이터베이스 표의 이름 칸 너비
         public List<NoteProp> Props { get; set; } = new();     // 제목 속성은 따로 없고 행 페이지의 Title
         public List<NoteView> Views { get; set; } = new();
         /// <summary>데이터베이스 행일 때 속성 값 (속성 Id → 값. 여러 선택은 ", "로, 날짜는 yyyy-MM-dd, 체크는 "true")</summary>
