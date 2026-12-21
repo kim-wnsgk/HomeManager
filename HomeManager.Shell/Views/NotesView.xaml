@@ -119,16 +119,16 @@
                         </Border>
                         <!-- 아래: 새 페이지 · 가져오기 · 휴지통 -->
                         <StackPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
-                            <Button Style="{StaticResource SideButton}" Command="{Binding NewPageCommand}" ToolTip="맨 위에 새 페이지 (Ctrl+N)">
+                            <Button AutomationProperties.Name="새 페이지" Style="{StaticResource SideButton}" Command="{Binding NewPageCommand}" ToolTip="맨 위에 새 페이지 (Ctrl+N)">
                                 <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE710;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Width="22" VerticalAlignment="Center"/><TextBlock Text="새 페이지"/></StackPanel>
                             </Button>
-                            <Button Style="{StaticResource SideButton}" Command="{Binding NewDatabaseCommand}" ToolTip="표·보드·달력으로 보는 목록">
+                            <Button AutomationProperties.Name="새 데이터베이스" Style="{StaticResource SideButton}" Command="{Binding NewDatabaseCommand}" ToolTip="표·보드·달력으로 보는 목록">
                                 <StackPanel Orientation="Horizontal"><TextBlock Text="&#xF0E2;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Width="22" VerticalAlignment="Center"/><TextBlock Text="새 데이터베이스"/></StackPanel>
                             </Button>
-                            <Button Style="{StaticResource SideButton}" Click="OnImport" ToolTip="노션 내보내기 파일(zip·md·csv) 또는 노션에서 바로 받기">
+                            <Button AutomationProperties.Name="노션 가져오기" Style="{StaticResource SideButton}" Click="OnImport" ToolTip="노션 내보내기 파일(zip·md·csv) 또는 노션에서 바로 받기">
                                 <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE896;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Width="22" VerticalAlignment="Center"/><TextBlock Text="노션 가져오기"/></StackPanel>
                             </Button>
-                            <Button Style="{StaticResource SideButton}" Command="{Binding OpenTrashCommand}">
+                            <Button AutomationProperties.Name="휴지통" Style="{StaticResource SideButton}" Command="{Binding OpenTrashCommand}">
                                 <Grid>
                                     <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE74D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Width="22" VerticalAlignment="Center"/><TextBlock Text="휴지통"/></StackPanel>
                                     <TextBlock Text="{Binding TrashCount}" HorizontalAlignment="Right" Foreground="#A5A4A0" FontSize="11" VerticalAlignment="Center"

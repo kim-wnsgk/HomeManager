@@ -234,6 +234,7 @@ namespace HomeManager.Shell.Views
             void Add(string header, string sub, Action act)
             {
                 var mi = new MenuItem { Header = new StackPanel { Children = { new TextBlock { Text = header }, new TextBlock { Text = sub, FontSize = 11, Foreground = Br("#91918E") } } } };
+                System.Windows.Automation.AutomationProperties.SetName(mi, header);
                 mi.Click += (_, _) => act();
                 m.Items.Add(mi);
             }

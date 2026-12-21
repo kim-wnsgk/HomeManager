@@ -87,6 +87,9 @@ namespace HomeManager.Shell.Views
 
             root.Children.Add(new Border { BorderBrush = NotesView.Br("#E3E2E0"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Child = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = _list, Padding = new Thickness(6) } });
             Content = root;
+            // 버튼 모양을 노트 화면처럼 (기본 회색 단추 대신)
+            foreach (var b in new[] { save, clear, find, close }) Flat(b, false);
+            Flat(_pull, true);
 
             Loaded += async (_, _) =>
             {
@@ -173,6 +176,28 @@ namespace HomeManager.Shell.Views
             catch (OperationCanceledException) { _status.Text = "멈췄어요"; _vm.Save("노션에서 받다 멈춤"); _vm.Refresh(); }
             catch (Exception ex) { _status.Text = ex.Message; _vm.Save("노션에서 받다 멈춤"); _vm.Refresh(); }
             finally { _pull.IsEnabled = true; }
+        }
+        private static void Flat(Button b, bool primary)
+        {
+            var bd = new FrameworkElementFactory(typeof(Border), "bd");
+            bd.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
+            bd.SetValue(Border.BackgroundProperty, primary ? NotesView.Br("#2383E2") : Brushes.White);
+            bd.SetValue(Border.BorderBrushProperty, primary ? NotesView.Br("#2383E2") : NotesView.Br("#DCDAD6"));
+            bd.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+            bd.SetBinding(Border.PaddingProperty, new System.Windows.Data.Binding("Padding") { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
+            var cp = new FrameworkElementFactory(typeof(ContentPresenter));
+            cp.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            cp.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            bd.AppendChild(cp);
+            var t = new ControlTemplate(typeof(Button)) { VisualTree = bd };
+            var hover = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+            hover.Setters.Add(new Setter(Border.BackgroundProperty, primary ? NotesView.Br("#0B6BCB") : NotesView.Br("#F1F1EF"), "bd"));
+            var off = new Trigger { Property = UIElement.IsEnabledProperty, Value = false };
+            off.Setters.Add(new Setter(UIElement.OpacityProperty, 0.45, "bd"));
+            t.Triggers.Add(hover); t.Triggers.Add(off);
+            b.Template = t;
+            b.Foreground = primary ? Brushes.White : NotesView.Br("#37352F");
+            b.Cursor = System.Windows.Input.Cursors.Hand;
         }
     }
 }
