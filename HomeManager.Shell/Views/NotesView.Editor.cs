@@ -97,6 +97,7 @@ namespace HomeManager.Shell.Views
             var vm = Vm;
             if (vm == null) return;
             _slash.IsOpen = false;
+            if (_fmt != null) _fmt.IsOpen = false;
             _calcCells.Clear();
             var p = vm.ShowTrash ? null : vm.Sel;
             if (p != _page) { Flush(); }
@@ -212,6 +213,12 @@ namespace HomeManager.Shell.Views
                 bc.Click += (_, _) => { p.Cover = CoverColors[new Random().Next(CoverColors.Length)]; MarkDirty(); Render(); };
                 adds.Children.Add(bc);
             }
+            if (!p.IsDatabase && p.Comments.Count == 0)
+            {
+                var bm = SmallTextButton("💬  댓글 추가");
+                bm.Click += (_, _) => { _commentFor = p.Id; Render(); };
+                adds.Children.Add(bm);
+            }
             if (adds.Children.Count > 0) st.Children.Add(adds);
             st.MouseEnter += (_, _) => adds.Opacity = 1;
             st.MouseLeave += (_, _) => adds.Opacity = 0;
@@ -246,8 +253,67 @@ namespace HomeManager.Shell.Views
             // 노션에서 온 페이지 표시
             if (p.NotionId != "" && p.NotionSynced is { } ns)
                 st.Children.Add(new TextBlock { Text = $"N  노션 페이지 · {ns:M월 d일 HH:mm}에 맞춤", Foreground = Faint, FontSize = 11.5, Margin = new Thickness(2, 4, 0, 0) });
+            if (p.Comments.Count > 0 || _commentFor == p.Id) st.Children.Add(CommentsPanel(p));
             return st;
         }
+
+        // ═════════ 댓글 ═════════
+        private string? _commentFor;   // 댓글 칸을 열어 둘 페이지
+
+        private FrameworkElement CommentsPanel(NotePage p)
+        {
+            var st = new StackPanel { Margin = new Thickness(0, 14, 0, 0) };
+            foreach (var c in p.Comments.OrderBy(c => c.Time))
+            {
+                var g = new Grid { Margin = new Thickness(0, 0, 0, 10), Background = Brushes.Transparent };
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) });
+                g.ColumnDefinitions.Add(new ColumnDefinition());
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var who = c.Who == "" ? "?" : c.Who;
+                var avatar = new Border { Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Background = Br(NoteLogic.ColorOf(NoteLogic.NameColor(who)).Bg), VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Left,
+                    Child = new TextBlock { Text = who[..1], FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Br(NoteLogic.ColorOf(NoteLogic.NameColor(who)).Fg), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
+                var body = new StackPanel();
+                body.Children.Add(new TextBlock { Inlines = { new Run(who) { FontWeight = FontWeights.SemiBold, Foreground = Ink }, new Run("   " + NoteLogic.Ago(c.Time)) { Foreground = Faint, FontSize = 12 } }, FontSize = 13.5 });
+                var text = new TextBlock { FontSize = 14.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
+                FillInlines(text, c.Text, Ink);
+                body.Children.Add(text);
+                var del = new Button { Content = new TextBlock { Text = "\uE74D", FontFamily = IconFont, FontSize = 11, Foreground = Gray }, Width = 24, Height = 24, Cursor = Cursors.Hand, Focusable = false, ToolTip = "댓글 지우기", Opacity = 0, VerticalAlignment = VerticalAlignment.Top };
+                del.Template = HoverTemplate("#EFEFED", 4);
+                var cc = c;
+                del.Click += (_, _) => { p.Comments.Remove(cc); MarkDirty(); Render(); Vm?.Toast("댓글을 지웠어요", () => { p.Comments.Add(cc); MarkDirty(); Render(); }); };
+                g.MouseEnter += (_, _) => del.Opacity = 1; g.MouseLeave += (_, _) => del.Opacity = 0;
+                Grid.SetColumn(body, 1); Grid.SetColumn(del, 2);
+                g.Children.Add(avatar); g.Children.Add(body); g.Children.Add(del);
+                st.Children.Add(g);
+            }
+            // 새 댓글
+            var box = new TextBox { FontSize = 14, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Padding = new Thickness(0, 3, 0, 3), TextWrapping = TextWrapping.Wrap, AcceptsReturn = false, FontFamily = BodyFont };
+            box.FocusVisualStyle = null;
+            System.Windows.Automation.AutomationProperties.SetName(box, "댓글 입력");
+            var hint = new TextBlock { Text = "댓글 추가…  (Enter로 올리기)", Foreground = Faint, FontSize = 14, IsHitTestVisible = false, Margin = new Thickness(2, 3, 0, 3) };
+            box.TextChanged += (_, _) => hint.Visibility = box.Text == "" ? Visibility.Visible : Visibility.Collapsed;
+            box.KeyDown += (_, e) =>
+            {
+                if (e.Key == Key.Enter && box.Text.Trim() != "") { NoteLogic.AddComment(p, box.Text); _commentFor = p.Id; MarkDirty(); Flush(); Render(); FocusComment(); e.Handled = true; }
+                else if (e.Key == Key.Escape) { _commentFor = null; Render(); e.Handled = true; }
+            };
+            var me = new Border { Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Background = Br("#E9E9E7"), VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 2, 0, 0),
+                Child = new TextBlock { Text = "\uE90A", FontFamily = IconFont, FontSize = 11, Foreground = Gray, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
+            var ng = new Grid();
+            ng.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) });
+            ng.ColumnDefinitions.Add(new ColumnDefinition());
+            var input = new Grid { Children = { hint, box } };
+            Grid.SetColumn(input, 1);
+            ng.Children.Add(me); ng.Children.Add(input);
+            st.Children.Add(ng);
+            _commentBox = box;
+            st.Children.Add(new Border { Height = 1, Background = Br("#EDEDEC"), Margin = new Thickness(0, 10, 0, 0) });
+            if (_commentFor == p.Id && p.Comments.Count == 0) FocusComment();
+            return st;
+        }
+
+        private TextBox? _commentBox;
+        private void FocusComment() => Dispatcher.BeginInvoke(() => _commentBox?.Focus(), DispatcherPriority.Input);
 
         private static readonly string[] CoverColors = { "#F6D6C9", "#FBE7B2", "#D4E9D7", "#CFE3F1", "#E3D7EF", "#F4D9E3", "#E9E5E0", "#1F2937", "linear" };
 
@@ -406,6 +472,29 @@ namespace HomeManager.Shell.Views
             return b;
         }
 
+        // ═════════ 목차 ═════════
+        private FrameworkElement TocBlock(NotePage p)
+        {
+            var st = new StackPanel { Margin = new Thickness(0, 4, 0, 4) };
+            var hs = NoteLogic.Headings(p);
+            if (hs.Count == 0) st.Children.Add(new TextBlock { Text = "목차 — 제목 블록(제목 1·2·3)을 쓰면 여기에 생겨요", Foreground = Faint, FontSize = 14, Margin = new Thickness(2, 3, 0, 3) });
+            foreach (var (h, depth) in hs)
+            {
+                var tb = new TextBlock { Text = Inline.Plain(h.Text), FontSize = 14, Foreground = Gray, TextTrimming = TextTrimming.CharacterEllipsis, TextDecorations = TextDecorations.Underline };
+                var b = new Button { Content = tb, Cursor = Cursors.Hand, Focusable = false, Padding = new Thickness(4 + depth * 22, 3, 6, 3), HorizontalContentAlignment = HorizontalAlignment.Left, ToolTip = "이 제목으로 가기" };
+                b.Template = LeftHoverTemplate("#F1F1EF");
+                var id = h.Id;
+                b.Click += (_, _) =>
+                {
+                    if (!_boxes.TryGetValue(id, out var box)) return;
+                    box.BringIntoView();
+                    box.Focus(); box.CaretIndex = box.Text.Length;
+                };
+                st.Children.Add(b);
+            }
+            return st;
+        }
+
         // ═════════ 블록 내용 ═════════
         private FrameworkElement BuildContent(NotePage p, NoteBlock b, int i)
         {
@@ -418,6 +507,7 @@ namespace HomeManager.Shell.Views
                 case NoteLogic.PageLink: return PageLinkBlock(b);
                 case NoteLogic.Bookmark: return BookmarkBlock(b);
                 case NoteLogic.Code: return CodeBlock(b);
+                case NoteLogic.Toc: return TocBlock(p);
             }
 
             var (fg, bg) = b.Color == "" ? ("#37352F", "") : b.Color.EndsWith("_background") ? ("#37352F", NoteLogic.ColorOf(b.Color).Bg) : (NoteLogic.ColorOf(b.Color).Fg, "");
@@ -542,6 +632,8 @@ namespace HomeManager.Shell.Views
                 hint.Visibility = box.Text == "" && (box.IsKeyboardFocusWithin || heading) ? Visibility.Visible : Visibility.Collapsed;
             };
             box.PreviewKeyDown += (_, e) => OnBlockKey(b, box, e);
+            box.SelectionChanged += (_, _) => FormatBar(b, box);
+            box.LostKeyboardFocus += (_, _) => { if (_fmt is { IsOpen: true } f && !f.IsMouseOver && !(f.Child?.IsMouseOver ?? false)) f.IsOpen = false; };
             DataObject.AddPastingHandler(box, OnPaste);
             box.PreviewMouseLeftButtonDown += (_, e) =>
             {
@@ -702,16 +794,7 @@ namespace HomeManager.Shell.Views
                 case Key.E when ctrl: e.Handled = true; Wrap(box, "`", "`"); return;
                 case Key.S when ctrl && shift: e.Handled = true; Wrap(box, "~~", "~~"); return;
                 case Key.K when ctrl:
-                {
-                    e.Handled = true;
-                    var sel = box.SelectedText;
-                    var url = Ask.Text(Window.GetWindow(this), "링크", "주소 (https://…)", Clipboard.ContainsText() && Clipboard.GetText().StartsWith("http") ? Clipboard.GetText() : "");
-                    if (string.IsNullOrWhiteSpace(url)) return;
-                    var start = box.SelectionStart;
-                    box.SelectedText = $"[{(sel == "" ? url : sel)}]({url.Trim()})";
-                    box.Focus(); box.CaretIndex = Math.Min(box.Text.Length, start + box.SelectedText.Length); box.SelectionLength = 0;
-                    return;
-                }
+                    e.Handled = true; AddLink(box); return;
                 case Key.D when ctrl:
                     e.Handled = true; DuplicateBlock(b); return;
                 case Key.Up when ctrl && shift:
@@ -867,6 +950,85 @@ namespace HomeManager.Shell.Views
             prev.Text += b.Text;
             NoteLogic.RemoveBlock(p, i);
             MarkDirty(); Render(prev.Id, at);
+        }
+
+        private void AddLink(TextBox box)
+        {
+            var sel = box.SelectedText;
+            var start = box.SelectionStart; var len = box.SelectionLength;
+            var url = Ask.Text(Window.GetWindow(this), "링크", "주소 (https://…)", Clipboard.ContainsText() && Clipboard.GetText().StartsWith("http") ? Clipboard.GetText() : "");
+            if (string.IsNullOrWhiteSpace(url)) return;
+            box.Focus();
+            box.Select(start, len);
+            box.SelectedText = $"[{(sel == "" ? url.Trim() : sel)}]({url.Trim()})";
+            box.CaretIndex = Math.Min(box.Text.Length, start + box.SelectedText.Length); box.SelectionLength = 0;
+        }
+
+        // ═════════ 글을 고르면 뜨는 꾸밈 막대 (노션처럼) ═════════
+        private Popup? _fmt;
+        private TextBox? _fmtBox;
+        private NoteBlock? _fmtBlock;
+
+        private void FormatBar(NoteBlock b, TextBox box)
+        {
+            if (box.SelectionLength == 0 || !box.IsKeyboardFocusWithin || b.Type == NoteLogic.Code || box.SelectedText.Trim() == "")
+            {
+                if (_fmt != null && _fmtBox == box) _fmt.IsOpen = false;
+                return;
+            }
+            if (_fmt == null)
+            {
+                _fmt = new Popup { AllowsTransparency = true, StaysOpen = true, Placement = PlacementMode.Relative, PopupAnimation = PopupAnimation.Fade };
+                var bar = new StackPanel { Orientation = Orientation.Horizontal };
+                Button Btn(string text, string tip, Action act, FontWeight? w = null, FontStyle? st = null, TextDecorationCollection? deco = null, FontFamily? ff = null)
+                {
+                    var t = new TextBlock { Text = text, FontSize = 13.5, Foreground = Ink, VerticalAlignment = VerticalAlignment.Center };
+                    if (w is { } ww) t.FontWeight = ww;
+                    if (st is { } ss) t.FontStyle = ss;
+                    if (deco != null) t.TextDecorations = deco;
+                    if (ff != null) t.FontFamily = ff;
+                    var bt = new Button { Content = t, MinWidth = 30, Height = 30, Padding = new Thickness(7, 0, 7, 0), Focusable = false, Cursor = Cursors.Hand, ToolTip = tip };
+                    bt.Template = HoverTemplate("#EFEFED", 4);
+                    System.Windows.Automation.AutomationProperties.SetName(bt, tip);
+                    bt.Click += (_, _) => { if (_fmtBox != null) act(); };
+                    bar.Children.Add(bt);
+                    return bt;
+                }
+                Button turn = null!;
+                turn = Btn("종류 ▾", "블록 종류 바꾸기", () =>
+                {
+                    var m = new ContextMenu { PlacementTarget = turn, Placement = PlacementMode.Bottom };
+                    foreach (var k in NoteLogic.Kinds.Where(k => NoteLogic.IsTextual(k.Type) && k.Type is not ("database" or NoteLogic.Code or NoteLogic.Bookmark)))
+                    {
+                        var mi = new MenuItem { Header = $"{k.Icon}   {k.Name}", IsChecked = _fmtBlock?.Type == k.Type };
+                        var kt = k.Type;
+                        mi.Click += (_, _) => { if (_fmtBlock != null) { _fmt!.IsOpen = false; TurnInto(_fmtBlock, kt); } };
+                        m.Items.Add(mi);
+                    }
+                    m.IsOpen = true;
+                });
+                bar.Children.Add(new Border { Width = 1, Background = Br("#E9E9E7"), Margin = new Thickness(3, 6, 3, 6) });
+                Btn("B", "굵게 (Ctrl+B)", () => Wrap(_fmtBox!, "**", "**"), FontWeights.Bold);
+                Btn("i", "기울임 (Ctrl+I)", () => Wrap(_fmtBox!, "*", "*"), null, FontStyles.Italic);
+                Btn("U", "밑줄 (Ctrl+U)", () => Wrap(_fmtBox!, "<u>", "</u>"), null, null, TextDecorations.Underline);
+                Btn("S", "취소선 (Ctrl+Shift+S)", () => Wrap(_fmtBox!, "~~", "~~"), null, null, TextDecorations.Strikethrough);
+                Btn("</>", "코드 (Ctrl+E)", () => Wrap(_fmtBox!, "`", "`"), null, null, null, Mono);
+                bar.Children.Add(new Border { Width = 1, Background = Br("#E9E9E7"), Margin = new Thickness(3, 6, 3, 6) });
+                Btn("🔗 링크", "링크 (Ctrl+K)", () => { var bx = _fmtBox!; _fmt!.IsOpen = false; AddLink(bx); });
+                Btn("📋", "고른 글 복사", () => { try { Clipboard.SetText(_fmtBox!.SelectedText); Vm?.Toast("복사했어요"); } catch { } });
+                _fmt.Child = new Border
+                {
+                    Background = Brushes.White, BorderBrush = Br("#E3E2E0"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(3), Margin = new Thickness(6),
+                    Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 12, ShadowDepth = 2, Opacity = 0.15 }, Child = bar,
+                };
+            }
+            _fmtBox = box; _fmtBlock = b;
+            Rect r;
+            try { r = box.GetRectFromCharacterIndex(box.SelectionStart); } catch { r = new Rect(0, 0, 0, 0); }
+            _fmt.PlacementTarget = box;
+            _fmt.HorizontalOffset = Math.Max(0, r.X - 20);
+            _fmt.VerticalOffset = r.Top - 48;
+            if (!_fmt.IsOpen) _fmt.IsOpen = true;
         }
 
         private void Wrap(TextBox box, string l, string r)
@@ -1243,9 +1405,10 @@ namespace HomeManager.Shell.Views
                     MarkDirty(); Render();
                     PickImage(target);
                     return;
+                case NoteLogic.Toc:
                 case NoteLogic.Divider:
                 {
-                    target.Type = NoteLogic.Divider; target.Text = "";
+                    target.Type = k.Type; target.Text = "";
                     var nb = new NoteBlock { Level = target.Level };
                     p.Blocks.Insert(p.Blocks.IndexOf(target) + 1, nb);
                     MarkDirty(); Render(nb.Id, 0);

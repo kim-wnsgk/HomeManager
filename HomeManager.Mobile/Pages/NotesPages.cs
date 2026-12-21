@@ -158,6 +158,15 @@ public class NoteViewPage : ContentPage
 		title.TextChanged += (_, e) => { p.Title = (e.NewTextValue ?? "").Replace("\n", " "); Title = NoteLogic.TitleOf(p); Changed(); };
 		title.Unfocused += (_, _) => Flush();
 		_body.Children.Add(title);
+		// 댓글
+		foreach (var c in p.Comments.OrderBy(c => c.Time))
+			_body.Children.Add(new Border
+			{
+				Stroke = Col("Line"), StrokeThickness = 0.5, StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 8 }, Padding = new Thickness(10, 6), Margin = new Thickness(0, 0, 0, 4),
+				Content = new VerticalStackLayout { Children = {
+					new Label { Text = $"💬 {c.Who} · {NoteLogic.Ago(c.Time)}", FontSize = 12, TextColor = Col("Sub") },
+					new Label { Text = Inline.Plain(c.Text), FontSize = 14.5 } } },
+			});
 
 		// 데이터베이스 행이면 속성
 		if (NoteLogic.Find(d, p.ParentId) is { IsDatabase: true } parentDb)
@@ -202,6 +211,15 @@ public class NoteViewPage : ContentPage
 			case NoteLogic.Divider:
 				content = new BoxView { HeightRequest = 1, Color = Col("Line"), Margin = new Thickness(0, 10) };
 				break;
+			case NoteLogic.Toc:
+			{
+				var toc = new VerticalStackLayout { Spacing = 2, Margin = new Thickness(0, 4) };
+				foreach (var (h, depth) in NoteLogic.Headings(p))
+					toc.Children.Add(new Label { Text = Inline.Plain(h.Text), FontSize = 14, TextColor = Col("Sub"), TextDecorations = TextDecorations.Underline, Margin = new Thickness(depth * 16, 2, 0, 2) });
+				if (toc.Children.Count == 0) toc.Children.Add(new Label { Text = "목차 (제목 블록이 없어요)", FontSize = 14, TextColor = Col("Sub") });
+				content = toc;
+				break;
+			}
 			case NoteLogic.Image:
 				var path = NoteImport.Resolve(b.Url);
 				content = new VerticalStackLayout
@@ -334,7 +352,7 @@ public class NoteViewPage : ContentPage
 	{
 		(NoteLogic.Text, "글"), (NoteLogic.H1, "제목 1"), (NoteLogic.H2, "제목 2"), (NoteLogic.H3, "제목 3"), (NoteLogic.Todo, "할 일"),
 		(NoteLogic.Bullet, "글머리표"), (NoteLogic.Number, "번호 목록"), (NoteLogic.Toggle, "토글"), (NoteLogic.Quote, "인용"),
-		(NoteLogic.Callout, "콜아웃"), (NoteLogic.Code, "코드"), (NoteLogic.Divider, "구분선"), (NoteLogic.PageLink, "하위 페이지"),
+		(NoteLogic.Callout, "콜아웃"), (NoteLogic.Code, "코드"), (NoteLogic.Divider, "구분선"), (NoteLogic.Toc, "목차"), (NoteLogic.PageLink, "하위 페이지"),
 	};
 
 	private async Task AddBlock(NotePage p, int at)
@@ -391,7 +409,7 @@ public class NoteViewPage : ContentPage
 			case "내어쓰기": NoteLogic.Indent(p.Blocks, i, -1); break;
 			case "종류 바꾸기":
 				if (!NoteLogic.IsTextual(b.Type)) return;
-				var kinds = AddKinds.Where(k => k.Type is not (NoteLogic.Divider or NoteLogic.PageLink)).ToArray();
+				var kinds = AddKinds.Where(k => k.Type is not (NoteLogic.Divider or NoteLogic.PageLink or NoteLogic.Toc)).ToArray();
 				var to = await DisplayActionSheet("어떤 블록으로?", "취소", null, kinds.Select(k => k.Name).ToArray());
 				var k2 = kinds.FirstOrDefault(k => k.Name == to);
 				if (k2.Type == null) return;
@@ -483,7 +501,7 @@ public class NoteViewPage : ContentPage
 	{
 		var p = Page;
 		if (p == null) return;
-		var pick = await DisplayActionSheet(NoteLogic.TitleOf(p), "취소", "휴지통으로", p.Favorite ? "즐겨찾기 빼기" : "즐겨찾기", "하위 페이지 만들기", "마크다운 복사");
+		var pick = await DisplayActionSheet(NoteLogic.TitleOf(p), "취소", "휴지통으로", p.Favorite ? "즐겨찾기 빼기" : "즐겨찾기", "하위 페이지 만들기", "댓글 쓰기", "마크다운 복사");
 		Flush();
 		switch (pick)
 		{
@@ -496,6 +514,12 @@ public class NoteViewPage : ContentPage
 				NotesStore.Save($"노트 추가: {NoteLogic.TitleOf(child)}");
 				await VmPage.Push(new NoteViewPage(child.Id));
 				return;
+			case "댓글 쓰기":
+				var text = await DisplayPromptAsync("댓글", "", "올리기", "취소");
+				if (string.IsNullOrWhiteSpace(text)) return;
+				NoteLogic.AddComment(p, text);
+				NotesStore.Save($"노트 댓글: {NoteLogic.TitleOf(p)}");
+				break;
 			case "마크다운 복사":
 				await Clipboard.SetTextAsync(NoteLogic.ToMarkdown(NotesStore.Data, p));
 				Toast.Show("마크다운으로 복사했어요");

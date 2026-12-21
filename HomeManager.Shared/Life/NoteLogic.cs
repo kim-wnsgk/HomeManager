@@ -13,7 +13,7 @@ namespace HomeManager.Notes
         // ── 블록 종류 ──
         public const string Text = "text", H1 = "h1", H2 = "h2", H3 = "h3", Todo = "todo", Bullet = "bullet", Number = "number",
             Toggle = "toggle", Quote = "quote", Callout = "callout", Divider = "divider", Code = "code", Image = "image",
-            Table = "table", PageLink = "page", Bookmark = "bookmark";
+            Table = "table", PageLink = "page", Bookmark = "bookmark", Toc = "toc";
 
         // ── 속성 종류 ──
         public const string PText = "text", PNumber = "number", PSelect = "select", PMulti = "multi", PDate = "date", PCheck = "check", PUrl = "url",
@@ -36,6 +36,7 @@ namespace HomeManager.Notes
             new(Quote,    "❝", "인용",         "인용문",                    "quote 인용"),
             new(Callout,  "💡", "콜아웃",       "눈에 띄는 상자",            "callout 콜아웃 강조 상자"),
             new(Divider,  "—",  "구분선",       "가로줄",                    "divider 구분선 줄 hr"),
+            new(Toc,      "☰",  "목차",         "이 페이지 제목들로 목차",    "toc 목차 차례 contents"),
             new(Code,     "</>", "코드",        "코드 조각",                 "code 코드"),
             new(Image,    "🖼", "그림",         "그림 파일이나 주소",        "image 그림 이미지 사진"),
             new(Table,    "▦", "표",           "간단한 표",                 "table 표 테이블"),
@@ -50,7 +51,16 @@ namespace HomeManager.Notes
             return q == "" ? Kinds : Kinds.Where(k => k.Name.Replace(" ", "").Contains(q.Replace(" ", "")) || k.Keys.Contains(q));
         }
 
-        public static bool IsTextual(string t) => t is not (Divider or Image or Table or PageLink);
+        public static bool IsTextual(string t) => t is not (Divider or Image or Table or PageLink or Toc);
+
+        /// <summary>목차: 페이지의 제목 블록들 (단계 0·1·2)</summary>
+        public static List<(NoteBlock Block, int Depth)> Headings(NotePage p)
+        {
+            var hs = p.Blocks.Where(b => b.Type is H1 or H2 or H3 && Inline.Plain(b.Text).Trim() != "")
+                .Select(b => (b, b.Type == H1 ? 0 : b.Type == H2 ? 1 : 2)).ToList();
+            var min = hs.Count == 0 ? 0 : hs.Min(h => h.Item2);   // 제일 큰 제목을 맨 앞으로
+            return hs.Select(h => (h.b, h.Item2 - min)).ToList();
+        }
         public static bool IsList(string t) => t is Todo or Bullet or Number or Toggle;
 
         // ═════════ 페이지 트리 ═════════
@@ -359,14 +369,39 @@ namespace HomeManager.Notes
             "purple" => "보라", "pink" => "분홍", "red" => "빨강", _ => "기본",
         };
         /// <summary>선택 항목 색 (이름으로 늘 같은 색)</summary>
-        public static string OptionColor(string option)
+        public static string OptionColor(string option) =>
+            string.IsNullOrEmpty(option) ? "#F1F1EF" : ColorOf(NameColor(option)).Bg;
+
+        /// <summary>글마다 늘 같은 노션 색 이름</summary>
+        public static string NameColor(string text)
         {
-            if (string.IsNullOrEmpty(option)) return "#F1F1EF";
-            int h = 0; foreach (var c in option) h = h * 31 + c;
-            return ColorOf(ColorNames[1 + Math.Abs(h % (ColorNames.Length - 1))]).Bg;
+            int h = 0; foreach (var c in text ?? "") h = unchecked(h * 31 + c);
+            return ColorNames[1 + Math.Abs(h % (ColorNames.Length - 1))];
         }
 
         public static void Touch(NotePage p) => p.UpdatedAt = DateTime.Now;
+
+        /// <summary>댓글 달기 (작성자: 설정의 '나')</summary>
+        public static NoteComment AddComment(NotePage p, string text)
+        {
+            string who;
+            try { who = HomeManager.Core.Sync.ChangeLog.Who() ?? ""; } catch { who = ""; }
+            var c = new NoteComment { Who = who == "" ? "나" : who, Text = text.Trim() };
+            p.Comments.Add(c);
+            Touch(p);
+            return c;
+        }
+
+        /// <summary>"방금 · 5분 전 · 오늘 14:30 · 어제 · 12월 3일"</summary>
+        public static string Ago(DateTime t)
+        {
+            var d = DateTime.Now - t;
+            if (d.TotalMinutes < 1) return "방금";
+            if (d.TotalHours < 1) return $"{(int)d.TotalMinutes}분 전";
+            if (t.Date == DateTime.Today) return t.ToString("오늘 HH:mm");
+            if (t.Date == DateTime.Today.AddDays(-1)) return t.ToString("어제 HH:mm");
+            return t.Year == DateTime.Today.Year ? t.ToString("M월 d일 HH:mm") : t.ToString("yyyy년 M월 d일");
+        }
 
         /// <summary>표 블록의 칸 수 맞추기</summary>
         public static void EnsureTable(NoteBlock b, int rows = 3, int cols = 3)
@@ -664,6 +699,9 @@ namespace HomeManager.Notes
                     case Quote: sb.AppendLine($"{ind}> {b.Text.Replace("\n", "\n" + ind + "> ")}"); break;
                     case Callout: sb.AppendLine($"{ind}> {b.Emoji} {b.Text.Replace("\n", "\n" + ind + "> ")}"); break;
                     case Divider: sb.AppendLine($"{ind}---"); break;
+                    case Toc:
+                        foreach (var (h, dep) in Headings(p)) sb.AppendLine($"{ind}{new string(' ', dep * 2)}- {Inline.Plain(h.Text)}");
+                        break;
                     case Code: sb.AppendLine($"{ind}```{b.Lang}").AppendLine(b.Text).AppendLine($"{ind}```"); break;
                     case Image: sb.AppendLine($"{ind}![{b.Text}]({b.Url})"); break;
                     case Bookmark: sb.AppendLine($"{ind}[{(b.Text == "" ? b.Url : b.Text)}]({b.Url})"); break;

@@ -24,6 +24,7 @@ namespace HomeManager.Notes
         public DateTime CreatedAt { get; set; } = DateTime.Now;
         public DateTime UpdatedAt { get; set; } = DateTime.Now;
         public List<NoteBlock> Blocks { get; set; } = new();
+        public List<NoteComment> Comments { get; set; } = new();   // 페이지 댓글 (이 앱에서만, 노션으로는 안 감)
 
         // ── 데이터베이스 ──
         public bool IsDatabase { get; set; }
@@ -59,6 +60,14 @@ namespace HomeManager.Notes
         public string NotionId   { get; set; } = "";             // 노션 블록 id
         public string NotionHash { get; set; } = "";             // 노션과 마지막으로 맞춘 내용 (바뀐 것만 보내려고)
         public List<string> NotionRowIds { get; set; } = new();  // 표 블록: 노션 표의 줄(table_row) id
+    }
+
+    public class NoteComment
+    {
+        public string Id   { get; set; } = NoteLogic.NewId();
+        public string Who  { get; set; } = "";
+        public string Text { get; set; } = "";
+        public DateTime Time { get; set; } = DateTime.Now;
     }
 
     public class NoteProp

@@ -462,7 +462,8 @@ namespace HomeManager.Notes
                         if (hasKids) await ReadChildren(d, page, id, level, outp, res, depth, ct);
                         hasKids = false;
                         break;
-                    case "table_of_contents": case "breadcrumb":
+                    case "table_of_contents": b.Type = NoteLogic.Toc; break;
+                    case "breadcrumb":
                         b = null; break;
                     default:
                         b.Type = NoteLogic.Text; b.Text = rich != "" ? rich : $"(이 앱에서 못 보여 주는 노션 블록: {type})"; b.NotionId = "";
@@ -621,6 +622,7 @@ namespace HomeManager.Notes
                 case NoteLogic.Quote: type = "quote"; data = Rt(); break;
                 case NoteLogic.Callout: type = "callout"; data = Rt(); data["icon"] = new JsonObject { ["type"] = "emoji", ["emoji"] = b.Emoji == "" ? "💡" : b.Emoji }; break;
                 case NoteLogic.Divider: type = "divider"; data = new JsonObject(); break;
+                case NoteLogic.Toc: type = "table_of_contents"; data = new JsonObject(); break;
                 case NoteLogic.Code:
                     type = "code";
                     data = new JsonObject { ["rich_text"] = new JsonArray(ToPlain(b.Text).ToArray()), ["language"] = CodeLang(b.Lang) }; break;
