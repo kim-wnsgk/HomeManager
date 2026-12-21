@@ -31,11 +31,13 @@ namespace HomeManager.Shell
                 t.Tick += (_, _) =>
                 {
                     int i = 0;
-                    foreach (Window w in Windows)
+                    // 창 + 열린 팝업·메뉴(따로 그려지는 것)까지
+                    foreach (var src in PresentationSource.CurrentSources.OfType<PresentationSource>().OrderBy(x => x.RootVisual == MainWindow ? 0 : 1).ToList())
                     {
                         try
                         {
-                            if (w.Content is not FrameworkElement fe || fe.ActualWidth < 1) continue;
+                            var root = src.RootVisual is Window w ? w.Content : src.RootVisual;
+                            if (root is not FrameworkElement fe || fe.ActualWidth < 1 || !fe.IsVisible) continue;
                             var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(fe);
                             var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap((int)(fe.ActualWidth * dpi.DpiScaleX), (int)(fe.ActualHeight * dpi.DpiScaleY), dpi.PixelsPerInchX, dpi.PixelsPerInchY, System.Windows.Media.PixelFormats.Pbgra32);
                             var dv = new System.Windows.Media.DrawingVisual();

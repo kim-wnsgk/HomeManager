@@ -148,17 +148,21 @@ namespace HomeManager.Shell.Views
             {
                 var fc = _focusCell; _focusCell = null;
                 var slashFor = _openSlashFor; _openSlashFor = null;
-                Dispatcher.BeginInvoke(() =>
+                bool Apply()
                 {
-                    if (fc is { } c && _cells.TryGetValue(c, out var cell)) { cell.Focus(); cell.CaretIndex = cell.Text.Length; return; }
+                    if (fc is { } c && _cells.TryGetValue(c, out var cell)) { if (!cell.Focus()) return false; cell.CaretIndex = cell.Text.Length; return true; }
                     if (focusId != null && _boxes.TryGetValue(focusId, out var box))
                     {
-                        box.Focus();
+                        if (!box.Focus()) return false;
                         box.CaretIndex = caret < 0 ? box.Text.Length : Math.Min(caret, box.Text.Length);
                         box.BringIntoView();
                         if (slashFor == focusId && box.Tag is NoteBlock sb) OpenSlash(sb, box, Math.Max(0, box.CaretIndex - 1));
                     }
-                }, DispatcherPriority.Input);
+                    return true;
+                }
+                // 바로 커서를 옮겨야 빠르게 친 다음 글자가 사라지지 않음 (안 되면 그려진 뒤에)
+                EditorHost.UpdateLayout();
+                if (!Apply()) Dispatcher.BeginInvoke(() => Apply(), DispatcherPriority.Input);
             }
         }
 
@@ -530,7 +534,11 @@ namespace HomeManager.Shell.Views
             _overlay[b.Id] = Update;
             box.GotKeyboardFocus += (_, _) => Update();
             box.LostKeyboardFocus += (_, _) => { Update(); if (_slashBlock == b && !_slashList.IsMouseOver) _slash.IsOpen = false; };
-            box.TextChanged += (_, e) => OnBlockText(b, box, e);
+            box.TextChanged += (_, e) =>
+            {
+                OnBlockText(b, box, e);
+                hint.Visibility = box.Text == "" && (box.IsKeyboardFocusWithin || heading) ? Visibility.Visible : Visibility.Collapsed;
+            };
             box.PreviewKeyDown += (_, e) => OnBlockKey(b, box, e);
             DataObject.AddPastingHandler(box, OnPaste);
             box.PreviewMouseLeftButtonDown += (_, e) =>
